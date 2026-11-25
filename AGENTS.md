@@ -2,7 +2,7 @@
 
 ## 每次任务开始
 
-1. 阅读 `README.md`、`docs/engineering/architecture.md`、`docs/engineering/roadmap.md` 和当前版本设计。
+1. 阅读 `README.md`、`docs/engineering/architecture.md`、`docs/engineering/roadmap.md`、`docs/engineering/progress.md` 和当前版本设计。
 2. 检查 `git status --short` 和当前分支。
 3. 在回复中声明本次只做当前阶段的什么范围。
 4. 未获得用户批准，不扩张到后续阶段能力。

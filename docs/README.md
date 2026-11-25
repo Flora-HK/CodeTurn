@@ -21,6 +21,15 @@
 
 - [分版本迭代架构设计](superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [第三方代码复用登记](../THIRD_PARTY_NOTICES.md)
+- [V1 当前开发进度](engineering/progress.md)
+
+## V1 约束
+
+| 文档 | 职责 |
+|---|---|
+| [requirements.md](versions/v1/requirements.md) | V1 用户场景、功能范围、非功能和验收标准 |
+| [domain-model.md](versions/v1/domain-model.md) | V1 Run、Event、Workspace、Artifact 和 Checkpoint 模型 |
+| [api-design.md](versions/v1/api-design.md) | V1 REST、认证、幂等、错误和 Artifact 接口 |
 
 ## 设计过程
 
