@@ -2,7 +2,7 @@
 
 ## 每次任务开始
 
-1. 阅读 `README.md`、`docs/engineering/architecture.md` 和 `docs/engineering/roadmap.md`。
+1. 阅读 `README.md`、`docs/engineering/architecture.md`、`docs/engineering/roadmap.md` 和当前版本设计。
 2. 检查 `git status --short` 和当前分支。
 3. 在回复中声明本次只做当前阶段的什么范围。
 4. 未获得用户批准，不扩张到后续阶段能力。
@@ -12,6 +12,7 @@
 - `docs/engineering/` 是长期工程约束的事实源。
 - `docs/superpowers/specs/` 保存当前设计与决策，不保存多份平行副本。
 - `docs/superpowers/plans/` 只展开当前阶段的实施计划。
+- 五个参考项目的学习与复用以 `docs/engineering/reference-learning-and-reuse.md` 为准。
 - API 契约以代码生成的 OpenAPI 为准，不额外维护手写重复契约。
 - Agent Action、Event、Tool 和 Checkpoint 契约以 `agent-protocol.md` 和契约测试为准。
 
@@ -42,6 +43,7 @@
 - 不用真实模型作为普通 CI 的前置条件。
 - 未运行最新验证命令，不得声称测试通过或阶段完成。
 - 新依赖必须说明为什么标准库或已有依赖不足。
+- 直接复用第三方代码前必须固定 commit、核对许可证并更新 `THIRD_PARTY_NOTICES.md`。
 
 ## 安全
 

@@ -11,10 +11,16 @@
 | [tools-and-sandbox.md](engineering/tools-and-sandbox.md) | Tool Registry、权限、Workspace 和命令执行安全 |
 | [testing-and-evaluation.md](engineering/testing-and-evaluation.md) | 测试分层、评测协议、质量门禁和完成标准 |
 | [roadmap.md](engineering/roadmap.md) | 当前版本、阶段目标和后续扩展边界 |
+| [reference-learning-and-reuse.md](engineering/reference-learning-and-reuse.md) | 五个参考项目的学习范围、许可证和代码复用流程 |
 
 ## 架构决策
 
 - [ADR-0001：模块化单体与轻量六边形边界](adr/0001-modular-monolith.md)
+
+## 当前设计
+
+- [分版本迭代架构设计](superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
+- [第三方代码复用登记](../THIRD_PARTY_NOTICES.md)
 
 ## 设计过程
 

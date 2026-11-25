@@ -1,11 +1,13 @@
 # RepairPilot 路线图
 
-> 状态：架构阶段
+> 状态：四版本规划已建立，等待 V1 设计评审
 > 原则：长期扩展，单阶段收束
 
 ## 当前状态
 
-当前只完成仓库和工程约束文档。业务代码、依赖和运行入口将在架构与功能需求确认后开始建立。
+当前只完成仓库、工程约束和四版本架构设计。业务代码、依赖和运行入口将在 V1 设计与功能需求确认后开始建立。
+
+完整版本架构见 [分版本迭代架构设计](../superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)。
 
 进入实现前必须先完成：
 
@@ -13,7 +15,16 @@
 - 第一版功能范围评审。
 - 当前阶段的逐任务实施计划。
 
-## V1：可运行的 Code Agent Harness
+## 版本总览
+
+| 版本 | 目标 | 里程碑 |
+|---|---|---|
+| V1 | 可运行的 Core Harness | 完成 Python Mini 仓库修复闭环 |
+| V1.5 | 可操作的控制面 | 完成浏览器中的观察、审批、取消和恢复 |
+| V2 | 可扩展 Harness | Provider、Hooks、Skills、MCP 和检索可插拔 |
+| V3 | 可靠 Agent | Subagent、Goal Loop、并发、故障和规模化评测 |
+
+## V1：可运行的 Core Harness
 
 目标：在一个 Python Mini 仓库中完成失败测试到修复通过的闭环。
 
@@ -41,35 +52,46 @@
 - Electron 或完整 IDE。
 - 多语言仓库。
 
-## V1.5：可用的控制面
+## V1.5：可操作的控制面
 
 目标：让运行过程可观察、可操作、可恢复。
 
 包含：
 
-- SSE 或 WebSocket 事件流。
+- SSE 事件流。
 - Web 控制台。
 - Run 时间线。
 - Tool Trace。
 - Patch 与测试结果查看。
 - 人工审批。
 - 取消与恢复。
+- SSE 断线后的完整状态恢复。
+- 桌面与移动端基础布局。
+
+## V2：可扩展 Harness
+
+目标：证明新增模型、工具、协议和检索不需要修改核心 Agent Loop。
+
+包含：
+
 - Hook 机制。
 - 基础 Skill 加载。
-
-## V2：可扩展的 Agent Harness
-
-目标：只在 V1 评测暴露明确需求后扩展。
-
-候选：
-
 - MCP 工具接入。
-- Subagent。
-- Goal Loop。
 - 更多 Provider。
 - 代码检索 Embedding 与 Rerank。
-- 多语言 Workspace。
-- 远程或 Kubernetes 执行。
+- 扩展契约和版本兼容测试。
+
+## V3：可靠 Agent
+
+包含：
+
+- Subagent。
+- Goal Loop。
+- 后台任务。
+- 并发 Run、租约和资源配额。
+- 50～100 个任务评测。
+- 故障注入和安全强化。
+- 可选多语言与远程执行。
 
 引入候选能力前必须回答：
 
@@ -82,7 +104,7 @@
 
 TicketFlow 不在本仓库实现。
 
-RepairPilot V1 完成并验证 Harness 核心后，再回到 `E:\Projects\ticket-dispatch`：
+RepairPilot V1.5 完成并验证 Harness 核心后，再回到 `E:\Projects\ticket-dispatch`：
 
 - 增强工单派发系统后端能力。
 - 复用或借鉴本项目的 Runtime、权限、Trace 和评测方法。

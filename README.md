@@ -19,6 +19,7 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 ## 文档入口
 
 - [文档索引](docs/README.md)
+- [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)
 - [工具与沙箱](docs/engineering/tools-and-sandbox.md)
