@@ -5,7 +5,8 @@ from repairpilot.config.settings import Settings
 
 
 def test_live_health_returns_ok() -> None:
-    app = create_app(Settings(_env_file=None, environment="test"))
+    settings = Settings(_env_file=None, environment="test")  # pyright: ignore[reportCallIssue]
+    app = create_app(settings)
     with TestClient(app) as client:
         response = client.get("/api/v1/health/live")
 

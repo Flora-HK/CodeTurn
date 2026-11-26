@@ -5,9 +5,7 @@ from repairpilot.observability.logging import JsonFormatter, redact_headers
 
 
 def test_authorization_header_is_redacted() -> None:
-    assert redact_headers({"Authorization": "Bearer secret"}) == {
-        "Authorization": "[REDACTED]"
-    }
+    assert redact_headers({"Authorization": "Bearer secret"}) == {"Authorization": "[REDACTED]"}
 
 
 def test_sensitive_header_matching_is_case_insensitive() -> None:

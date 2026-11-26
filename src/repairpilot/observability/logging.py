@@ -6,8 +6,7 @@ from collections.abc import Mapping
 def redact_headers(headers: Mapping[str, str]) -> dict[str, str]:
     sensitive = {"authorization", "cookie", "x-api-key"}
     return {
-        key: "[REDACTED]" if key.lower() in sensitive else value
-        for key, value in headers.items()
+        key: "[REDACTED]" if key.lower() in sensitive else value for key, value in headers.items()
     }
 
 

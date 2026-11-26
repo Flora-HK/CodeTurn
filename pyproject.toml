@@ -28,3 +28,37 @@ dev = [
     "ruff>=0.17.6",
     "ty>=0.0.111",
 ]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "C4", "T20"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: tests requiring external services",
+    "evaluation: tests that call a real model",
+]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.importlinter]
+root_package = "repairpilot"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain cannot depend on infrastructure"
+type = "forbidden"
+source_modules = ["repairpilot.domain"]
+forbidden_modules = ["fastapi", "sqlalchemy", "sqlmodel", "httpx", "docker"]
+
+[[tool.importlinter.contracts]]
+name = "API cannot import adapters"
+type = "forbidden"
+source_modules = ["repairpilot.api"]
+forbidden_modules = ["repairpilot.adapters"]
