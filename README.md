@@ -2,23 +2,75 @@
 
 RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding Agent Harness。
 
-项目目标是让 Agent 在隔离工作区中完成一条可验证的修复链路：
+## 当前状态
 
-```text
-理解问题
--> 检索和阅读代码
--> 制定修改计划
--> 写入补丁
--> 运行测试
--> 根据失败结果继续修复
--> 输出 Patch、Trace 和评测结果
+当前完成 **V1-01 工程骨架与质量门禁**。本版本只提供：
+
+- 可安装的 Python 3.14 `src/` 工程。
+- 强类型运行配置。
+- 可注入配置的 FastAPI 应用工厂。
+- `GET /api/v1/health/live` 健康检查。
+- `X-Request-ID` 与敏感请求头脱敏日志工具。
+- Typer 基础 CLI。
+- Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
+
+当前 **没有** Agent Loop、代码修复、Tool Registry、Workspace、数据库或 Docker
+能力，不能用来执行修复任务。
+
+## 环境与安装
+
+需要 uv 和 Python 3.14：
+
+```powershell
+Set-Location E:\Projects\repairpilot
+uv sync --all-groups
 ```
 
-当前处于架构与约束阶段，尚未进入业务实现。
+配置从 `REPAIRPILOT_` 前缀的环境变量或 `.env` 读取。可复制
+`.env.example` 作为本地起点。默认监听 `127.0.0.1`；生产环境或非回环监听
+必须设置 `REPAIRPILOT_API_TOKEN`。
+
+## 运行
+
+```powershell
+uv run repairpilot version
+uv run repairpilot --version
+uv run repairpilot doctor
+```
+
+`doctor` 只显示环境和 Token 是否已配置，不输出 Token 内容。
+
+启动 API：
+
+```powershell
+uv run uvicorn repairpilot.api.app:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+存活检查：
+
+```text
+GET http://127.0.0.1:8000/api/v1/health/live
+```
+
+响应为 `{"status":"ok"}`。
+
+## 质量门禁
+
+```powershell
+uv sync --all-groups
+uv run ruff format --check .
+uv run ruff check .
+uv run ty check --python .venv --project . src
+uv run pyright
+uv run lint-imports
+uv run pytest tests/unit tests/contract -q
+git diff --check
+```
 
 ## 文档入口
 
 - [文档索引](docs/README.md)
+- [V1-01 阶段报告](docs/stages/v1-01-foundation.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)
