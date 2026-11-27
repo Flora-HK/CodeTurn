@@ -20,6 +20,7 @@
 ## 当前设计
 
 - [分版本迭代架构设计](superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
+- [V1-02 Domain 与协议设计](superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [第三方代码复用登记](../THIRD_PARTY_NOTICES.md)
 - [V1 当前开发进度](engineering/progress.md)
 
