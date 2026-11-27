@@ -19,6 +19,8 @@ from repairpilot.domain.events import (
     ActionParsedPayload,
     ActionRejectedPayload,
     ApprovalRequestedPayload,
+    ContextCompactedPayload,
+    ContextCompactionStartedPayload,
     EmptyPayload,
     ModelRequestedPayload,
     ModelRespondedPayload,
@@ -44,9 +46,16 @@ from repairpilot.ports.event_store import EventStore
 from repairpilot.ports.model_provider import ModelProvider
 from repairpilot.runtime.action_parser import ActionParseError, ActionParser
 from repairpilot.runtime.context_builder import ContextBuilder
-from repairpilot.runtime.context_models import ContextToolRecord
+from repairpilot.runtime.context_compactor import ContextCompactor
+from repairpilot.runtime.context_models import (
+    ContextSummary,
+    ContextToolRecord,
+    SummaryWriter,
+)
+from repairpilot.runtime.context_policy import ContextCompactionPolicy
 from repairpilot.runtime.event_journal import EventJournal
 from repairpilot.runtime.stop_policy import LoopStop, StopPolicy
+from repairpilot.runtime.token_estimator import TokenEstimator
 from repairpilot.runtime.tooling import CompletionValidator
 from repairpilot.runtime.tools.registry import ToolExecutionFailure, ToolRegistry
 
@@ -88,6 +97,10 @@ class AgentLoop:
         action_parser: ActionParser | None = None,
         context_builder: ContextBuilder | None = None,
         stop_policy: StopPolicy | None = None,
+        compaction_policy: ContextCompactionPolicy | None = None,
+        compactor: ContextCompactor | None = None,
+        summary_writer: SummaryWriter | None = None,
+        token_estimator: TokenEstimator | None = None,
     ) -> None:
         self.provider = provider
         self.event_store = event_store
@@ -98,6 +111,10 @@ class AgentLoop:
         self.action_parser = action_parser or ActionParser()
         self.context_builder = context_builder or ContextBuilder()
         self.stop_policy = stop_policy or StopPolicy()
+        self.compaction_policy = compaction_policy or ContextCompactionPolicy()
+        self.compactor = compactor or ContextCompactor(self.compaction_policy.config)
+        self.summary_writer = summary_writer
+        self.token_estimator = token_estimator or TokenEstimator()
 
     async def run(self, run: AgentRun) -> AgentRun:
         if run.status is not RunStatus.CREATED:
@@ -109,6 +126,7 @@ class AgentLoop:
         usage = run.budget_usage
         observations: tuple[Observation, ...] = ()
         records: tuple[ContextToolRecord, ...] = ()
+        summary: ContextSummary | None = None
         journal = EventJournal(
             run_id=run.id,
             event_store=self.event_store,
@@ -147,10 +165,74 @@ class AgentLoop:
             remaining_output = run.budget.max_output_tokens - usage.output_tokens
             request = self.context_builder.build(
                 run,
-                None,
+                summary,
                 records,
                 remaining_output_tokens=remaining_output,
             )
+            remaining_input = max(run.budget.max_input_tokens - usage.input_tokens, 0)
+            estimated_input = self.token_estimator.estimate_request(request)
+            decision = self.compaction_policy.decide(
+                run,
+                records,
+                estimated_input_tokens=estimated_input,
+                remaining_input_tokens=remaining_input,
+            )
+            if decision.should_compact:
+                await journal.append(
+                    EventType.CONTEXT_COMPACTION_STARTED,
+                    ContextCompactionStartedPayload(
+                        step=usage.steps_completed,
+                        reason=decision.reason or "context_limit",
+                        estimated_input_tokens=estimated_input,
+                    ),
+                )
+                if self.summary_writer is None:
+                    return await self._fail(
+                        run,
+                        usage,
+                        journal,
+                        LoopStop(
+                            ErrorCode.CONTEXT_COMPACTION_FAILED,
+                            "context summary writer is unavailable",
+                        ),
+                    )
+                try:
+                    draft = self.compactor.compact(run, records, summary)
+                    artifact_id = await self.summary_writer(run, draft.summary.text)
+                except Exception:
+                    return await self._fail(
+                        run,
+                        usage,
+                        journal,
+                        LoopStop(
+                            ErrorCode.CONTEXT_COMPACTION_FAILED,
+                            "context compaction failed",
+                        ),
+                    )
+                summary = draft.summary
+                records = records[-self.compaction_policy.config.keep_recent_records :]
+                request = self.context_builder.build(
+                    run,
+                    summary,
+                    records,
+                    remaining_output_tokens=remaining_output,
+                )
+                estimated_input = self.token_estimator.estimate_request(request)
+                await journal.append(
+                    EventType.CONTEXT_COMPACTED,
+                    ContextCompactedPayload(
+                        step=usage.steps_completed,
+                        summary_artifact_id=artifact_id,
+                        input_tokens_after=estimated_input,
+                    ),
+                )
+            if estimated_input > remaining_input:
+                return await self._fail(
+                    run,
+                    usage,
+                    journal,
+                    LoopStop(ErrorCode.BUDGET_EXHAUSTED, "max_input_tokens reached"),
+                )
             await journal.append(
                 EventType.MODEL_REQUESTED,
                 ModelRequestedPayload(

@@ -243,12 +243,12 @@ tests/component/runtime/
 - `test_below_threshold_context_does_not_emit_compaction_events`
 
 **TDD 步骤：**
-- [ ] 先写 Component 测试；Provider 使用 Scripted Mock，SummaryWriter 使用固定 ID Fake；运行目标测试确认 RED。
-- [ ] 在每次请求前构造候选 Context、估算剩余输入预算、执行 Policy/Compactor/Writer，再追加 Event。
-- [ ] `CONTEXT_COMPACTION_STARTED` 必须在摘要生成/写入前；仅在写入成功和请求重建后追加 COMPACTED。
-- [ ] 压缩或预算错误使用稳定失败路径，保证不追加 `MODEL_REQUESTED`。
-- [ ] 运行目标 Component 及 `uv run pytest tests/unit tests/contract tests/component -q`。
-- [ ] 提交：`feat(context): 接入显式上下文压缩循环`
+- [x] 先写 Component 测试；Provider 使用 Scripted Mock，SummaryWriter 使用固定 ID Fake；运行目标测试确认 RED。
+- [x] 在每次请求前构造候选 Context、估算剩余输入预算、执行 Policy/Compactor/Writer，再追加 Event。
+- [x] `CONTEXT_COMPACTION_STARTED` 必须在摘要生成/写入前；仅在写入成功和请求重建后追加 COMPACTED。
+- [x] 压缩或预算错误使用稳定失败路径，保证不追加 `MODEL_REQUESTED`。
+- [x] 运行目标 Component 及 `uv run pytest tests/unit tests/contract tests/component -q`。
+- [x] 提交：`feat(context): 接入显式上下文压缩循环`
 
 ### Task 8: 验证恢复信息与完整回归
 
