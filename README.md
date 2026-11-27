@@ -4,7 +4,7 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 
 ## 当前状态
 
-当前完成 **V1-01 工程骨架与质量门禁**。本版本只提供：
+当前完成 **V1-01 工程骨架与质量门禁** 和 **V1-02 Domain 与协议**。当前提供：
 
 - 可安装的 Python 3.14 `src/` 工程。
 - 强类型运行配置。
@@ -12,10 +12,17 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 - `GET /api/v1/health/live` 健康检查。
 - `X-Request-ID` 与敏感请求头脱敏日志工具。
 - Typer 基础 CLI。
+- 冻结的 Run、Budget、Action、Event、Workspace、Artifact、Observation 和
+  Checkpoint 领域契约。
+- Run 与 Workspace 显式状态转换、稳定错误码和预算硬上限校验。
+- 覆盖 21 种事件的判别联合，以及 Action、Event、Checkpoint JSON Schema 快照。
+- `ModelProvider`、`WorkspaceProvider`、`SandboxProvider`、`EventStore`
+  四个最小 Port Protocol。
 - Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
 
-当前 **没有** Agent Loop、代码修复、Tool Registry、Workspace、数据库或 Docker
-能力，不能用来执行修复任务。
+当前 **没有** Agent Loop、代码修复、Tool Registry、Workspace/Sandbox Adapter、
+数据库或 Docker 实现，不能用来执行修复任务。现有 Workspace 和 Port 只有领域或
+协议定义。
 
 ## 环境与安装
 
@@ -71,6 +78,8 @@ git diff --check
 
 - [文档索引](docs/README.md)
 - [V1-01 阶段报告](docs/stages/v1-01-foundation.md)
+- [V1-02 阶段报告](docs/stages/v1-02-domain-protocols.md)
+- [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)
