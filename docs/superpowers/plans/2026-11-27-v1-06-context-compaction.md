@@ -74,11 +74,11 @@ tests/component/runtime/
 - `test_context_compaction_error_has_stable_code`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/runtime/test_context_models.py tests/unit/domain/test_errors.py -q`；确认失败原因是契约与错误码不存在。
-- [ ] 用冻结 `dataclass(slots=True)` 定义运行时对象，并在构造边界执行长度/非负校验；错误消息不得包含输入正文。
-- [ ] 重跑目标测试并运行 `uv run python -m tests.contract.update_schema_snapshots`，只接受预期 ErrorCode 变化。
-- [ ] 运行 `uv run ruff format --check .`、`uv run ruff check .`、`uv run ty check --python .venv --project . src`、`uv run pyright`。
-- [ ] 提交：`feat(context): 定义压缩运行时契约`
+- [x] 先写测试并运行 `uv run pytest tests/unit/runtime/test_context_models.py tests/unit/domain/test_errors.py -q`；确认失败原因是契约与错误码不存在。
+- [x] 用冻结 `dataclass(slots=True)` 定义运行时对象，并在构造边界执行长度/非负校验；错误消息不得包含输入正文。
+- [x] 重跑目标测试并运行 `uv run python -m tests.contract.update_schema_snapshots`，只接受预期 ErrorCode 变化。
+- [x] 运行 `uv run ruff format --check .`、`uv run ruff check .`、`uv run ty check --python .venv --project . src`、`uv run pyright`。
+- [x] 提交：`feat(context): 定义压缩运行时契约`
 
 ### Task 2: 实现保守的确定性 Token 估算
 

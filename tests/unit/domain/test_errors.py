@@ -81,3 +81,7 @@ def test_workspace_and_sandbox_errors_have_stable_codes() -> None:
     assert workspace.value.code is ErrorCode.WORKSPACE_UNAVAILABLE
     assert sandbox.value.code is ErrorCode.SANDBOX_UNAVAILABLE
     assert timeout.value.code is ErrorCode.TOOL_TIMEOUT
+
+
+def test_context_compaction_error_has_stable_code() -> None:
+    assert ErrorCode.CONTEXT_COMPACTION_FAILED.value == "CONTEXT_COMPACTION_FAILED"
