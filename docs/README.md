@@ -23,6 +23,7 @@
 - [V1-02 Domain 与协议设计](superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [V1-03 Mock Agent Loop 设计](superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
 - [V1-04 Tool Registry 设计](superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
+- [V1-05 Workspace 与 Sandbox 设计](superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)
 - [第三方代码复用登记](../THIRD_PARTY_NOTICES.md)
 - [V1 当前开发进度](engineering/progress.md)
 

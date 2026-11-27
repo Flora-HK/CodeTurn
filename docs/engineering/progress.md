@@ -9,7 +9,8 @@
 
 - 已完成：项目仓库、长期工程约束、四版本架构、V1-01 工程骨架、V1-02
   Domain 与协议、V1-03 Mock Agent Loop、V1-04 Tool Registry。
-- 当前阶段：V1-04 已完成，等待用户阅读源码并确认后进入 V1-05。
+- 当前阶段：V1-05 Workspace 与 Sandbox；已确认仓库来源采用可信
+  `repo_ref -> canonical source path` 映射，设计稿等待用户评审。
 - 业务代码：领域契约、状态机、完整事件联合、Checkpoint、四个 Port Protocol，
   以及确定性 Mock Provider、ActionParser、ContextBuilder、StopPolicy、EventJournal
   、单 Run Agent Loop、六工具 Schema、Tool Catalog、Policy 和 Registry；没有真实
@@ -27,7 +28,7 @@
 | V1-02 Domain 与协议 | 已完成 | [阶段报告](../stages/v1-02-domain-protocols.md) |
 | V1-03 Mock Agent Loop | 已完成 | [阶段报告](../stages/v1-03-mock-agent-loop.md) |
 | V1-04 Tool Registry | 已完成 | [阶段报告](../stages/v1-04-tool-registry.md) |
-| V1-05 Workspace 与 Sandbox | 等待用户确认 | 等待用户阅读 V1-04 源码 |
+| V1-05 Workspace 与 Sandbox | 设计进行中 | [设计稿](../superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md) |
 | V1-06 Context Compaction | 未开始 | 等待前一阶段 |
 | V1-07 Event/Checkpoint/Resume | 未开始 | 等待前一阶段 |
 | V1-08 CLI 与基础 API | 未开始 | 等待前一阶段 |
@@ -47,6 +48,6 @@
 
 ## 下一步
 
-1. 用户阅读 `docs/stages/v1-04-tool-registry.md` 及其推荐源码顺序。
-2. 用户确认 V1-04 的 Registry、权限和恢复语义。
-3. 另行批准后才开始 V1-05 Workspace 与 Sandbox。
+1. 用户评审 [V1-05 Workspace 与 Sandbox 设计](../superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)。
+2. 设计确认后编写 5～10 个任务级实施计划。
+3. 计划确认后按 TDD 实施，完成阶段门禁、报告和标签后停止。
