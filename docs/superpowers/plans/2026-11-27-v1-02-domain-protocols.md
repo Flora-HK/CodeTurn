@@ -1087,10 +1087,10 @@ from repairpilot.domain.budgets import RunBudget
 from repairpilot.domain.enums import (
     AcceptanceKind,
     RunStatus,
-    TestStatus,
     WorkspaceKind,
     WorkspaceState,
 )
+from repairpilot.domain.enums import TestStatus as RunTestStatus
 from repairpilot.domain.errors import ErrorCode, InvalidTransition
 from repairpilot.domain.run import (
     AgentRun,
@@ -1160,7 +1160,7 @@ def test_run_completes_with_passed_test_evidence() -> None:
         outcome=RunOutcome(
             summary="all tests passed",
             acceptance_kind=AcceptanceKind.TESTED,
-            test_status=TestStatus.PASSED,
+            test_status=RunTestStatus.PASSED,
         ),
     )
     assert completed.status is RunStatus.COMPLETED
@@ -1193,7 +1193,7 @@ def test_completed_requires_passed_test_or_non_test_acceptance() -> None:
             outcome=RunOutcome(
                 summary="not verified",
                 acceptance_kind=AcceptanceKind.TESTED,
-                test_status=TestStatus.FAILED,
+                test_status=RunTestStatus.FAILED,
             ),
         )
 

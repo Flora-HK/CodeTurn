@@ -1,0 +1,174 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+import pytest
+
+from repairpilot.domain.budgets import RunBudget
+from repairpilot.domain.enums import (
+    AcceptanceKind,
+    RunStatus,
+    WorkspaceKind,
+    WorkspaceState,
+)
+from repairpilot.domain.enums import TestStatus as RunTestStatus
+from repairpilot.domain.errors import ErrorCode, InvalidTransition
+from repairpilot.domain.run import (
+    AgentRun,
+    ApprovalRequest,
+    RunOutcome,
+    RunSpec,
+    new_run,
+    record_no_progress,
+    record_progress,
+    transition_run,
+)
+from repairpilot.domain.workspace import WorkspaceRef
+
+NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
+RUN_ID = UUID("00000000-0000-4000-8000-000000000010")
+
+
+def make_run() -> AgentRun:
+    return new_run(
+        run_id=RUN_ID,
+        spec=RunSpec(
+            task="fix the failing null check",
+            repo_ref="fixture-null-guard",
+            base_commit="abc123",
+            test_command=("pytest", "-q"),
+            provider_profile="mock",
+        ),
+        budget=RunBudget(
+            max_steps=5,
+            max_tool_calls=10,
+            max_input_tokens=10_000,
+            max_output_tokens=2_000,
+            max_cost_usd=Decimal("0.10"),
+            max_wall_time_seconds=300,
+            no_progress_limit=2,
+        ),
+        workspace_ref=WorkspaceRef(
+            workspace_id=UUID("00000000-0000-4000-8000-000000000011"),
+            kind=WorkspaceKind.DOCKER,
+            state=WorkspaceState.READY,
+            base_commit="abc123",
+            created_at=NOW,
+        ),
+        created_at=NOW,
+    )
+
+
+def test_new_run_is_created_deterministically() -> None:
+    run = make_run()
+    assert run.status is RunStatus.CREATED
+    assert run.current_step == 0
+    assert run.version == 1
+
+
+def test_run_completes_with_passed_test_evidence() -> None:
+    running = transition_run(
+        make_run(),
+        RunStatus.RUNNING,
+        at=NOW + timedelta(seconds=1),
+        expected_version=1,
+    )
+    completed = transition_run(
+        running,
+        RunStatus.COMPLETED,
+        at=NOW + timedelta(seconds=2),
+        expected_version=2,
+        outcome=RunOutcome(
+            summary="all tests passed",
+            acceptance_kind=AcceptanceKind.TESTED,
+            test_status=RunTestStatus.PASSED,
+        ),
+    )
+    assert completed.status is RunStatus.COMPLETED
+    assert completed.completed_at == NOW + timedelta(seconds=2)
+
+
+def test_stale_version_is_rejected() -> None:
+    with pytest.raises(InvalidTransition):
+        transition_run(
+            make_run(),
+            RunStatus.RUNNING,
+            at=NOW,
+            expected_version=2,
+        )
+
+
+def test_completed_requires_passed_test_or_non_test_acceptance() -> None:
+    running = transition_run(
+        make_run(),
+        RunStatus.RUNNING,
+        at=NOW,
+        expected_version=1,
+    )
+    with pytest.raises(InvalidTransition):
+        transition_run(
+            running,
+            RunStatus.COMPLETED,
+            at=NOW,
+            expected_version=2,
+            outcome=RunOutcome(
+                summary="not verified",
+                acceptance_kind=AcceptanceKind.TESTED,
+                test_status=RunTestStatus.FAILED,
+            ),
+        )
+
+
+def test_waiting_approval_requires_and_clears_pending_request() -> None:
+    running = transition_run(
+        make_run(),
+        RunStatus.RUNNING,
+        at=NOW,
+        expected_version=1,
+    )
+    request = ApprovalRequest(
+        request_id=UUID("00000000-0000-4000-8000-000000000012"),
+        tool_call_id=UUID("00000000-0000-4000-8000-000000000013"),
+        tool_name="run_tests",
+        arguments_digest="0" * 64,
+        reason="run project tests",
+        requested_at=NOW,
+    )
+    waiting = transition_run(
+        running,
+        RunStatus.WAITING_APPROVAL,
+        at=NOW,
+        expected_version=2,
+        pending_approval=request,
+    )
+    resumed = transition_run(
+        waiting,
+        RunStatus.RUNNING,
+        at=NOW,
+        expected_version=3,
+    )
+    assert resumed.pending_approval is None
+
+
+def test_progress_resets_and_no_progress_increments_streak() -> None:
+    no_progress = record_no_progress(make_run(), at=NOW, expected_version=1)
+    progress = record_progress(no_progress, at=NOW, expected_version=2)
+    assert no_progress.no_progress_streak == 1
+    assert progress.no_progress_streak == 0
+
+
+def test_failed_run_requires_stable_error_code() -> None:
+    running = transition_run(
+        make_run(),
+        RunStatus.RUNNING,
+        at=NOW,
+        expected_version=1,
+    )
+    failed = transition_run(
+        running,
+        RunStatus.FAILED,
+        at=NOW,
+        expected_version=2,
+        failure_code=ErrorCode.CHECKPOINT_INVALID,
+    )
+    assert failed.failure_code is ErrorCode.CHECKPOINT_INVALID
