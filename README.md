@@ -4,8 +4,8 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 
 ## 当前状态
 
-当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议** 和
-**V1-03 Mock Agent Loop**。当前提供：
+当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议**、
+**V1-03 Mock Agent Loop** 和 **V1-04 Tool Registry**。当前提供：
 
 - 可安装的 Python 3.14 `src/` 工程。
 - 强类型运行配置。
@@ -24,10 +24,13 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 - Mock Tool 执行与完成验证注入边界，以及预算、时间、无进展和错误停止策略。
 - Tool Call -> Observation -> 下一轮 Context -> Finish 的离线 Component 闭环。
 - `REQUEST_APPROVAL` 审批暂停语义和稳定循环错误码。
+- 六个工具的参数/结果 Schema、白名单目录、风险等级和默认权限。
+- Tool Registry 的预检/执行分离、可信 AUTO、参数校验和结果大小检查。
+- 未知工具、非法参数和 DENY 的可恢复失败 Observation。
 - Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
 
-当前 **没有** 真实 Tool Registry、代码修改工具、Workspace/Sandbox Adapter、
-数据库或 Docker 实现，不能用来执行真实修复任务。Mock Tool 和完成验证函数只用于
+当前 **没有** 真实文件搜索/读取、Patch、Git、测试进程、Workspace/Sandbox Adapter、
+数据库或 Docker 实现，不能用来执行真实修复任务。Tool Handler 和完成验证函数只用于
 确定性 Runtime 测试。
 
 ## 环境与安装
@@ -86,8 +89,10 @@ git diff --check
 - [V1-01 阶段报告](docs/stages/v1-01-foundation.md)
 - [V1-02 阶段报告](docs/stages/v1-02-domain-protocols.md)
 - [V1-03 阶段报告](docs/stages/v1-03-mock-agent-loop.md)
+- [V1-04 阶段报告](docs/stages/v1-04-tool-registry.md)
 - [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [V1-03 Mock Agent Loop 设计](docs/superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
+- [V1-04 Tool Registry 设计](docs/superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)
