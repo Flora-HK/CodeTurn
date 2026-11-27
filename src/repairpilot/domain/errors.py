@@ -65,3 +65,7 @@ class SandboxUnavailable(DomainError):
 
 class ToolTimeout(DomainError):
     code = ErrorCode.TOOL_TIMEOUT
+
+
+class ToolDenied(DomainError):
+    code = ErrorCode.TOOL_DENIED

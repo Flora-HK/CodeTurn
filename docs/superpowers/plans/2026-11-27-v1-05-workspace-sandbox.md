@@ -257,7 +257,7 @@ docker/sandbox/
 - Produces: `TestCommandPolicy.resolve(run: AgentRun, targets: tuple[str, ...]) -> tuple[str, ...]`
 - Produces: `SandboxLimits(cpu: float, memory_bytes: int, pids: int, max_file_bytes: int, max_open_files: int)`
 - Produces: `DockerSandboxProvider(*, handles: WorkspaceHandleStore, artifacts: LocalArtifactWriter, image: str, limits: SandboxLimits, process_runner: ProcessRunner | None = None)`
-- Produces: `DockerSandboxProvider.execute(...) -> CommandResult`，签名保持现有 `SandboxProvider`，完整输出写入 Artifact。
+- Produces: `DockerSandboxProvider.execute(workspace, run_id, command, *, timeout_seconds, max_output_bytes) -> CommandResult`，完整输出写入 Artifact。
 - Produces: `WorkspaceTestHandlers(*, sandbox: SandboxProvider, policy: TestCommandPolicy)`
 - Produces: `WorkspaceTestHandlers.run_tests(arguments: DomainModel, run: AgentRun) -> RunTestsResult`
 - Dockerfile 固定 Python 3.14 基础镜像并预装 pytest 与 git。
@@ -275,11 +275,11 @@ docker/sandbox/
 - `test_run_tests_does_not_write_complete_output_into_structured_data`
 
 **TDD 步骤：**
-- [ ] 先写命令策略、Docker 参数、Fake Runner 和 Handler 测试，运行 `uv run pytest tests/unit/adapters/sandbox tests/unit/adapters/tools/test_tests.py -q`。
-- [ ] 确认失败原因是策略、Provider 或 Handler 不存在；超时与 Docker 缺失必须分别映射 `TOOL_TIMEOUT`、`SANDBOX_UNAVAILABLE`。
-- [ ] 实现白名单命令、容器硬参数、有界输出、Artifact 回填、超时终止、容器清理和 Pytest 摘要解析。
-- [ ] 构建镜像并运行 `docker image inspect repairpilot-sandbox:py314-v1 --format "{{.Id}}"` 记录实际镜像 ID。
-- [ ] 提交：`feat(sandbox): 实现禁网测试执行与日志产物`
+- [x] 先写命令策略、Docker 参数、Fake Runner 和 Handler 测试，运行 `uv run pytest tests/unit/adapters/sandbox tests/unit/adapters/tools/test_tests.py -q`。
+- [x] 确认失败原因是策略、Provider 或 Handler 不存在；超时与 Docker 缺失必须分别映射 `TOOL_TIMEOUT`、`SANDBOX_UNAVAILABLE`。
+- [x] 实现白名单命令、容器硬参数、有界输出、Artifact 回填、超时终止、容器清理和 Pytest 摘要解析。
+- [x] 构建镜像并运行 `docker image inspect repairpilot-sandbox:py314-v1 --format "{{.Id}}"` 记录实际镜像 ID。
+- [x] 提交：`feat(sandbox): 实现禁网测试执行与日志产物`
 
 ### Task 8: 组装真实 Handler 并验证 Registry 闭环
 

@@ -1,6 +1,6 @@
 # RepairPilot V1-05 Workspace 与 Sandbox 设计
 
-> 状态：Draft，等待用户评审
+> 状态：已确认，实施中
 > 日期：2026-11-27
 > 阶段：V1-05 Workspace 与 Sandbox
 > 实施基线：`v1.04-tool-registry`
@@ -172,6 +172,23 @@ Handler 不接收宿主路径，不能绕过 Registry。Registry 需要保留
 退化为 `TOOL_EXECUTION_FAILED`。
 
 ## 7. 测试命令与 Docker 政策
+
+为让 Sandbox 生成的 Artifact 正确关联 Run，`SandboxProvider.execute()` 显式接收
+`run_id: UUID`：
+
+```python
+async def execute(
+    workspace: WorkspaceRef,
+    run_id: UUID,
+    command: tuple[str, ...],
+    *,
+    timeout_seconds: int,
+    max_output_bytes: int,
+) -> CommandResult: ...
+```
+
+`run_id` 只用于 Artifact 元数据，不进入容器参数或日志。该参数是 V1-05 对 V1-02
+最小 Port 的已确认契约扩展。
 
 `run_tests` 只接受可信构造配置中的命令前缀白名单，并必须与
 `AgentRun.spec.test_command` 完全匹配。V1-05 的默认白名单只包含 `pytest` 和

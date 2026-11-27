@@ -32,11 +32,13 @@ class FakeSandboxProvider:
     async def execute(
         self,
         workspace: WorkspaceRef,
+        run_id: UUID,
         command: tuple[str, ...],
         *,
         timeout_seconds: int,
         max_output_bytes: int,
     ) -> CommandResult:
+        _ = workspace, run_id, command, timeout_seconds, max_output_bytes
         raise NotImplementedError
 
 
