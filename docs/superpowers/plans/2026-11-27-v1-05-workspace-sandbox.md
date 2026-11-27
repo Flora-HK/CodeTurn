@@ -306,11 +306,11 @@ docker/sandbox/
 - `test_docker_test_failure_is_observable_without_completing_run`
 
 **TDD 步骤：**
-- [ ] 先写 Component 与 Docker Integration 测试；运行目标测试并确认失败原因是真实 Handler 尚未接入，而不是 Fixture 或 Docker 环境错误。
-- [ ] 实现可信 Handler 映射；不得新增动态加载、任意注册或绕过 Policy 的快捷路径。
-- [ ] 运行 `uv run pytest tests/component/tools tests/integration/workspace -q`；Docker 测试必须实际执行，不以 Fake 替代集成验收。
-- [ ] CI 增加 Docker 镜像构建和 Integration 测试步骤；本地记录 Docker、镜像 ID 和测试结果。
-- [ ] 提交：`test(v1-05): 验证真实工具与 Docker 沙箱闭环`
+- [x] 先写 Component 与 Docker Integration 测试；运行目标测试并确认失败原因是真实 Handler 尚未接入，而不是 Fixture 或 Docker 环境错误。
+- [x] 实现可信 Handler 映射；不得新增动态加载、任意注册或绕过 Policy 的快捷路径。
+- [x] 运行 `uv run pytest tests/component/tools tests/integration/workspace -q`；Docker 测试必须实际执行，不以 Fake 替代集成验收。
+- [x] CI 增加 Docker 镜像构建和 Integration 测试步骤；本地记录 Docker、镜像 ID 和测试结果。
+- [x] 提交：`test(v1-05): 验证真实工具与 Docker 沙箱闭环`
 
 ### Task 9: 更新阶段文档、运行完整门禁并打标签
 

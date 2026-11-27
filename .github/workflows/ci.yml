@@ -43,3 +43,30 @@ jobs:
 
       - name: Run unit, contract, and component tests
         run: uv run pytest tests/unit tests/contract tests/component -q
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: quality
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      - name: Build sandbox image
+        run: docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
+
+      - name: Run Docker integration tests
+        env:
+          REPAIRPILOT_SANDBOX_IMAGE: repairpilot-sandbox:py314-v1
+        run: uv run pytest tests/integration -q -m integration
