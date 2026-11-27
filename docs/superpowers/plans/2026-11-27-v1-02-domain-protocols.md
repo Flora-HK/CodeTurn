@@ -1534,6 +1534,7 @@ from repairpilot.domain.budgets import RunBudget
 from repairpilot.domain.events import (
     ActionParsedEvent,
     ActionParsedPayload,
+    EmptyPayload,
     EventAdapter,
     RunCreatedEvent,
     RunCreatedPayload,
@@ -1595,7 +1596,7 @@ def test_sequence_must_be_positive() -> None:
             run_id=RUN_ID,
             sequence=0,
             created_at=NOW,
-            payload={},
+            payload=EmptyPayload(),
         )
 ```
 
