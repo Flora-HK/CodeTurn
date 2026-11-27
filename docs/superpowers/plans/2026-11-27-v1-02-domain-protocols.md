@@ -2055,7 +2055,8 @@ from uuid import UUID
 import pytest
 
 from repairpilot.domain.checkpoint import Checkpoint, validate_checkpoint_for_resume
-from repairpilot.domain.enums import TestStatus, WorkspaceKind, WorkspaceState
+from repairpilot.domain.enums import TestStatus as CheckpointTestStatus
+from repairpilot.domain.enums import WorkspaceKind, WorkspaceState
 from repairpilot.domain.errors import CheckpointInvalid
 from repairpilot.domain.workspace import WorkspaceRef
 
@@ -2081,7 +2082,7 @@ def make_checkpoint() -> Checkpoint:
         next_step=2,
         completed_tool_call_ids=(),
         workspace_ref=make_workspace(),
-        last_test_status=TestStatus.PASSED,
+        last_test_status=CheckpointTestStatus.PASSED,
         created_at=NOW,
     )
 
