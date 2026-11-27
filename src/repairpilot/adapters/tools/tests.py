@@ -4,12 +4,14 @@ from repairpilot.adapters.sandbox.policy import TestCommandPolicy
 from repairpilot.domain.base import DomainModel
 from repairpilot.domain.errors import ToolTimeout
 from repairpilot.domain.run import AgentRun
+from repairpilot.observability.redaction import redact_context_text
 from repairpilot.ports.sandbox import SandboxProvider
 from repairpilot.runtime.tools.schemas import RunTestsArguments, RunTestsResult
 
 _PASSED = re.compile(r"(\d+) passed")
 _FAILED = re.compile(r"(\d+) failed")
 _ERRORS = re.compile(r"(\d+) errors?")
+_FAILURE_LINE = re.compile(r"(?i)(assert|error|failed|exception)")
 
 
 class WorkspaceTestHandlers:
@@ -42,8 +44,15 @@ class WorkspaceTestHandlers:
         summary = f"{result.stdout_summary}\n{result.stderr_summary}"
         passed = _count(_PASSED, summary)
         failed = _count(_FAILED, summary) + _count(_ERRORS, summary)
+        base_summary = f"tests completed with exit code {result.exit_code}"
+        failure_summary = _failure_summary(result.stdout_summary, result.stderr_summary)
+        summary = (
+            f"{base_summary}; failure: {failure_summary}"
+            if result.exit_code != 0 and failure_summary
+            else base_summary
+        )
         return RunTestsResult(
-            summary=f"tests completed with exit code {result.exit_code}",
+            summary=summary[:2_000],
             command=command,
             exit_code=result.exit_code,
             timed_out=False,
@@ -60,3 +69,19 @@ class WorkspaceTestHandlers:
 def _count(pattern: re.Pattern[str], value: str) -> int:
     matches = pattern.findall(value)
     return int(matches[-1]) if matches else 0
+
+
+def _failure_summary(stdout: str, stderr: str) -> str:
+    lines = tuple(
+        line.strip() for source in (stderr, stdout) for line in source.splitlines() if line.strip()
+    )
+    if not lines:
+        return ""
+    selected = next(
+        (line for line in reversed(lines) if re.search(r"(?i)(assert|error|exception)", line)),
+        next(
+            (line for line in reversed(lines) if _FAILURE_LINE.search(line)),
+            lines[-1],
+        ),
+    )
+    return redact_context_text(selected)[:1_000]

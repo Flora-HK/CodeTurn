@@ -158,12 +158,12 @@ tests/component/runtime/
 - `test_summary_merges_previous_summary_without_exceeding_limit`
 
 **TDD 步骤：**
-- [ ] 先写真实 `Observation` Fixture，覆盖成功读取、Patch、失败测试、DENY 和敏感未声明字段；运行目标测试确认 RED。
-- [ ] 让 `WorkspaceTestHandlers` 在现有 `summary` 字段中保留受控长度且脱敏的最后失败/断言摘录，不新增公开 Schema 字段。
-- [ ] 实现显式字段白名单和稳定 JSON 摘要；禁止 `model_dump()` 整对象透传。
-- [ ] 实现长度缩减顺序：超长自由文本 -> 上一版摘要 -> 旧工具映射；不得截断成非法 JSON。
-- [ ] 重跑目标测试及 `uv run ty check --python .venv --project . src`、`uv run pyright`。
-- [ ] 提交：`feat(context): 生成确定性结构化摘要`
+- [x] 先写真实 `Observation` Fixture，覆盖成功读取、Patch、失败测试、DENY 和敏感未声明字段；运行目标测试确认 RED。
+- [x] 让 `WorkspaceTestHandlers` 在现有 `summary` 字段中保留受控长度且脱敏的最后失败/断言摘录，不新增公开 Schema 字段。
+- [x] 实现显式字段白名单和稳定 JSON 摘要；禁止 `model_dump()` 整对象透传。
+- [x] 实现长度缩减顺序：超长自由文本 -> 上一版摘要 -> 旧工具映射；不得截断成非法 JSON。
+- [x] 重跑目标测试及 `uv run ty check --python .venv --project . src`、`uv run pyright`。
+- [x] 提交：`feat(context): 生成确定性结构化摘要`
 
 ### Task 5: 让 ContextBuilder 使用摘要和工具记录
 

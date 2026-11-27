@@ -92,3 +92,45 @@ def test_run_tests_returns_failed_count_without_hiding_failure() -> None:
     assert result.tests_passed == 2
     assert result.tests_failed == 1
     assert result.made_progress is True
+
+
+def test_run_tests_summary_keeps_bounded_failure_excerpt() -> None:
+    failure = "E   AssertionError: expected 3 but got 4\nFAILED test_calc.py::test_add"
+    sandbox = FakeSandbox(
+        CommandResult(
+            exit_code=1,
+            timed_out=False,
+            duration_ms=20,
+            stdout_summary=f"1 failed, 1 passed in 0.20s\n{failure}",
+        )
+    )
+    handlers = WorkspaceTestHandlers(
+        sandbox=sandbox,
+        policy=TestCommandPolicy(),
+    )
+
+    result = asyncio.run(handlers.run_tests(RunTestsArguments(), make_run()))
+
+    assert "AssertionError: expected 3 but got 4" in result.summary
+    assert len(result.summary) <= 2_000
+
+
+def test_run_tests_failure_excerpt_redacts_common_secret_assignments() -> None:
+    sandbox = FakeSandbox(
+        CommandResult(
+            exit_code=1,
+            timed_out=False,
+            duration_ms=20,
+            stderr_summary="AssertionError: TOKEN=sk-private Authorization: Bearer abc123",
+        )
+    )
+    handlers = WorkspaceTestHandlers(
+        sandbox=sandbox,
+        policy=TestCommandPolicy(),
+    )
+
+    result = asyncio.run(handlers.run_tests(RunTestsArguments(), make_run()))
+
+    assert "sk-private" not in result.summary
+    assert "abc123" not in result.summary
+    assert "[redacted]" in result.summary
