@@ -270,11 +270,11 @@ tests/component/runtime/
 - `test_existing_tool_registry_and_docker_integration_still_pass`
 
 **TDD 步骤：**
-- [ ] 先写恢复信息 Component 测试，运行并确认摘要缺少至少一个恢复字段时失败。
-- [ ] 修正 Compactor 白名单或 Builder 顺序，使摘要重建能直接回答“当前目标、最后证据、下一步”。
-- [ ] 运行 `uv run pytest tests/component/runtime/test_context_recovery.py tests/component/runtime/test_context_compaction_loop.py -q`。
-- [ ] 运行 `uv run pytest tests/integration -q -m integration`，确认 V1-05 Docker 闭环无回归。
-- [ ] 提交：`test(context): 验证压缩恢复信息与回归`
+- [x] 先写恢复信息 Component 测试，运行并确认摘要缺少至少一个恢复字段时失败。
+- [x] 修正 Compactor 白名单或 Builder 顺序，使摘要重建能直接回答“当前目标、最后证据、下一步”。
+- [x] 运行 `uv run pytest tests/component/runtime/test_context_recovery.py tests/component/runtime/test_context_compaction_loop.py -q`。
+- [x] 运行 `uv run pytest tests/integration -q -m integration`，确认 V1-05 Docker 闭环无回归。
+- [x] 提交：`test(context): 验证压缩恢复信息与回归`
 
 ### Task 9: 更新阶段文档、运行完整门禁并打标签
 
