@@ -207,10 +207,10 @@ docker/sandbox/
 - `test_git_tools_do_not_read_global_or_system_git_config`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/adapters/tools/test_git.py -q`；确认失败原因是 Git Handler 不存在。
-- [ ] 实现 Diff 路径头预检、`git apply --check` 后再应用、固定 Git Diff 命令和未跟踪文件有界输出。
-- [ ] 重跑目标测试；若 Git 路径解析改变公共 Schema，同步生成快照并审查差异。
-- [ ] 提交：`feat(tools): 实现安全 Patch 与 Git Diff`
+- [x] 先写测试并运行 `uv run pytest tests/unit/adapters/tools/test_git.py -q`；确认失败原因是 Git Handler 不存在。
+- [x] 实现 Diff 路径头预检、`git apply --check` 后再应用、固定 Git Diff 命令和未跟踪文件有界输出。
+- [x] 重跑目标测试；若 Git 路径解析改变公共 Schema，同步生成快照并审查差异。
+- [x] 提交：`feat(tools): 实现安全 Patch 与 Git Diff`
 
 ### Task 6: 实现有界 Artifact 存储
 
