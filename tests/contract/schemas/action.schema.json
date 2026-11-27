@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "FinishAction": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_status": {
+          "const": "COMPLETED",
+          "default": "COMPLETED",
+          "title": "Expected Status",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "agent-protocol-v1",
+          "default": "agent-protocol-v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "type": {
+          "const": "FINISH",
+          "default": "FINISH",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "FinishAction",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "RequestApprovalAction": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Arguments",
+          "type": "object"
+        },
+        "reason": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "agent-protocol-v1",
+          "default": "agent-protocol-v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tool_name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "REQUEST_APPROVAL",
+          "default": "REQUEST_APPROVAL",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_name",
+        "arguments",
+        "reason"
+      ],
+      "title": "RequestApprovalAction",
+      "type": "object"
+    },
+    "ToolCallAction": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Arguments",
+          "type": "object"
+        },
+        "reason": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "agent-protocol-v1",
+          "default": "agent-protocol-v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "tool_name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "TOOL_CALL",
+          "default": "TOOL_CALL",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_name",
+        "arguments",
+        "reason"
+      ],
+      "title": "ToolCallAction",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "FINISH": "#/$defs/FinishAction",
+      "REQUEST_APPROVAL": "#/$defs/RequestApprovalAction",
+      "TOOL_CALL": "#/$defs/ToolCallAction"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ToolCallAction"
+    },
+    {
+      "$ref": "#/$defs/RequestApprovalAction"
+    },
+    {
+      "$ref": "#/$defs/FinishAction"
+    }
+  ]
+}

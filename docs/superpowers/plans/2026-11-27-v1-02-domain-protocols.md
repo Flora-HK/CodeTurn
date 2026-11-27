@@ -2542,7 +2542,11 @@ def main() -> None:
             indent=2,
             sort_keys=True,
         )
-        (SCHEMA_DIR / filename).write_text(f"{content}\n", encoding="utf-8")
+        (SCHEMA_DIR / filename).write_text(
+            f"{content}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
 
 
 if __name__ == "__main__":
