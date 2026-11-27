@@ -4,7 +4,8 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 
 ## 当前状态
 
-当前完成 **V1-01 工程骨架与质量门禁** 和 **V1-02 Domain 与协议**。当前提供：
+当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议** 和
+**V1-03 Mock Agent Loop**。当前提供：
 
 - 可安装的 Python 3.14 `src/` 工程。
 - 强类型运行配置。
@@ -18,11 +19,16 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 - 覆盖 21 种事件的判别联合，以及 Action、Event、Checkpoint JSON Schema 快照。
 - `ModelProvider`、`WorkspaceProvider`、`SandboxProvider`、`EventStore`
   四个最小 Port Protocol。
+- 确定性 Scripted Mock Provider、严格 ActionParser、有界 ContextBuilder 和
+  单 Run 事件驱动 Agent Loop。
+- Mock Tool 执行与完成验证注入边界，以及预算、时间、无进展和错误停止策略。
+- Tool Call -> Observation -> 下一轮 Context -> Finish 的离线 Component 闭环。
+- `REQUEST_APPROVAL` 审批暂停语义和稳定循环错误码。
 - Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
 
-当前 **没有** Agent Loop、代码修复、Tool Registry、Workspace/Sandbox Adapter、
-数据库或 Docker 实现，不能用来执行修复任务。现有 Workspace 和 Port 只有领域或
-协议定义。
+当前 **没有** 真实 Tool Registry、代码修改工具、Workspace/Sandbox Adapter、
+数据库或 Docker 实现，不能用来执行真实修复任务。Mock Tool 和完成验证函数只用于
+确定性 Runtime 测试。
 
 ## 环境与安装
 
@@ -70,7 +76,7 @@ uv run ruff check .
 uv run ty check --python .venv --project . src
 uv run pyright
 uv run lint-imports
-uv run pytest tests/unit tests/contract -q
+uv run pytest tests/unit tests/contract tests/component -q
 git diff --check
 ```
 
@@ -79,7 +85,9 @@ git diff --check
 - [文档索引](docs/README.md)
 - [V1-01 阶段报告](docs/stages/v1-01-foundation.md)
 - [V1-02 阶段报告](docs/stages/v1-02-domain-protocols.md)
+- [V1-03 阶段报告](docs/stages/v1-03-mock-agent-loop.md)
 - [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
+- [V1-03 Mock Agent Loop 设计](docs/superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)

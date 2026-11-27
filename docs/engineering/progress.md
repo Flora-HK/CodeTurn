@@ -8,14 +8,15 @@
 ## 当前状态
 
 - 已完成：项目仓库、长期工程约束、四版本架构、V1-01 工程骨架、V1-02
-  Domain 与协议。
-- 当前阶段：V1-02 已完成，等待用户阅读源码并确认后进入 V1-03。
-- 业务代码：领域契约、状态机、完整事件联合、Checkpoint 和四个 Port Protocol；
-  没有 Agent Loop、工具执行、Adapter、数据库或 Docker 实现。
+  Domain 与协议、V1-03 Mock Agent Loop。
+- 当前阶段：V1-03 已完成，等待用户阅读源码并确认后进入 V1-04。
+- 业务代码：领域契约、状态机、完整事件联合、Checkpoint、四个 Port Protocol，
+  以及确定性 Mock Provider、ActionParser、ContextBuilder、StopPolicy、EventJournal
+  和单 Run Agent Loop；没有真实工具、Sandbox、数据库或 Docker 实现。
 - 依赖环境：项目 `.venv` 已通过 uv 创建，依赖已锁定。
-- 测试基线：unit + contract 共 `55 passed`；完整质量门禁通过。
-- 完成标记：轻量标签 `v1.01-foundation` 和 `v1.02-domain-protocols` 分别指向
-  对应阶段最终提交。
+- 测试基线：unit + contract + component 共 `82 passed`；完整质量门禁通过。
+- 完成标记：轻量标签 `v1.01-foundation`、`v1.02-domain-protocols` 和
+  `v1.03-mock-agent-loop` 分别指向对应阶段最终提交。
 
 ## 当前 V1 阶段
 
@@ -23,8 +24,8 @@
 |---|---|---|
 | V1-01 工程骨架与质量门禁 | 已完成 | [阶段报告](../stages/v1-01-foundation.md) |
 | V1-02 Domain 与协议 | 已完成 | [阶段报告](../stages/v1-02-domain-protocols.md) |
-| V1-03 Mock Agent Loop | 等待用户确认 | 等待用户阅读 V1-02 源码 |
-| V1-04 Tool Registry | 未开始 | 等待前一阶段 |
+| V1-03 Mock Agent Loop | 已完成 | [阶段报告](../stages/v1-03-mock-agent-loop.md) |
+| V1-04 Tool Registry | 等待用户确认 | 等待用户阅读 V1-03 源码 |
 | V1-05 Workspace 与 Sandbox | 未开始 | 等待前一阶段 |
 | V1-06 Context Compaction | 未开始 | 等待前一阶段 |
 | V1-07 Event/Checkpoint/Resume | 未开始 | 等待前一阶段 |
@@ -33,8 +34,10 @@
 
 ## 已知风险
 
-- Agent Loop、Action 解析和停止策略尚未实现，领域契约尚未接入运行流程。
-- Tool Registry、Workspace/Sandbox Adapter、数据库和 Docker 尚未实现。
+- Runtime 只支持 Scripted Mock Provider 和注入式 Mock Tool，尚未接入真实 Tool Registry。
+- Workspace/Sandbox Adapter、数据库、Docker、Checkpoint 持久化和恢复尚未实现。
+- ContextBuilder 只做有界拼接，不做 Token 估算、检索或 Context Compaction。
+- 没有 Run API、CLI Run 命令、认证、审批交互或后台任务。
 - Action、Event 和 Checkpoint Schema 已锁定；字段变化必须显式更新快照并审查兼容性。
 - 当前只有存活检查，没有 readiness、认证或 Run API。
 - JSON 日志格式与脱敏函数已建立，但请求生命周期日志尚未接入。
@@ -43,6 +46,6 @@
 
 ## 下一步
 
-1. 用户阅读 `docs/stages/v1-02-domain-protocols.md` 及其推荐源码顺序。
-2. 用户确认 V1-02 的领域边界、Schema 契约和阶段偏差。
-3. 另行批准后才开始 V1-03 Mock Agent Loop。
+1. 用户阅读 `docs/stages/v1-03-mock-agent-loop.md` 及其推荐源码顺序。
+2. 用户确认 V1-03 的 Loop 边界、错误语义和阶段偏差。
+3. 另行批准后才开始 V1-04 Tool Registry。

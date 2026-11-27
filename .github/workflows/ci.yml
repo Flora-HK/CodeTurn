@@ -41,5 +41,5 @@ jobs:
       - name: Check architecture imports
         run: uv run lint-imports
 
-      - name: Run unit and contract tests
-        run: uv run pytest tests/unit tests/contract -q
+      - name: Run unit, contract, and component tests
+        run: uv run pytest tests/unit tests/contract tests/component -q
