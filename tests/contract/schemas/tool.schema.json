@@ -1,0 +1,585 @@
+{
+  "apply_patch": {
+    "arguments": {
+      "additionalProperties": false,
+      "properties": {
+        "unified_diff": {
+          "maxLength": 200000,
+          "minLength": 1,
+          "title": "Unified Diff",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unified_diff"
+      ],
+      "title": "ApplyPatchArguments",
+      "type": "object"
+    },
+    "result": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes_applied": {
+          "minimum": 0,
+          "title": "Bytes Applied",
+          "type": "integer"
+        },
+        "changed_paths": {
+          "default": [],
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Changed Paths",
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "made_progress": {
+          "default": false,
+          "title": "Made Progress",
+          "type": "boolean"
+        },
+        "patch_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Patch Sha256",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary",
+        "patch_sha256",
+        "bytes_applied"
+      ],
+      "title": "ApplyPatchResult",
+      "type": "object"
+    }
+  },
+  "git_diff": {
+    "arguments": {
+      "additionalProperties": false,
+      "properties": {
+        "context_lines": {
+          "default": 3,
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Context Lines",
+          "type": "integer"
+        },
+        "include_untracked": {
+          "default": false,
+          "title": "Include Untracked",
+          "type": "boolean"
+        },
+        "paths": {
+          "default": [],
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Paths",
+          "type": "array"
+        }
+      },
+      "title": "GitDiffArguments",
+      "type": "object"
+    },
+    "result": {
+      "additionalProperties": false,
+      "properties": {
+        "changed_files": {
+          "minimum": 0,
+          "title": "Changed Files",
+          "type": "integer"
+        },
+        "diff": {
+          "maxLength": 200000,
+          "title": "Diff",
+          "type": "string"
+        },
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "made_progress": {
+          "default": false,
+          "title": "Made Progress",
+          "type": "boolean"
+        },
+        "summary": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary",
+        "diff",
+        "changed_files"
+      ],
+      "title": "GitDiffResult",
+      "type": "object"
+    }
+  },
+  "list_files": {
+    "arguments": {
+      "additionalProperties": false,
+      "properties": {
+        "include_hidden": {
+          "default": false,
+          "title": "Include Hidden",
+          "type": "boolean"
+        },
+        "max_entries": {
+          "default": 500,
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "Max Entries",
+          "type": "integer"
+        },
+        "path": {
+          "default": ".",
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "recursive": {
+          "default": false,
+          "title": "Recursive",
+          "type": "boolean"
+        }
+      },
+      "title": "ListFilesArguments",
+      "type": "object"
+    },
+    "result": {
+      "$defs": {
+        "FileEntry": {
+          "additionalProperties": false,
+          "properties": {
+            "is_file": {
+              "title": "Is File",
+              "type": "boolean"
+            },
+            "path": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            },
+            "size_bytes": {
+              "minimum": 0,
+              "title": "Size Bytes",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path",
+            "is_file",
+            "size_bytes"
+          ],
+          "title": "FileEntry",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "entries": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FileEntry"
+          },
+          "maxItems": 2000,
+          "title": "Entries",
+          "type": "array"
+        },
+        "made_progress": {
+          "default": false,
+          "title": "Made Progress",
+          "type": "boolean"
+        },
+        "summary": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "ListFilesResult",
+      "type": "object"
+    }
+  },
+  "read_file": {
+    "arguments": {
+      "additionalProperties": false,
+      "properties": {
+        "end_line": {
+          "minimum": 1,
+          "title": "End Line",
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "start_line": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Start Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "end_line"
+      ],
+      "title": "ReadFileArguments",
+      "type": "object"
+    },
+    "result": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "maxLength": 200000,
+          "title": "Content",
+          "type": "string"
+        },
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "end_line": {
+          "minimum": 1,
+          "title": "End Line",
+          "type": "integer"
+        },
+        "made_progress": {
+          "default": false,
+          "title": "Made Progress",
+          "type": "boolean"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "start_line": {
+          "minimum": 1,
+          "title": "Start Line",
+          "type": "integer"
+        },
+        "summary": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary",
+        "path",
+        "start_line",
+        "end_line",
+        "content"
+      ],
+      "title": "ReadFileResult",
+      "type": "object"
+    }
+  },
+  "run_tests": {
+    "arguments": {
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Targets",
+          "type": "array"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "maximum": 600,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "RunTestsArguments",
+      "type": "object"
+    },
+    "result": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Command",
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "exit_code": {
+          "title": "Exit Code",
+          "type": "integer"
+        },
+        "made_progress": {
+          "default": false,
+          "title": "Made Progress",
+          "type": "boolean"
+        },
+        "stderr_artifact_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stderr Artifact Id"
+        },
+        "stdout_artifact_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stdout Artifact Id"
+        },
+        "summary": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "tests_failed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tests Failed"
+        },
+        "tests_passed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tests Passed"
+        },
+        "timed_out": {
+          "title": "Timed Out",
+          "type": "boolean"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary",
+        "command",
+        "exit_code",
+        "timed_out"
+      ],
+      "title": "RunTestsResult",
+      "type": "object"
+    }
+  },
+  "search_code": {
+    "arguments": {
+      "additionalProperties": false,
+      "properties": {
+        "case_sensitive": {
+          "default": false,
+          "title": "Case Sensitive",
+          "type": "boolean"
+        },
+        "glob": {
+          "default": "**/*.py",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Glob",
+          "type": "string"
+        },
+        "max_results": {
+          "default": 100,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Max Results",
+          "type": "integer"
+        },
+        "path": {
+          "default": ".",
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "SearchCodeArguments",
+      "type": "object"
+    },
+    "result": {
+      "$defs": {
+        "CodeMatch": {
+          "additionalProperties": false,
+          "properties": {
+            "line": {
+              "minimum": 1,
+              "title": "Line",
+              "type": "integer"
+            },
+            "path": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            },
+            "preview": {
+              "maxLength": 500,
+              "title": "Preview",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "line",
+            "preview"
+          ],
+          "title": "CodeMatch",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "made_progress": {
+          "default": false,
+          "title": "Made Progress",
+          "type": "boolean"
+        },
+        "matches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CodeMatch"
+          },
+          "maxItems": 200,
+          "title": "Matches",
+          "type": "array"
+        },
+        "summary": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "SearchCodeResult",
+      "type": "object"
+    }
+  }
+}
