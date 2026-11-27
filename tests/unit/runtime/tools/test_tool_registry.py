@@ -10,8 +10,8 @@ from repairpilot.domain.errors import ErrorCode
 from repairpilot.domain.run import AgentRun
 from repairpilot.runtime.tools.registry import (
     ToolExecutionFailure,
-    ToolRegistry,
     ToolHandler,
+    ToolRegistry,
 )
 from repairpilot.runtime.tools.schemas import ReadFileResult
 from tests.support.factories import make_run
