@@ -850,6 +850,9 @@
         "ACTION_INVALID",
         "MODEL_ERROR",
         "TOOL_EXECUTION_FAILED",
+        "TOOL_NOT_FOUND",
+        "TOOL_ARGUMENT_INVALID",
+        "TOOL_DENIED",
         "NO_PROGRESS",
         "COMPLETION_UNVERIFIED",
         "INTERNAL_ERROR"

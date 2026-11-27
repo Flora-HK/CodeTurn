@@ -51,6 +51,19 @@ class PolicyDecision(StrEnum):
     DENY = "DENY"
 
 
+class ToolPermissionMode(StrEnum):
+    READ_ONLY = "READ_ONLY"
+    ASK = "ASK"
+    AUTO = "AUTO"
+    DENY = "DENY"
+
+
+class ToolRiskLevel(StrEnum):
+    READ = "READ"
+    WRITE = "WRITE"
+    PROCESS = "PROCESS"
+
+
 class AcceptanceKind(StrEnum):
     TESTED = "TESTED"
     NON_TEST = "NON_TEST"

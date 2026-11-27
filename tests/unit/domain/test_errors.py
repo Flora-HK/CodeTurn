@@ -1,6 +1,12 @@
 import pytest
 
-from repairpilot.domain.enums import EventType, RunStatus, WorkspaceState
+from repairpilot.domain.enums import (
+    EventType,
+    RunStatus,
+    ToolPermissionMode,
+    ToolRiskLevel,
+    WorkspaceState,
+)
 from repairpilot.domain.errors import (
     BudgetExhausted,
     ErrorCode,
@@ -45,4 +51,17 @@ def test_runtime_error_codes_are_stable() -> None:
         "NO_PROGRESS",
         "COMPLETION_UNVERIFIED",
         "INTERNAL_ERROR",
+    }
+
+
+def test_tool_contract_enums_and_errors_are_stable() -> None:
+    assert {mode.value for mode in ToolPermissionMode} == {
+        "READ_ONLY",
+        "ASK",
+        "AUTO",
+        "DENY",
+    }
+    assert {risk.value for risk in ToolRiskLevel} == {"READ", "WRITE", "PROCESS"}
+    assert {"TOOL_NOT_FOUND", "TOOL_ARGUMENT_INVALID", "TOOL_DENIED"} <= {
+        code.value for code in ErrorCode
     }
