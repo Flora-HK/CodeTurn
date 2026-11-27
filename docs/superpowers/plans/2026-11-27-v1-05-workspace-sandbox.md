@@ -121,11 +121,11 @@ docker/sandbox/
 - `test_failed_create_removes_partial_workspace`
 
 **TDD 步骤：**
-- [ ] 使用 `tmp_path` 创建真实 Git Fixture；先写测试并运行 `uv run pytest tests/unit/adapters/workspace/test_local_workspace.py -q`。
-- [ ] 确认失败原因是 Provider、句柄或快照不存在；测试不得访问网络。
-- [ ] 实现来源白名单、临时目录、Git 克隆/固定 Commit、远程清理、READY 返回和销毁清理。
-- [ ] 重跑目标测试及 `uv run ty check --python .venv --project . src`、`uv run pyright`。
-- [ ] 提交：`feat(workspace): 创建可信来源的临时仓库快照`
+- [x] 使用 `tmp_path` 创建真实 Git Fixture；先写测试并运行 `uv run pytest tests/unit/adapters/workspace/test_local_workspace.py -q`。
+- [x] 确认失败原因是 Provider、句柄或快照不存在；测试不得访问网络。
+- [x] 实现来源白名单、临时目录、Git 克隆/固定 Commit、远程清理、READY 返回和销毁清理。
+- [x] 重跑目标测试及 `uv run ty check --python .venv --project . src`、`uv run pyright`。
+- [x] 提交：`feat(workspace): 创建可信来源的临时仓库快照`
 
 ### Task 3: 建立统一 Workspace 路径与允许范围防护
 
