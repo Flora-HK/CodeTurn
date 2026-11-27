@@ -1,6 +1,6 @@
 # RepairPilot V1-06 Context Compaction 设计
 
-> 状态：Draft，等待用户评审
+> 状态：已确认，实施计划已编写
 > 日期：2026-11-27
 > 阶段：V1-06 Context Compaction
 > 实施基线：`v1.05-workspace-sandbox`
@@ -159,6 +159,7 @@ class TokenEstimator:
 - 当前 Run 状态、Step、Tool Call 数和剩余预算。
 - 已观察工具调用数、成功/失败/拒绝计数。
 - 最后一次 `run_tests` 的 exit code、passed/failed 数、timeout 与 Artifact IDs。
+- `run_tests` Observation 中受控长度的最后失败/断言摘录。
 - 已修改文件路径与 Patch SHA-256。
 - 最近的稳定错误码及对应工具名。
 - 已尝试但失败的测试目标或修复操作的可识别摘要。
@@ -209,6 +210,9 @@ Loop 每轮顺序：
 
 `CONTEXT_COMPACTION_STARTED` 在摘要生成和 Artifact 写入前追加，以记录尝试；
 Artifact 或摘要失败时 Run 以稳定 `CONTEXT_COMPACTION_FAILED` 结束。
+
+未注入 `SummaryWriter` 的旧构造仍可用于不触发压缩的测试；一旦策略决定压缩，
+Loop 必须在 Provider 调用前以 `CONTEXT_COMPACTION_FAILED` 失败。
 
 ## 10. 摘要 Artifact 写入边界
 

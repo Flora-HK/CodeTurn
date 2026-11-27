@@ -10,7 +10,7 @@
 - 已完成：项目仓库、长期工程约束、四版本架构、V1-01 工程骨架、V1-02
   Domain 与协议、V1-03 Mock Agent Loop、V1-04 Tool Registry、V1-05 Workspace
   与 Sandbox。
-- 当前阶段：V1-05 已完成；V1-06 Context Compaction 设计等待用户评审。
+- 当前阶段：V1-05 已完成；V1-06 Context Compaction 实施计划已就绪，等待执行。
 - 业务代码：领域契约、状态机、完整事件联合、Checkpoint、四个 Port Protocol，
   以及确定性 Mock Provider、ActionParser、ContextBuilder、StopPolicy、EventJournal
   、单 Run Agent Loop、Tool Registry、临时 Git Workspace、六个真实 Handler、
@@ -31,7 +31,7 @@
 | V1-03 Mock Agent Loop | 已完成 | [阶段报告](../stages/v1-03-mock-agent-loop.md) |
 | V1-04 Tool Registry | 已完成 | [阶段报告](../stages/v1-04-tool-registry.md) |
 | V1-05 Workspace 与 Sandbox | 已完成 | [阶段报告](../stages/v1-05-workspace-sandbox.md) |
-| V1-06 Context Compaction | 设计进行中 | [设计稿](../superpowers/specs/2026-11-27-v1-06-context-compaction-design.md) |
+| V1-06 Context Compaction | 计划就绪 | [设计稿](../superpowers/specs/2026-11-27-v1-06-context-compaction-design.md) / [实施计划](../superpowers/plans/2026-11-27-v1-06-context-compaction.md) |
 | V1-07 Event/Checkpoint/Resume | 未开始 | 等待前一阶段 |
 | V1-08 CLI 与基础 API | 未开始 | 等待前一阶段 |
 | V1-09 评测与 V1 发布 | 未开始 | 等待前一阶段 |
@@ -50,6 +50,6 @@
 
 ## 下一步
 
-1. 用户评审 [V1-06 Context Compaction 设计](../superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)。
-2. 设计确认后编写任务级实施计划。
-3. 仅实现确定性压缩；不得调用 DeepSeek 或读取 `.env` 密钥。
+1. 用户确认 [V1-06 实施计划](../superpowers/plans/2026-11-27-v1-06-context-compaction.md)。
+2. 按 9 个任务顺序执行 TDD，每个任务独立提交。
+3. 完成完整门禁、阶段报告和 `v1.06-context-compaction` 标签后停止。
