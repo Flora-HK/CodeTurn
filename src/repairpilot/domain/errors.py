@@ -9,6 +9,9 @@ class ErrorCode(StrEnum):
     CHECKPOINT_INVALID = "CHECKPOINT_INVALID"
     EVENT_SEQUENCE_CONFLICT = "EVENT_SEQUENCE_CONFLICT"
     WORKSPACE_ESCAPE = "WORKSPACE_ESCAPE"
+    WORKSPACE_UNAVAILABLE = "WORKSPACE_UNAVAILABLE"
+    SANDBOX_UNAVAILABLE = "SANDBOX_UNAVAILABLE"
+    TOOL_TIMEOUT = "TOOL_TIMEOUT"
     ACTION_INVALID = "ACTION_INVALID"
     MODEL_ERROR = "MODEL_ERROR"
     TOOL_EXECUTION_FAILED = "TOOL_EXECUTION_FAILED"
@@ -50,3 +53,15 @@ class EventSequenceConflict(DomainError):
 
 class WorkspaceEscape(DomainError):
     code = ErrorCode.WORKSPACE_ESCAPE
+
+
+class WorkspaceUnavailable(DomainError):
+    code = ErrorCode.WORKSPACE_UNAVAILABLE
+
+
+class SandboxUnavailable(DomainError):
+    code = ErrorCode.SANDBOX_UNAVAILABLE
+
+
+class ToolTimeout(DomainError):
+    code = ErrorCode.TOOL_TIMEOUT

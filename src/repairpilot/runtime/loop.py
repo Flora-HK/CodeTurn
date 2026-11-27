@@ -403,18 +403,19 @@ class AgentLoop:
             )
             try:
                 result = await self.tool_registry.execute(prepared, run)
-            except ToolExecutionFailure:
+            except ToolExecutionFailure as failure:
+                error_code = failure.code
                 observation = Observation(
                     status=ToolCallStatus.FAILED,
                     summary="tool execution failed",
-                    error_code=ErrorCode.TOOL_EXECUTION_FAILED,
+                    error_code=error_code,
                 )
                 await journal.append(
                     EventType.TOOL_FAILED,
                     ToolFailedPayload(
                         tool_call_id=tool_call_id,
                         tool_name=action.tool_name,
-                        error_code=ErrorCode.TOOL_EXECUTION_FAILED,
+                        error_code=error_code,
                         duration_ms=0,
                     ),
                 )
@@ -429,10 +430,7 @@ class AgentLoop:
                     run,
                     usage,
                     journal,
-                    LoopStop(
-                        ErrorCode.TOOL_EXECUTION_FAILED,
-                        "tool execution failed",
-                    ),
+                    LoopStop(error_code, "tool execution failed"),
                 )
 
             usage = add_budget_usage(usage, BudgetDelta(tool_calls=1))

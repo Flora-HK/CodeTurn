@@ -12,7 +12,7 @@ from repairpilot.domain.actions import (
 from repairpilot.domain.base import DomainModel
 from repairpilot.domain.enums import AcceptanceKind, RunStatus
 from repairpilot.domain.enums import TestStatus as RunTestStatus
-from repairpilot.domain.errors import ErrorCode
+from repairpilot.domain.errors import ErrorCode, WorkspaceUnavailable
 from repairpilot.domain.events import AgentEvent
 from repairpilot.domain.model import ModelRequest, ModelResponse
 from repairpilot.domain.run import AgentRun
@@ -195,6 +195,31 @@ def test_tool_executor_exception_maps_to_tool_failure() -> None:
             "RUN_FAILED",
         ]
         assert "tool secret" not in events[-1].model_dump_json()
+
+    asyncio.run(scenario())
+
+
+def test_loop_records_original_tool_failure_code() -> None:
+    async def unavailable_tool(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
+        raise WorkspaceUnavailable("workspace unavailable")
+
+    async def scenario() -> None:
+        result, events = await run_case(
+            (
+                response(
+                    ToolCallAction(
+                        tool_name="read_file",
+                        arguments={"path": "a.py", "end_line": 1},
+                        reason="inspect",
+                    )
+                ),
+            ),
+            tool_handler=unavailable_tool,
+        )
+        assert result.failure_code is ErrorCode.WORKSPACE_UNAVAILABLE
+        tool_failed = next(event for event in events if event.type == "TOOL_FAILED")
+        assert tool_failed.payload.error_code is ErrorCode.WORKSPACE_UNAVAILABLE
 
     asyncio.run(scenario())
 

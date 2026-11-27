@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 import pytest
 from pydantic import JsonValue
@@ -6,8 +7,9 @@ from pydantic import JsonValue
 from repairpilot.domain.actions import ToolCallAction
 from repairpilot.domain.base import DomainModel
 from repairpilot.domain.enums import PolicyDecision
-from repairpilot.domain.errors import ErrorCode
+from repairpilot.domain.errors import ErrorCode, WorkspaceUnavailable
 from repairpilot.domain.run import AgentRun
+from repairpilot.runtime.tools.catalog import DEFAULT_TOOL_DEFINITIONS
 from repairpilot.runtime.tools.registry import (
     ToolExecutionFailure,
     ToolHandler,
@@ -106,5 +108,58 @@ def test_execute_requires_allow_and_valid_result() -> None:
         result = await registry.execute(allowed, run)
         assert result.observation.status.value == "SUCCEEDED"
         assert result.made_progress is True
+
+    asyncio.run(scenario())
+
+
+def test_registry_preserves_handler_domain_error_code() -> None:
+    async def handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
+        raise WorkspaceUnavailable("workspace unavailable")
+
+    async def scenario() -> None:
+        registry = make_registry({"read_file": handler})
+        run = make_run()
+        prepared = registry.prepare(
+            action("read_file", {"path": "src/a.py", "end_line": 2}),
+            run,
+        )
+        with pytest.raises(ToolExecutionFailure) as failure:
+            await registry.execute(prepared, run)
+        assert failure.value.code is ErrorCode.WORKSPACE_UNAVAILABLE
+
+    asyncio.run(scenario())
+
+
+def test_registry_maps_handler_timeout_to_tool_timeout() -> None:
+    async def slow_handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
+        await asyncio.sleep(1.1)
+        return ReadFileResult(
+            summary="too late",
+            path="src/a.py",
+            start_line=1,
+            end_line=1,
+            content="late",
+        )
+
+    definition = replace(
+        next(item for item in DEFAULT_TOOL_DEFINITIONS if item.name == "read_file"),
+        timeout_seconds=1,
+    )
+
+    async def scenario() -> None:
+        registry = ToolRegistry(
+            handlers={"read_file": slow_handler},
+            definitions=(definition,),
+        )
+        run = make_run()
+        prepared = registry.prepare(
+            action("read_file", {"path": "src/a.py", "end_line": 1}),
+            run,
+        )
+        with pytest.raises(ToolExecutionFailure) as failure:
+            await registry.execute(prepared, run)
+        assert failure.value.code is ErrorCode.TOOL_TIMEOUT
 
     asyncio.run(scenario())

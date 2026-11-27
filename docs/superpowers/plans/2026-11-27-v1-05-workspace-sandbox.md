@@ -87,11 +87,11 @@ docker/sandbox/
 - `test_loop_records_original_tool_failure_code`
 
 **TDD 步骤：**
-- [ ] 先写上述测试并运行 `uv run pytest tests/unit/domain/test_errors.py tests/unit/runtime/tools/test_tool_registry.py tests/component/runtime/test_agent_loop_control_flow.py -q`；确认失败原因是缺少枚举、错误透传或超时映射。
-- [ ] 最小修改错误模型、Registry 和 Loop；不得吞掉稳定错误码或暴露异常正文。
-- [ ] 重新运行目标测试并运行 `uv run python -m tests.contract.update_schema_snapshots`；确认只出现预期 ErrorCode 快照变化。
-- [ ] 运行 `uv run ruff format --check .`、`uv run ruff check .`、`uv run ty check --python .venv --project . src`、`uv run pyright`、`uv run pytest tests/unit tests/contract tests/component -q`。
-- [ ] 提交：`fix(tools): 保留工具稳定失败码并统一超时`
+- [x] 先写上述测试并运行 `uv run pytest tests/unit/domain/test_errors.py tests/unit/runtime/tools/test_tool_registry.py tests/component/runtime/test_agent_loop_control_flow.py -q`；确认失败原因是缺少枚举、错误透传或超时映射。
+- [x] 最小修改错误模型、Registry 和 Loop；不得吞掉稳定错误码或暴露异常正文。
+- [x] 重新运行目标测试并运行 `uv run python -m tests.contract.update_schema_snapshots`；确认只出现预期 ErrorCode 快照变化。
+- [x] 运行 `uv run ruff format --check .`、`uv run ruff check .`、`uv run ty check --python .venv --project . src`、`uv run pyright`、`uv run pytest tests/unit tests/contract tests/component -q`。
+- [x] 提交：`fix(tools): 保留工具稳定失败码并统一超时`
 
 ### Task 2: 创建可信来源的临时 Workspace 快照
 

@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import cast
@@ -7,7 +8,7 @@ from pydantic import JsonValue, ValidationError
 from repairpilot.domain.actions import ToolCallAction
 from repairpilot.domain.base import DomainModel
 from repairpilot.domain.enums import PolicyDecision, ToolCallStatus
-from repairpilot.domain.errors import ErrorCode
+from repairpilot.domain.errors import DomainError, ErrorCode
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.tooling import Observation, arguments_digest
 from repairpilot.runtime.tooling import ToolExecutionResult
@@ -19,7 +20,14 @@ ToolHandler = Callable[[DomainModel, AgentRun], Awaitable[DomainModel]]
 
 
 class ToolExecutionFailure(RuntimeError):
-    code = ErrorCode.TOOL_EXECUTION_FAILED
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: ErrorCode = ErrorCode.TOOL_EXECUTION_FAILED,
+    ) -> None:
+        self.code = code
+        super().__init__(message)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,8 +109,18 @@ class ToolRegistry:
         if handler is None:
             raise ToolExecutionFailure("tool handler is not configured")
         try:
-            raw_result = await handler(prepared.arguments, run)
+            async with asyncio.timeout(prepared.definition.timeout_seconds):
+                raw_result = await handler(prepared.arguments, run)
             result = prepared.definition.result_model.model_validate(raw_result)
+        except TimeoutError as exc:
+            raise ToolExecutionFailure(
+                "tool execution timed out",
+                code=ErrorCode.TOOL_TIMEOUT,
+            ) from exc
+        except ToolExecutionFailure:
+            raise
+        except DomainError as exc:
+            raise ToolExecutionFailure("tool execution failed", code=exc.code) from exc
         except Exception as exc:
             raise ToolExecutionFailure("tool execution failed") from exc
 

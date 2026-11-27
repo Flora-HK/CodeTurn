@@ -11,6 +11,9 @@ from repairpilot.domain.errors import (
     BudgetExhausted,
     ErrorCode,
     InvalidTransition,
+    SandboxUnavailable,
+    ToolTimeout,
+    WorkspaceUnavailable,
 )
 
 
@@ -65,3 +68,16 @@ def test_tool_contract_enums_and_errors_are_stable() -> None:
     assert {"TOOL_NOT_FOUND", "TOOL_ARGUMENT_INVALID", "TOOL_DENIED"} <= {
         code.value for code in ErrorCode
     }
+
+
+def test_workspace_and_sandbox_errors_have_stable_codes() -> None:
+    with pytest.raises(WorkspaceUnavailable) as workspace:
+        raise WorkspaceUnavailable("workspace unavailable")
+    with pytest.raises(SandboxUnavailable) as sandbox:
+        raise SandboxUnavailable("sandbox unavailable")
+    with pytest.raises(ToolTimeout) as timeout:
+        raise ToolTimeout("tool timed out")
+
+    assert workspace.value.code is ErrorCode.WORKSPACE_UNAVAILABLE
+    assert sandbox.value.code is ErrorCode.SANDBOX_UNAVAILABLE
+    assert timeout.value.code is ErrorCode.TOOL_TIMEOUT
