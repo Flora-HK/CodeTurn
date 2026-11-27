@@ -307,11 +307,11 @@ git diff --check
 ```
 
 **TDD 步骤：**
-- [ ] 先用 `rg` 检查 README、roadmap、progress 和工程协议中的过期能力描述。
-- [ ] 更新文档并写阶段开发报告；不得包含 `.env`、API Key、完整环境变量或完整 Prompt。
-- [ ] 运行完整门禁；失败时先修复并重跑，不以局部结果代替完整门禁。
-- [ ] 提交：`docs(v1-06): 完成 Context Compaction 阶段收口`
-- [ ] 全部门禁通过后创建轻量标签 `v1.06-context-compaction` 并停止，不进入 V1-07。
+- [x] 先用 `rg` 检查 README、roadmap、progress 和工程协议中的过期能力描述。
+- [x] 更新文档并写阶段开发报告；不得包含 `.env`、API Key、完整环境变量或完整 Prompt。
+- [x] 运行完整门禁；失败时先修复并重跑，不以局部结果代替完整门禁。
+- [x] 提交：`docs(v1-06): 完成 Context Compaction 阶段收口`
+- [x] 全部门禁通过后创建轻量标签 `v1.06-context-compaction` 并停止，不进入 V1-07。
 
 ## Task Dependency Order
 

@@ -183,6 +183,14 @@ CONTEXT_COMPACTED
 
 压缩后必须运行“恢复信息测试”：使用压缩摘要重新构造上下文，仍能说明下一步和验收目标。
 
+V1-06 实现约定：
+
+- 压缩摘要是确定性结构化 JSON，不调用模型生成。
+- Token 估算采用 ASCII 4 字符/Token、非 ASCII 1 字符/Token，并加入 Message 开销。
+- `CONTEXT_COMPACTION_STARTED` 在摘要生成前追加，`CONTEXT_COMPACTED` 仅在摘要
+  Artifact 写入和上下文重建成功后追加。
+- 压缩后仍超输入预算时，在 `MODEL_REQUESTED` 前以 `BUDGET_EXHAUSTED` 停止。
+
 ## 7. Checkpoint
 
 检查点至少保存：

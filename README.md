@@ -6,7 +6,7 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 
 当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议**、
 **V1-03 Mock Agent Loop**、**V1-04 Tool Registry** 和
-**V1-05 Workspace 与 Sandbox**。当前提供：
+**V1-05 Workspace 与 Sandbox**、**V1-06 Context Compaction**。当前提供：
 
 - 可安装的 Python 3.14 `src/` 工程。
 - 强类型运行配置。
@@ -33,10 +33,12 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 - 路径穿越、绝对路径、隐藏/敏感文件和符号链接防护。
 - 禁网、非 root、只读根文件系统和有资源上限的一次性 Docker Sandbox。
 - 有界命令 Artifact、稳定 Sandbox 错误码和真实 Docker Component/Integration 测试。
+- 确定性 Token 估算、四类压缩触发条件、结构化摘要和摘要 Artifact。
+- `CONTEXT_COMPACTION_STARTED/COMPACTED` 显式事件、输入预算保护和恢复信息测试。
 - Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
 
-当前 **没有** Context Compaction、EventStore/Checkpoint 持久化、Run API、
-审批后恢复或真实模型 Provider。还不能通过 CLI/API 发起完整 Run。
+当前 **没有** EventStore/Checkpoint 持久化、Run API、审批后恢复或真实模型
+Provider。还不能通过 CLI/API 发起完整 Run。
 
 ## 环境与安装
 
@@ -103,10 +105,12 @@ git diff --check
 - [V1-03 阶段报告](docs/stages/v1-03-mock-agent-loop.md)
 - [V1-04 阶段报告](docs/stages/v1-04-tool-registry.md)
 - [V1-05 阶段报告](docs/stages/v1-05-workspace-sandbox.md)
+- [V1-06 阶段报告](docs/stages/v1-06-context-compaction.md)
 - [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [V1-03 Mock Agent Loop 设计](docs/superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
 - [V1-04 Tool Registry 设计](docs/superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
 - [V1-05 Workspace 与 Sandbox 设计](docs/superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)
+- [V1-06 Context Compaction 设计](docs/superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)

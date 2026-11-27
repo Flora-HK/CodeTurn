@@ -26,6 +26,7 @@
 - [V1-05 Workspace 与 Sandbox 设计](superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)
 - [V1-06 Context Compaction 设计](superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)
 - [V1-05 Workspace 与 Sandbox 阶段报告](stages/v1-05-workspace-sandbox.md)
+- [V1-06 Context Compaction 阶段报告](stages/v1-06-context-compaction.md)
 - [第三方代码复用登记](../THIRD_PARTY_NOTICES.md)
 - [V1 当前开发进度](engineering/progress.md)
 

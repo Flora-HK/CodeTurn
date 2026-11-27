@@ -87,6 +87,14 @@ Docker Integration 必须验证原仓库不变、失败测试可见、Patch 后�
 Artifact 可追溯，并确认 Workspace 销毁清理。该测试与普通 Unit/Contract/Component
 门禁分开运行。
 
+Context Compaction 门禁额外验证：
+
+- ASCII/非 ASCII Token 估算和 Message 开销。
+- 四类触发条件、摘要白名单、长度限制和敏感信息脱敏。
+- `CONTEXT_COMPACTION_STARTED -> CONTEXT_COMPACTED` Event 顺序。
+- Writer 失败、压缩后仍超预算时 Provider 不被调用。
+- 摘要重建后仍包含任务、测试命令、最后测试证据、修改文件、错误和下一步。
+
 任何阶段完成前必须运行当前文档声明的最新命令。没有最新输出，不得声称通过。
 
 实施计划按任务级验收编写，不要求预先复制完整生产代码。每个任务在实施时执行
