@@ -232,10 +232,10 @@ docker/sandbox/
 - `test_artifact_ids_and_storage_refs_do_not_expose_workspace_root`
 
 **TDD 步骤：**
-- [ ] 先写 Artifact 测试并运行 `uv run pytest tests/unit/adapters/artifacts -q`；确认失败原因是 Writer 不存在。
-- [ ] 实现有界写入、SHA-256、稳定临时存储引用、截断标记和 Workspace 生命周期清理。
-- [ ] 重跑目标测试及 `uv run ty check --python .venv --project . src`、`uv run pyright`。
-- [ ] 提交：`feat(artifacts): 增加有界 Workspace 输出存储`
+- [x] 先写 Artifact 测试并运行 `uv run pytest tests/unit/adapters/artifacts -q`；确认失败原因是 Writer 不存在。
+- [x] 实现有界写入、SHA-256、稳定临时存储引用、截断标记和 Workspace 生命周期清理。
+- [x] 重跑目标测试及 `uv run ty check --python .venv --project . src`、`uv run pyright`。
+- [x] 提交：`feat(artifacts): 增加有界 Workspace 输出存储`
 
 ### Task 7: 建立命令白名单、禁网 Docker Sandbox 与 run_tests
 
