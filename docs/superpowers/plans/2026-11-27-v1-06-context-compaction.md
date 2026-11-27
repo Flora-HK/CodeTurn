@@ -126,10 +126,10 @@ tests/component/runtime/
 - `test_invalid_config_is_rejected`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/runtime/test_context_policy.py -q`；确认失败原因是 Policy 和 Config 不存在。
-- [ ] 实现冻结配置、四个独立触发分支和 `compactible_record_count=max(len(records)-keep_recent, 0)`。
-- [ ] 重跑目标测试；确认重复判断使用 status、summary 和 structured_data，不使用易变时间字段。
-- [ ] 提交：`feat(context): 增加压缩触发策略`
+- [x] 先写测试并运行 `uv run pytest tests/unit/runtime/test_context_policy.py -q`；确认失败原因是 Policy 和 Config 不存在。
+- [x] 实现冻结配置、四个独立触发分支和 `compactible_record_count=max(len(records)-keep_recent, 0)`。
+- [x] 重跑目标测试；确认重复判断使用 status、summary 和 structured_data，不使用易变时间字段。
+- [x] 提交：`feat(context): 增加压缩触发策略`
 
 ### Task 4: 生成确定性结构化摘要
 
