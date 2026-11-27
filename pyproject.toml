@@ -62,3 +62,41 @@ name = "API cannot import adapters"
 type = "forbidden"
 source_modules = ["repairpilot.api"]
 forbidden_modules = ["repairpilot.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "Domain cannot depend on ports or outer layers"
+type = "forbidden"
+source_modules = ["repairpilot.domain"]
+forbidden_modules = [
+  "repairpilot.ports",
+  "repairpilot.runtime",
+  "repairpilot.application",
+  "repairpilot.api",
+  "repairpilot.adapters",
+]
+
+[[tool.importlinter.contracts]]
+name = "Ports cannot depend on outer layers"
+type = "forbidden"
+source_modules = ["repairpilot.ports"]
+forbidden_modules = [
+  "repairpilot.runtime",
+  "repairpilot.application",
+  "repairpilot.api",
+  "repairpilot.adapters",
+]
+
+[[tool.importlinter.contracts]]
+name = "Runtime cannot depend on infrastructure or outer layers"
+type = "forbidden"
+source_modules = ["repairpilot.runtime"]
+forbidden_modules = [
+  "fastapi",
+  "sqlalchemy",
+  "sqlmodel",
+  "httpx",
+  "docker",
+  "repairpilot.application",
+  "repairpilot.api",
+  "repairpilot.adapters",
+]
