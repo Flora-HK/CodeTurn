@@ -99,10 +99,10 @@ tests/component/runtime/
 - `test_request_adds_message_structure_overhead`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/runtime/test_token_estimator.py -q`；确认失败原因是 Estimator 不存在。
-- [ ] 实现纯函数式估算，不引入 tokenizer 依赖，不读取 Provider 或网络。
-- [ ] 重跑目标测试及 `uv run ruff check .`、`uv run ty check --python .venv --project . src`。
-- [ ] 提交：`feat(context): 增加确定性 Token 估算`
+- [x] 先写测试并运行 `uv run pytest tests/unit/runtime/test_token_estimator.py -q`；确认失败原因是 Estimator 不存在。
+- [x] 实现纯函数式估算，不引入 tokenizer 依赖，不读取 Provider 或网络。
+- [x] 重跑目标测试及 `uv run ruff check .`、`uv run ty check --python .venv --project . src`。
+- [x] 提交：`feat(context): 增加确定性 Token 估算`
 
 ### Task 3: 实现压缩触发策略
 
