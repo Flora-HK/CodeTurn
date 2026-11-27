@@ -181,10 +181,10 @@ docker/sandbox/
 - `test_file_handlers_reject_escape_before_opening`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/adapters/tools/test_files.py -q`；确认失败原因是 Handler 不存在。
-- [ ] 用 `WorkspacePathGuard`、UTF-8 解码、文件大小和结果上限实现三个只读 Handler。
-- [ ] 重跑目标测试及 `uv run ruff check .`、`uv run ty check --python .venv --project . src`。
-- [ ] 提交：`feat(tools): 实现有界 Workspace 文件读取与搜索`
+- [x] 先写测试并运行 `uv run pytest tests/unit/adapters/tools/test_files.py -q`；确认失败原因是 Handler 不存在。
+- [x] 用 `WorkspacePathGuard`、UTF-8 解码、文件大小和结果上限实现三个只读 Handler。
+- [x] 重跑目标测试及 `uv run ruff check .`、`uv run ty check --python .venv --project . src`。
+- [x] 提交：`feat(tools): 实现有界 Workspace 文件读取与搜索`
 
 ### Task 5: 实现 Patch 与 Git Diff
 
