@@ -1,13 +1,13 @@
 # RepairPilot 路线图
 
-> 状态：V1-04 已完成，V1-05 实施计划就绪
+> 状态：V1-05 已完成，等待 V1-06 启动确认
 > 原则：长期扩展，单阶段收束
 
 ## 当前状态
 
-当前已完成工程骨架、领域与协议、Mock Agent Loop 和 Tool Registry。真实文件、
-Patch、测试进程、Workspace 与 Sandbox 正在 V1-05 中设计；数据库、Run API 和恢复
-能力仍等待后续阶段。
+当前已完成工程骨架、领域与协议、Mock Agent Loop、Tool Registry、真实文件工具、
+Patch/Git、隔离 Workspace 和 Docker Sandbox。Context Compaction、数据库、Run API
+和恢复能力仍等待后续阶段。
 
 完整版本架构见 [分版本迭代架构设计](../superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)。
 

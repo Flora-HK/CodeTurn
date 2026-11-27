@@ -1,6 +1,6 @@
 # RepairPilot V1-05 Workspace 与 Sandbox 设计
 
-> 状态：已确认，实施中
+> 状态：已完成
 > 日期：2026-11-27
 > 阶段：V1-05 Workspace 与 Sandbox
 > 实施基线：`v1.04-tool-registry`

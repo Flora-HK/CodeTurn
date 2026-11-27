@@ -76,6 +76,16 @@ Action -> Policy -> Tool -> Observation
 - pytest。
 - 架构依赖检查。
 - OpenAPI/Schema 快照检查。
+- AgentWork 本机的 Docker 集成门禁：
+
+```powershell
+docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
+uv run pytest tests/integration -q -m integration
+```
+
+Docker Integration 必须验证原仓库不变、失败测试可见、Patch 后复测通过、Diff 与
+Artifact 可追溯，并确认 Workspace 销毁清理。该测试与普通 Unit/Contract/Component
+门禁分开运行。
 
 任何阶段完成前必须运行当前文档声明的最新命令。没有最新输出，不得声称通过。
 

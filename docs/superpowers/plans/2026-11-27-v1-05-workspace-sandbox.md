@@ -342,11 +342,11 @@ git diff --check
 ```
 
 **TDD 步骤：**
-- [ ] 先用 `rg` 检查 README、progress、roadmap 和工程文档中的过期能力描述。
-- [ ] 更新文档并写阶段报告；所有通过声明必须附实际命令结果。
-- [ ] 运行完整门禁；任何失败先修复并重新执行，不以局部通过代替完整门禁。
-- [ ] 提交：`docs(v1-05): 完成 Workspace 与 Sandbox 阶段收口`
-- [ ] 仅在全部门禁通过后创建轻量标签 `v1.05-workspace-sandbox` 并停止，不进入 V1-06。
+- [x] 先用 `rg` 检查 README、progress、roadmap 和工程文档中的过期能力描述。
+- [x] 更新文档并写阶段报告；所有通过声明必须附实际命令结果。
+- [x] 运行完整门禁；任何失败先修复并重新执行，不以局部通过代替完整门禁。
+- [x] 提交：`docs(v1-05): 完成 Workspace 与 Sandbox 阶段收口`
+- [x] 仅在全部门禁通过后创建轻量标签 `v1.05-workspace-sandbox` 并停止，不进入 V1-06。
 
 ## Task Dependency Order
 

@@ -5,7 +5,8 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 ## 当前状态
 
 当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议**、
-**V1-03 Mock Agent Loop** 和 **V1-04 Tool Registry**。当前提供：
+**V1-03 Mock Agent Loop**、**V1-04 Tool Registry** 和
+**V1-05 Workspace 与 Sandbox**。当前提供：
 
 - 可安装的 Python 3.14 `src/` 工程。
 - 强类型运行配置。
@@ -27,11 +28,15 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 - 六个工具的参数/结果 Schema、白名单目录、风险等级和默认权限。
 - Tool Registry 的预检/执行分离、可信 AUTO、参数校验和结果大小检查。
 - 未知工具、非法参数和 DENY 的可恢复失败 Observation。
+- 可信 `repo_ref` 映射、独立临时 Git Workspace 和安全清理。
+- 六个真实工具 Handler：文件列表、搜索、读取、Patch、测试和 Git Diff。
+- 路径穿越、绝对路径、隐藏/敏感文件和符号链接防护。
+- 禁网、非 root、只读根文件系统和有资源上限的一次性 Docker Sandbox。
+- 有界命令 Artifact、稳定 Sandbox 错误码和真实 Docker Component/Integration 测试。
 - Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
 
-当前 **没有** 真实文件搜索/读取、Patch、Git、测试进程、Workspace/Sandbox Adapter、
-数据库或 Docker 实现，不能用来执行真实修复任务。Tool Handler 和完成验证函数只用于
-确定性 Runtime 测试。
+当前 **没有** Context Compaction、EventStore/Checkpoint 持久化、Run API、
+审批后恢复或真实模型 Provider。还不能通过 CLI/API 发起完整 Run。
 
 ## 环境与安装
 
@@ -55,6 +60,12 @@ uv run repairpilot doctor
 ```
 
 `doctor` 只显示环境和 Token 是否已配置，不输出 Token 内容。
+
+构建本地 Sandbox 镜像：
+
+```powershell
+docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
+```
 
 启动 API：
 
@@ -80,6 +91,7 @@ uv run ty check --python .venv --project . src
 uv run pyright
 uv run lint-imports
 uv run pytest tests/unit tests/contract tests/component -q
+uv run pytest tests/integration -q -m integration
 git diff --check
 ```
 
@@ -90,9 +102,11 @@ git diff --check
 - [V1-02 阶段报告](docs/stages/v1-02-domain-protocols.md)
 - [V1-03 阶段报告](docs/stages/v1-03-mock-agent-loop.md)
 - [V1-04 阶段报告](docs/stages/v1-04-tool-registry.md)
+- [V1-05 阶段报告](docs/stages/v1-05-workspace-sandbox.md)
 - [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [V1-03 Mock Agent Loop 设计](docs/superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
 - [V1-04 Tool Registry 设计](docs/superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
+- [V1-05 Workspace 与 Sandbox 设计](docs/superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)
