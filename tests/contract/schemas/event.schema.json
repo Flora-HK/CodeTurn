@@ -846,7 +846,13 @@
         "BUDGET_EXHAUSTED",
         "CHECKPOINT_INVALID",
         "EVENT_SEQUENCE_CONFLICT",
-        "WORKSPACE_ESCAPE"
+        "WORKSPACE_ESCAPE",
+        "ACTION_INVALID",
+        "MODEL_ERROR",
+        "TOOL_EXECUTION_FAILED",
+        "NO_PROGRESS",
+        "COMPLETION_UNVERIFIED",
+        "INTERNAL_ERROR"
       ],
       "title": "ErrorCode",
       "type": "string"

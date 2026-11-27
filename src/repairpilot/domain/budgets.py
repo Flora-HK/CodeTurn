@@ -34,12 +34,8 @@ class BudgetDelta(DomainModel):
     elapsed_seconds: int = Field(default=0, ge=0)
 
 
-def consume_budget(
-    budget: RunBudget,
-    usage: BudgetUsage,
-    delta: BudgetDelta,
-) -> BudgetUsage:
-    updated = BudgetUsage(
+def add_budget_usage(usage: BudgetUsage, delta: BudgetDelta) -> BudgetUsage:
+    return BudgetUsage(
         steps_completed=usage.steps_completed + delta.steps,
         tool_calls_completed=usage.tool_calls_completed + delta.tool_calls,
         input_tokens=usage.input_tokens + delta.input_tokens,
@@ -48,15 +44,26 @@ def consume_budget(
         elapsed_seconds=usage.elapsed_seconds + delta.elapsed_seconds,
     )
 
+
+def ensure_budget_available(budget: RunBudget, usage: BudgetUsage) -> None:
     limits = (
-        (updated.steps_completed, budget.max_steps, "max_steps"),
-        (updated.tool_calls_completed, budget.max_tool_calls, "max_tool_calls"),
-        (updated.input_tokens, budget.max_input_tokens, "max_input_tokens"),
-        (updated.output_tokens, budget.max_output_tokens, "max_output_tokens"),
-        (updated.cost_usd, budget.max_cost_usd, "max_cost_usd"),
-        (updated.elapsed_seconds, budget.max_wall_time_seconds, "max_wall_time_seconds"),
+        (usage.steps_completed, budget.max_steps, "max_steps"),
+        (usage.tool_calls_completed, budget.max_tool_calls, "max_tool_calls"),
+        (usage.input_tokens, budget.max_input_tokens, "max_input_tokens"),
+        (usage.output_tokens, budget.max_output_tokens, "max_output_tokens"),
+        (usage.cost_usd, budget.max_cost_usd, "max_cost_usd"),
+        (usage.elapsed_seconds, budget.max_wall_time_seconds, "max_wall_time_seconds"),
     )
     for current, limit, name in limits:
         if current >= limit:
             raise BudgetExhausted(f"{name} reached")
+
+
+def consume_budget(
+    budget: RunBudget,
+    usage: BudgetUsage,
+    delta: BudgetDelta,
+) -> BudgetUsage:
+    updated = add_budget_usage(usage, delta)
+    ensure_budget_available(budget, updated)
     return updated

@@ -7,7 +7,9 @@ from repairpilot.domain.budgets import (
     BudgetDelta,
     BudgetUsage,
     RunBudget,
+    add_budget_usage,
     consume_budget,
+    ensure_budget_available,
 )
 from repairpilot.domain.errors import BudgetExhausted, ErrorCode
 
@@ -48,3 +50,14 @@ def test_reaching_hard_budget_raises_stable_error() -> None:
 def test_negative_budget_delta_is_rejected() -> None:
     with pytest.raises(ValidationError):
         BudgetDelta(tool_calls=-1)
+
+
+def test_budget_helpers_separate_accumulation_from_checking() -> None:
+    updated = add_budget_usage(
+        BudgetUsage(),
+        BudgetDelta(output_tokens=500),
+    )
+    assert updated.output_tokens == 500
+
+    with pytest.raises(BudgetExhausted):
+        ensure_budget_available(make_budget(), updated)

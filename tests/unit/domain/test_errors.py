@@ -35,3 +35,14 @@ def test_contract_enum_values_are_stable() -> None:
         "FAILED",
     }
     assert EventType.RUN_CREATED.value == "RUN_CREATED"
+
+
+def test_runtime_error_codes_are_stable() -> None:
+    assert {code.value for code in ErrorCode} >= {
+        "ACTION_INVALID",
+        "MODEL_ERROR",
+        "TOOL_EXECUTION_FAILED",
+        "NO_PROGRESS",
+        "COMPLETION_UNVERIFIED",
+        "INTERNAL_ERROR",
+    }
