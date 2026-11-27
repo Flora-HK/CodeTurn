@@ -44,6 +44,7 @@ from repairpilot.ports.event_store import EventStore
 from repairpilot.ports.model_provider import ModelProvider
 from repairpilot.runtime.action_parser import ActionParseError, ActionParser
 from repairpilot.runtime.context_builder import ContextBuilder
+from repairpilot.runtime.context_models import ContextToolRecord
 from repairpilot.runtime.event_journal import EventJournal
 from repairpilot.runtime.stop_policy import LoopStop, StopPolicy
 from repairpilot.runtime.tooling import CompletionValidator
@@ -107,6 +108,7 @@ class AgentLoop:
         started_at = self.clock()
         usage = run.budget_usage
         observations: tuple[Observation, ...] = ()
+        records: tuple[ContextToolRecord, ...] = ()
         journal = EventJournal(
             run_id=run.id,
             event_store=self.event_store,
@@ -145,7 +147,8 @@ class AgentLoop:
             remaining_output = run.budget.max_output_tokens - usage.output_tokens
             request = self.context_builder.build(
                 run,
-                observations,
+                None,
+                records,
                 remaining_output_tokens=remaining_output,
             )
             await journal.append(
@@ -368,6 +371,15 @@ class AgentLoop:
                     ),
                 )
                 observations = (*observations, observation)
+                records = (
+                    *records,
+                    ContextToolRecord(
+                        tool_call_id=tool_call_id,
+                        tool_name=action.tool_name,
+                        arguments_digest=prepared.arguments_digest,
+                        observation=observation,
+                    ),
+                )
                 run = record_no_progress(
                     run,
                     at=self.clock(),
@@ -468,6 +480,15 @@ class AgentLoop:
                 ),
             )
             observations = (*observations, observation)
+            records = (
+                *records,
+                ContextToolRecord(
+                    tool_call_id=tool_call_id,
+                    tool_name=action.tool_name,
+                    arguments_digest=prepared.arguments_digest,
+                    observation=observation,
+                ),
+            )
             if result.made_progress:
                 run = record_progress(
                     run,

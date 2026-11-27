@@ -188,10 +188,10 @@ tests/component/runtime/
 - `test_loop_keeps_completion_observations_and_context_records_separate`
 
 **TDD 步骤：**
-- [ ] 修改现有测试形成新失败契约，运行 `uv run pytest tests/unit/runtime/test_context_builder.py -q`。
-- [ ] 最小修改 Builder；不得读取 Artifact 正文，只使用 `ContextSummary.text`。
-- [ ] 重跑目标测试及全部 Unit/Component，修复现有调用方兼容性。
-- [ ] 提交：`feat(context): 使用摘要与工具记录构建上下文`
+- [x] 修改现有测试形成新失败契约，运行 `uv run pytest tests/unit/runtime/test_context_builder.py -q`。
+- [x] 最小修改 Builder；不得读取 Artifact 正文，只使用 `ContextSummary.text`。
+- [x] 重跑目标测试及全部 Unit/Component，修复现有调用方兼容性。
+- [x] 提交：`feat(context): 使用摘要与工具记录构建上下文`
 
 ### Task 6: 将摘要写入现有 Artifact Store
 

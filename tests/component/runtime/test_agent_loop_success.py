@@ -97,6 +97,8 @@ def test_tool_observation_reaches_next_request_and_finish_completes() -> None:
         assert len(executed) == 1
         assert len(provider.requests) == 2
         assert "file read" in provider.requests[1].messages[-1].content
+        assert '"tool_name":"read_file"' in provider.requests[1].messages[-1].content
+        assert '"tool_call_id"' in provider.requests[1].messages[-1].content
         events = await store.list_events(result.id)
         assert [event.sequence for event in events] == list(range(1, len(events) + 1))
         assert [event.type for event in events] == [

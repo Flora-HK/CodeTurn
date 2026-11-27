@@ -1,21 +1,32 @@
+from uuid import UUID
+
+import pytest
+
 from repairpilot.domain.enums import MessageRole, ToolCallStatus
 from repairpilot.domain.tooling import Observation
 from repairpilot.runtime.context_builder import ContextBuilder
+from repairpilot.runtime.context_models import ContextSummary, ContextToolRecord
 from tests.support.factories import make_run
 
 
-def observation(index: int, summary: str | None = None) -> Observation:
-    return Observation(
-        status=ToolCallStatus.SUCCEEDED,
-        summary=summary or f"result {index}",
-        structured_data={"index": index},
+def record(index: int, summary: str | None = None) -> ContextToolRecord:
+    return ContextToolRecord(
+        tool_call_id=UUID(int=1_000 + index),
+        tool_name="read_file",
+        arguments_digest=f"{index + 1:064x}",
+        observation=Observation(
+            status=ToolCallStatus.SUCCEEDED,
+            summary=summary or f"result {index}",
+            structured_data={"index": index},
+        ),
     )
 
 
-def test_context_is_stable_and_keeps_observation_order() -> None:
+def test_context_is_stable_and_keeps_record_order() -> None:
     request = ContextBuilder().build(
         make_run(),
-        (observation(1), observation(2)),
+        None,
+        (record(1), record(2)),
         remaining_output_tokens=500,
     )
     assert request.messages[0].role is MessageRole.SYSTEM
@@ -27,10 +38,40 @@ def test_context_is_stable_and_keeps_observation_order() -> None:
     assert request.max_output_tokens == 500
 
 
-def test_context_keeps_only_recent_observations() -> None:
+def test_context_contains_summary_before_recent_records() -> None:
+    summary = ContextSummary(
+        text='{"attempt":"earlier observations"}',
+        source_observation_count=12,
+        estimated_input_tokens=8,
+    )
     request = ContextBuilder().build(
         make_run(),
-        tuple(observation(index) for index in range(25)),
+        summary,
+        (record(1),),
+        remaining_output_tokens=500,
+    )
+    content = request.messages[1].content
+    assert content.index(summary.text) < content.index("result 1")
+
+
+def test_recent_records_keep_call_id_and_tool_name() -> None:
+    item = record(7)
+    request = ContextBuilder().build(
+        make_run(),
+        None,
+        (item,),
+        remaining_output_tokens=500,
+    )
+    content = request.messages[1].content
+    assert str(item.tool_call_id) in content
+    assert '"tool_name":"read_file"' in content
+
+
+def test_context_keeps_only_recent_records() -> None:
+    request = ContextBuilder().build(
+        make_run(),
+        None,
+        tuple(record(index) for index in range(25)),
         remaining_output_tokens=500,
     )
     content = request.messages[1].content
@@ -39,11 +80,22 @@ def test_context_keeps_only_recent_observations() -> None:
 
 
 def test_context_never_exceeds_character_budget() -> None:
-    observations = tuple(observation(index, "x" * 8_000) for index in range(5))
+    records = tuple(record(index, "x" * 8_000) for index in range(5))
     request = ContextBuilder().build(
         make_run(),
-        observations,
+        None,
+        records,
         remaining_output_tokens=500,
     )
     total = sum(len(message.content) for message in request.messages)
     assert total <= 24_000
+
+
+def test_context_rejects_non_positive_output_budget() -> None:
+    with pytest.raises(ValueError):
+        ContextBuilder().build(
+            make_run(),
+            None,
+            (),
+            remaining_output_tokens=0,
+        )

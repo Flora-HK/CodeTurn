@@ -3,9 +3,9 @@ import json
 from repairpilot.domain.enums import MessageRole
 from repairpilot.domain.model import ModelMessage, ModelRequest
 from repairpilot.domain.run import AgentRun
-from repairpilot.domain.tooling import Observation
+from repairpilot.runtime.context_models import ContextSummary, ContextToolRecord
 
-MAX_CONTEXT_OBSERVATIONS = 20
+MAX_CONTEXT_RECORDS = 20
 MAX_CONTEXT_CHARACTERS = 24_000
 
 SYSTEM_INSTRUCTION = (
@@ -18,7 +18,8 @@ class ContextBuilder:
     def build(
         self,
         run: AgentRun,
-        observations: tuple[Observation, ...],
+        summary: ContextSummary | None,
+        records: tuple[ContextToolRecord, ...],
         *,
         remaining_output_tokens: int,
     ) -> ModelRequest:
@@ -30,7 +31,8 @@ class ContextBuilder:
                 f"Task: {run.spec.task}",
                 f"Repository: {run.spec.repo_ref}",
                 f"Test command: {json.dumps(run.spec.test_command)}",
-                "Previous observations:",
+                f"Current context summary: {summary.text if summary else 'none'}",
+                "Recent tool records:",
             ]
         )
         user_budget = MAX_CONTEXT_CHARACTERS - len(SYSTEM_INSTRUCTION)
@@ -40,17 +42,26 @@ class ContextBuilder:
 
         blocks: list[str] = []
         used = 0
-        for item in reversed(observations[-MAX_CONTEXT_OBSERVATIONS:]):
+        for item in reversed(records[-MAX_CONTEXT_RECORDS:]):
             block = json.dumps(
                 {
-                    "status": item.status.value,
-                    "summary": item.summary,
-                    "structured_data": item.structured_data,
-                    "truncated": item.truncated,
-                    "error_code": item.error_code.value if item.error_code else None,
+                    "tool_call_id": str(item.tool_call_id),
+                    "tool_name": item.tool_name,
+                    "arguments_digest": item.arguments_digest,
+                    "status": item.observation.status.value,
+                    "summary": item.observation.summary,
+                    "structured_data": item.observation.structured_data,
+                    "artifact_refs": [
+                        str(artifact_id) for artifact_id in item.observation.artifact_refs
+                    ],
+                    "truncated": item.observation.truncated,
+                    "error_code": item.observation.error_code.value
+                    if item.observation.error_code
+                    else None,
                 },
                 ensure_ascii=False,
                 sort_keys=True,
+                separators=(",", ":"),
             )
             cost = len(block) + 1
             if used + cost > remaining:
