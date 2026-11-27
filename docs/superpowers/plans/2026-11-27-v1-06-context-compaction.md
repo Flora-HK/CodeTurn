@@ -212,10 +212,10 @@ tests/component/runtime/
 - `test_summary_writer_propagates_artifact_failure`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/adapters/artifacts/test_summary.py -q`；确认 Writer 不存在。
-- [ ] 实现 async 闭包适配器，复用现有 `LocalArtifactWriter.write()`，不读取 `.env`。
-- [ ] 重跑目标 Artifact 测试及 `uv run lint-imports`。
-- [ ] 提交：`feat(context): 接入摘要 Artifact 写入`
+- [x] 先写测试并运行 `uv run pytest tests/unit/adapters/artifacts/test_summary.py -q`；确认 Writer 不存在。
+- [x] 实现 async 闭包适配器，复用现有 `LocalArtifactWriter.write()`，不读取 `.env`。
+- [x] 重跑目标 Artifact 测试及 `uv run lint-imports`。
+- [x] 提交：`feat(context): 接入摘要 Artifact 写入`
 
 ### Task 7: 在 Agent Loop 中编排压缩、Event 和预算
 
