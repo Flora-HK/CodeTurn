@@ -152,10 +152,10 @@ docker/sandbox/
 - `test_glob_cannot_escape_or_target_hidden_metadata`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/adapters/workspace/test_paths.py -q`；确认当前失败原因是防护类型不存在。符号链接测试在无权限的 Windows 环境允许明确 skip。
-- [ ] 实现相对路径规范化、真实路径包含检查、父目录检查、允许子树、隐藏/敏感拒绝和 Glob 校验。
-- [ ] 重跑目标测试；额外运行 `uv run lint-imports`。
-- [ ] 提交：`feat(workspace): 增加路径穿越与符号链接防护`
+- [x] 先写测试并运行 `uv run pytest tests/unit/adapters/workspace/test_paths.py -q`；确认当前失败原因是防护类型不存在。符号链接测试在无权限的 Windows 环境允许明确 skip。
+- [x] 实现相对路径规范化、真实路径包含检查、父目录检查、允许子树、隐藏/敏感拒绝和 Glob 校验。
+- [x] 重跑目标测试；额外运行 `uv run lint-imports`。
+- [x] 提交：`feat(workspace): 增加路径穿越与符号链接防护`
 
 ### Task 4: 实现有界只读文件工具
 
