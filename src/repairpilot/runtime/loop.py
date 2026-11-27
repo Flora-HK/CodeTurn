@@ -1,0 +1,461 @@
+from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from repairpilot.domain.actions import FinishAction, RequestApprovalAction
+from repairpilot.domain.budgets import BudgetDelta, BudgetUsage, add_budget_usage
+from repairpilot.domain.enums import (
+    AcceptanceKind,
+    EventType,
+    PolicyDecision,
+    RunStatus,
+    TestStatus,
+    ToolCallStatus,
+    WorkspaceState,
+)
+from repairpilot.domain.errors import ErrorCode, InvalidTransition
+from repairpilot.domain.events import (
+    ActionParsedPayload,
+    ActionRejectedPayload,
+    ApprovalRequestedPayload,
+    EmptyPayload,
+    ModelRequestedPayload,
+    ModelRespondedPayload,
+    ObservationRecordedPayload,
+    PolicyDecidedPayload,
+    RunCompletedPayload,
+    RunCreatedPayload,
+    RunFailedPayload,
+    ToolFailedPayload,
+    ToolFinishedPayload,
+    ToolStartedPayload,
+)
+from repairpilot.domain.run import (
+    AgentRun,
+    ApprovalRequest,
+    RunOutcome,
+    record_no_progress,
+    record_progress,
+    transition_run,
+)
+from repairpilot.domain.tooling import Observation, arguments_digest
+from repairpilot.ports.event_store import EventStore
+from repairpilot.ports.model_provider import ModelProvider
+from repairpilot.runtime.action_parser import ActionParseError, ActionParser
+from repairpilot.runtime.context_builder import ContextBuilder
+from repairpilot.runtime.event_journal import EventJournal
+from repairpilot.runtime.stop_policy import LoopStop, StopPolicy
+from repairpilot.runtime.tooling import CompletionValidator, ToolExecutor
+
+
+def _elapsed_usage(
+    usage: BudgetUsage,
+    *,
+    now: datetime,
+    started_at: datetime,
+) -> BudgetUsage:
+    elapsed = max(usage.elapsed_seconds, int((now - started_at).total_seconds()))
+    return usage.model_copy(update={"elapsed_seconds": max(0, elapsed)})
+
+
+def _with_runtime_projection(
+    run: AgentRun,
+    *,
+    usage: BudgetUsage,
+    last_event_sequence: int,
+) -> AgentRun:
+    return run.model_copy(
+        update={
+            "budget_usage": usage,
+            "last_event_sequence": last_event_sequence,
+        }
+    )
+
+
+class AgentLoop:
+    def __init__(
+        self,
+        *,
+        provider: ModelProvider,
+        event_store: EventStore,
+        tool_executor: ToolExecutor,
+        completion_validator: CompletionValidator,
+        clock: Callable[[], datetime],
+        id_factory: Callable[[], UUID],
+        action_parser: ActionParser | None = None,
+        context_builder: ContextBuilder | None = None,
+        stop_policy: StopPolicy | None = None,
+    ) -> None:
+        self.provider = provider
+        self.event_store = event_store
+        self.tool_executor = tool_executor
+        self.completion_validator = completion_validator
+        self.clock = clock
+        self.id_factory = id_factory
+        self.action_parser = action_parser or ActionParser()
+        self.context_builder = context_builder or ContextBuilder()
+        self.stop_policy = stop_policy or StopPolicy()
+
+    async def run(self, run: AgentRun) -> AgentRun:
+        if run.status is not RunStatus.CREATED:
+            raise InvalidTransition("agent loop requires a created run")
+        if run.workspace_ref.state is not WorkspaceState.READY:
+            raise InvalidTransition("agent loop requires a ready workspace")
+
+        started_at = self.clock()
+        usage = run.budget_usage
+        observations: tuple[Observation, ...] = ()
+        journal = EventJournal(
+            run_id=run.id,
+            event_store=self.event_store,
+            clock=self.clock,
+            id_factory=self.id_factory,
+        )
+        await journal.append(
+            EventType.RUN_CREATED,
+            RunCreatedPayload(spec=run.spec, budget=run.budget),
+        )
+        run = transition_run(
+            run,
+            RunStatus.RUNNING,
+            at=self.clock(),
+            expected_version=run.version,
+        )
+        await journal.append(EventType.RUN_STARTED, EmptyPayload())
+
+        while True:
+            now = self.clock()
+            usage = _elapsed_usage(usage, now=now, started_at=started_at)
+            run = _with_runtime_projection(
+                run,
+                usage=usage,
+                last_event_sequence=journal.last_sequence,
+            )
+            stop = self.stop_policy.check(
+                run=run,
+                usage=usage,
+                now=now,
+                started_at=started_at,
+            )
+            if stop is not None:
+                return await self._fail(run, usage, journal, stop)
+
+            remaining_output = run.budget.max_output_tokens - usage.output_tokens
+            request = self.context_builder.build(
+                run,
+                observations,
+                remaining_output_tokens=remaining_output,
+            )
+            await journal.append(
+                EventType.MODEL_REQUESTED,
+                ModelRequestedPayload(
+                    step=usage.steps_completed,
+                    provider=self._provider_value("name", "provider"),
+                    model=self._provider_value("model", "unknown"),
+                ),
+            )
+            try:
+                response = await self.provider.generate(request)
+            except Exception:
+                return await self._fail(
+                    run,
+                    usage,
+                    journal,
+                    LoopStop(ErrorCode.MODEL_ERROR, "model provider failed"),
+                )
+
+            await journal.append(
+                EventType.MODEL_RESPONDED,
+                ModelRespondedPayload(
+                    step=usage.steps_completed,
+                    input_tokens=response.input_tokens,
+                    output_tokens=response.output_tokens,
+                    cost_usd=response.cost_usd,
+                ),
+            )
+            usage = add_budget_usage(
+                usage,
+                BudgetDelta(
+                    steps=1,
+                    input_tokens=response.input_tokens,
+                    output_tokens=response.output_tokens,
+                    cost_usd=response.cost_usd or Decimal("0"),
+                ),
+            )
+            now = self.clock()
+            usage = _elapsed_usage(usage, now=now, started_at=started_at)
+            run = _with_runtime_projection(
+                run,
+                usage=usage,
+                last_event_sequence=journal.last_sequence,
+            )
+            stop = self.stop_policy.check(
+                run=run,
+                usage=usage,
+                now=now,
+                started_at=started_at,
+            )
+            if stop is not None:
+                return await self._fail(run, usage, journal, stop)
+
+            try:
+                action = self.action_parser.parse(response)
+            except ActionParseError:
+                await journal.append(
+                    EventType.ACTION_REJECTED,
+                    ActionRejectedPayload(
+                        step=usage.steps_completed,
+                        error_code=ErrorCode.ACTION_INVALID,
+                        message="model output is not a valid action",
+                    ),
+                )
+                return await self._fail(
+                    run,
+                    usage,
+                    journal,
+                    LoopStop(ErrorCode.ACTION_INVALID, "invalid action"),
+                )
+
+            await journal.append(
+                EventType.ACTION_PARSED,
+                ActionParsedPayload(step=usage.steps_completed, action=action),
+            )
+
+            if isinstance(action, FinishAction):
+                try:
+                    validation = await self.completion_validator(run, observations)
+                except Exception:
+                    return await self._fail(
+                        run,
+                        usage,
+                        journal,
+                        LoopStop(ErrorCode.INTERNAL_ERROR, "completion validation failed"),
+                    )
+                evidence_ok = validation.acceptance_kind is AcceptanceKind.NON_TEST or (
+                    validation.acceptance_kind is AcceptanceKind.TESTED
+                    and validation.test_status is TestStatus.PASSED
+                )
+                if not validation.passed or not evidence_ok:
+                    return await self._fail(
+                        run,
+                        usage,
+                        journal,
+                        LoopStop(
+                            ErrorCode.COMPLETION_UNVERIFIED,
+                            "completion was not verified",
+                        ),
+                    )
+                completed = transition_run(
+                    run,
+                    RunStatus.COMPLETED,
+                    at=self.clock(),
+                    expected_version=run.version,
+                    outcome=RunOutcome(
+                        summary=validation.summary,
+                        acceptance_kind=validation.acceptance_kind,
+                        test_status=validation.test_status,
+                        patch_artifact_id=validation.patch_artifact_id,
+                    ),
+                )
+                await journal.append(
+                    EventType.RUN_COMPLETED,
+                    RunCompletedPayload(
+                        summary=validation.summary,
+                        acceptance_kind=validation.acceptance_kind,
+                        test_status=validation.test_status,
+                        patch_artifact_id=validation.patch_artifact_id,
+                    ),
+                )
+                return _with_runtime_projection(
+                    completed,
+                    usage=usage,
+                    last_event_sequence=journal.last_sequence,
+                )
+
+            if isinstance(action, RequestApprovalAction):
+                tool_call_id = self.id_factory()
+                approval = ApprovalRequest(
+                    request_id=self.id_factory(),
+                    tool_call_id=tool_call_id,
+                    tool_name=action.tool_name,
+                    arguments_digest=arguments_digest(action.arguments),
+                    reason=action.reason,
+                    requested_at=self.clock(),
+                )
+                waiting = transition_run(
+                    run,
+                    RunStatus.WAITING_APPROVAL,
+                    at=self.clock(),
+                    expected_version=run.version,
+                    pending_approval=approval,
+                )
+                await journal.append(
+                    EventType.APPROVAL_REQUESTED,
+                    ApprovalRequestedPayload(
+                        tool_call_id=tool_call_id,
+                        tool_name=action.tool_name,
+                        arguments_digest=approval.arguments_digest,
+                        reason=action.reason,
+                    ),
+                )
+                return _with_runtime_projection(
+                    waiting,
+                    usage=usage,
+                    last_event_sequence=journal.last_sequence,
+                )
+
+            stop = self.stop_policy.check(
+                run=run,
+                usage=usage,
+                now=self.clock(),
+                started_at=started_at,
+                checking_tool=True,
+            )
+            if stop is not None:
+                return await self._fail(run, usage, journal, stop)
+
+            tool_call_id = self.id_factory()
+            digest = arguments_digest(action.arguments)
+            await journal.append(
+                EventType.POLICY_DECIDED,
+                PolicyDecidedPayload(
+                    tool_call_id=tool_call_id,
+                    tool_name=action.tool_name,
+                    decision=PolicyDecision.ALLOW,
+                    reason_code="MOCK_TOOL_APPROVED",
+                ),
+            )
+            await journal.append(
+                EventType.TOOL_STARTED,
+                ToolStartedPayload(
+                    tool_call_id=tool_call_id,
+                    tool_name=action.tool_name,
+                    arguments_digest=digest,
+                ),
+            )
+            try:
+                result = await self.tool_executor(action)
+            except Exception:
+                observation = Observation(
+                    status=ToolCallStatus.FAILED,
+                    summary="tool execution failed",
+                    error_code=ErrorCode.TOOL_EXECUTION_FAILED,
+                )
+                await journal.append(
+                    EventType.TOOL_FAILED,
+                    ToolFailedPayload(
+                        tool_call_id=tool_call_id,
+                        tool_name=action.tool_name,
+                        error_code=ErrorCode.TOOL_EXECUTION_FAILED,
+                        duration_ms=0,
+                    ),
+                )
+                await journal.append(
+                    EventType.OBSERVATION_RECORDED,
+                    ObservationRecordedPayload(
+                        tool_call_id=tool_call_id,
+                        observation=observation,
+                    ),
+                )
+                return await self._fail(
+                    run,
+                    usage,
+                    journal,
+                    LoopStop(
+                        ErrorCode.TOOL_EXECUTION_FAILED,
+                        "tool execution failed",
+                    ),
+                )
+
+            usage = add_budget_usage(usage, BudgetDelta(tool_calls=1))
+            run = _with_runtime_projection(
+                run,
+                usage=usage,
+                last_event_sequence=journal.last_sequence,
+            )
+            observation = result.observation
+            if observation.status is ToolCallStatus.SUCCEEDED:
+                await journal.append(
+                    EventType.TOOL_FINISHED,
+                    ToolFinishedPayload(
+                        tool_call_id=tool_call_id,
+                        tool_name=action.tool_name,
+                        observation=observation,
+                        duration_ms=observation.duration_ms,
+                    ),
+                )
+            else:
+                await journal.append(
+                    EventType.TOOL_FAILED,
+                    ToolFailedPayload(
+                        tool_call_id=tool_call_id,
+                        tool_name=action.tool_name,
+                        error_code=observation.error_code or ErrorCode.TOOL_EXECUTION_FAILED,
+                        duration_ms=observation.duration_ms,
+                    ),
+                )
+            await journal.append(
+                EventType.OBSERVATION_RECORDED,
+                ObservationRecordedPayload(
+                    tool_call_id=tool_call_id,
+                    observation=observation,
+                ),
+            )
+            observations = (*observations, observation)
+            if result.made_progress:
+                run = record_progress(
+                    run,
+                    at=self.clock(),
+                    expected_version=run.version,
+                )
+            else:
+                run = record_no_progress(
+                    run,
+                    at=self.clock(),
+                    expected_version=run.version,
+                )
+            stop = self.stop_policy.check(
+                run=run,
+                usage=usage,
+                now=self.clock(),
+                started_at=started_at,
+                checking_tool=True,
+            )
+            if stop is not None:
+                return await self._fail(run, usage, journal, stop)
+
+    def _provider_value(self, attribute: str, default: str) -> str:
+        value = getattr(self.provider, attribute, default)
+        return value if isinstance(value, str) else default
+
+    async def _fail(
+        self,
+        run: AgentRun,
+        usage: BudgetUsage,
+        journal: EventJournal,
+        stop: LoopStop,
+    ) -> AgentRun:
+        failed = transition_run(
+            run,
+            RunStatus.FAILED,
+            at=self.clock(),
+            expected_version=run.version,
+            failure_code=stop.error_code,
+            outcome=RunOutcome(
+                summary=stop.reason,
+                error_code=stop.error_code,
+            ),
+        )
+        await journal.append(
+            EventType.RUN_FAILED,
+            RunFailedPayload(
+                error_code=stop.error_code,
+                summary=stop.reason,
+            ),
+        )
+        return _with_runtime_projection(
+            failed,
+            usage=usage,
+            last_event_sequence=journal.last_sequence,
+        )
