@@ -194,11 +194,10 @@ src/repairpilot/ports/
 | `output_tokens` | int | 0 |
 | `cost_usd` | Decimal | 0 |
 | `elapsed_seconds` | int | 0 |
-| `no_progress_streak` | int | 0 |
 
 `consume_budget(budget, usage, delta)` 返回新的消耗快照。消耗不能减少；任一硬预算
-达到或超过上限时抛出稳定错误 `BUDGET_EXHAUSTED`。无进展次数属于运行状态，但放入同一
-快照是为了让停止判定读取一个一致版本。
+达到或超过上限时抛出稳定错误 `BUDGET_EXHAUSTED`。连续无进展次数不属于资源消耗，
+由 `AgentRun.no_progress_streak` 保存；取得进展时清零，无进展时递增。
 
 `AgentRun.current_step`、`tool_call_count` 等公开投影从 `usage` 派生，不维护第二套计数。
 
@@ -217,16 +216,18 @@ src/repairpilot/ports/
 
 ### 9.2 AgentRun
 
-保持 `domain-model.md` 的聚合字段，并增加 `budget_usage`、`pending_approval` 和
-`outcome`：
+保持 `domain-model.md` 的聚合字段，并增加 `budget_usage`、`no_progress_streak`、
+`pending_approval` 和 `outcome`：
 
 - `id`、`status`、`spec`、`budget`、`budget_usage`、`workspace_ref`。
 - `last_event_sequence`、`version`、`created_at`、`updated_at`、`completed_at`。
-- `failure_code`、`pending_approval`、`outcome`。
+- `failure_code`、`no_progress_streak`、`pending_approval`、`outcome`。
 
 `current_step` 与 `tool_call_count` 作为只读派生投影提供，避免计数漂移。
 `pending_approval` 只有在状态为 `WAITING_APPROVAL` 时存在；离开该状态时必须清除。
 `failure_code` 与 `completed_at` 只在终态满足各自条件时存在。
+`record_progress()` 清零 `no_progress_streak`，`record_no_progress()` 将其加一；
+两个函数都递增 Run 版本并更新时间。
 
 ### 9.3 RunOutcome
 
@@ -310,8 +311,9 @@ STOPPING -> FAILED
 ```
 
 Run 开始前 Workspace 必须为 `READY`。创建失败不伪造未定义的领域转换，由调用方记录
-稳定错误并终止 Run。失败或取消路径同样需要进入 `STOPPING`，清理失败记录 `FAILED`；
-转换函数与其他状态转换使用相同版本校验。
+稳定错误并终止 Run。失败或取消路径同样需要进入 `STOPPING`，清理失败记录 `FAILED`。
+现有 `WorkspaceRef` 没有版本字段，因此 Workspace 转换只校验来源与目标状态，不虚构
+乐观锁；Run 的版本校验保持不变。
 
 ## 11. Event 契约
 
@@ -583,6 +585,7 @@ Domain 错误使用类型和稳定错误码，不依赖自由文本解析控制�
 - `EventType`
 - `PolicyDecision`：`ALLOW`、`ASK`、`DENY`
 - `AcceptanceKind`：`TESTED`、`NON_TEST`
+- `MessageRole`：`SYSTEM`、`USER`、`ASSISTANT`、`TOOL`
 
 ## 16. 测试策略
 
