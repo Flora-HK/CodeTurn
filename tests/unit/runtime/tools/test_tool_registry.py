@@ -1,0 +1,110 @@
+import asyncio
+
+import pytest
+from pydantic import JsonValue
+
+from repairpilot.domain.actions import ToolCallAction
+from repairpilot.domain.base import DomainModel
+from repairpilot.domain.enums import PolicyDecision
+from repairpilot.domain.errors import ErrorCode
+from repairpilot.domain.run import AgentRun
+from repairpilot.runtime.tools.registry import (
+    ToolExecutionFailure,
+    ToolRegistry,
+    ToolHandler,
+)
+from repairpilot.runtime.tools.schemas import ReadFileResult
+from tests.support.factories import make_run
+
+
+def action(tool_name: str, arguments: dict[str, JsonValue]) -> ToolCallAction:
+    return ToolCallAction(
+        tool_name=tool_name,
+        arguments=arguments,
+        reason="test",
+    )
+
+
+def make_registry(
+    handlers: dict[str, ToolHandler] | None = None,
+    auto: frozenset[str] = frozenset(),
+) -> ToolRegistry:
+    return ToolRegistry(
+        handlers=handlers or {},
+        auto_enabled_tools=auto,
+    )
+
+
+def test_prepare_validates_without_calling_handler() -> None:
+    called: list[DomainModel] = []
+
+    async def handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = run
+        called.append(arguments)
+        raise AssertionError("prepare must not execute")
+
+    registry = make_registry({"read_file": handler})
+    prepared = registry.prepare(
+        action("read_file", {"path": "src/a.py", "end_line": 3}),
+        make_run(),
+    )
+    assert prepared.decision is PolicyDecision.ALLOW
+    assert prepared.arguments is not None
+    assert called == []
+
+
+def test_unknown_and_invalid_tools_are_denied_with_stable_codes() -> None:
+    registry = make_registry()
+    unknown = registry.prepare(action("shell", {}), make_run())
+    invalid = registry.prepare(
+        action("read_file", {"path": "src/a.py"}),
+        make_run(),
+    )
+    assert unknown.error_code is ErrorCode.TOOL_NOT_FOUND
+    assert invalid.error_code is ErrorCode.TOOL_ARGUMENT_INVALID
+    assert unknown.decision is PolicyDecision.DENY
+    assert invalid.decision is PolicyDecision.DENY
+
+
+def test_ask_and_trusted_auto_decisions() -> None:
+    registry = make_registry(auto=frozenset({"run_tests"}))
+    patch = registry.prepare(
+        action("apply_patch", {"unified_diff": "--- a\n+++ b\n"}),
+        make_run(),
+    )
+    tests = registry.prepare(action("run_tests", {}), make_run())
+    assert patch.decision is PolicyDecision.ASK
+    assert tests.decision is PolicyDecision.ALLOW
+
+
+def test_execute_requires_allow_and_valid_result() -> None:
+    async def handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
+        return ReadFileResult(
+            summary="read",
+            path="src/a.py",
+            start_line=1,
+            end_line=2,
+            content="ok",
+            made_progress=True,
+        )
+
+    async def scenario() -> None:
+        registry = make_registry({"read_file": handler})
+        run = make_run()
+        ask = registry.prepare(
+            action("apply_patch", {"unified_diff": "--- a\n+++ b\n"}),
+            run,
+        )
+        with pytest.raises(ToolExecutionFailure):
+            await registry.execute(ask, run)
+
+        allowed = registry.prepare(
+            action("read_file", {"path": "src/a.py", "end_line": 2}),
+            run,
+        )
+        result = await registry.execute(allowed, run)
+        assert result.observation.status.value == "SUCCEEDED"
+        assert result.made_progress is True
+
+    asyncio.run(scenario())
