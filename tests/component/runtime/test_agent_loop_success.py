@@ -5,13 +5,16 @@ from uuid import UUID
 
 from repairpilot.adapters.model.mock import ScriptedModelProvider
 from repairpilot.domain.actions import FinishAction, ToolCallAction
-from repairpilot.domain.enums import AcceptanceKind, RunStatus, ToolCallStatus
+from repairpilot.domain.base import DomainModel
+from repairpilot.domain.enums import AcceptanceKind, RunStatus
 from repairpilot.domain.enums import TestStatus as RunTestStatus
 from repairpilot.domain.model import ModelResponse
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.tooling import Observation
 from repairpilot.runtime.loop import AgentLoop
-from repairpilot.runtime.tooling import CompletionValidation, ToolExecutionResult
+from repairpilot.runtime.tooling import CompletionValidation
+from repairpilot.runtime.tools.registry import ToolRegistry
+from repairpilot.runtime.tools.schemas import ReadFileResult
 from tests.component.runtime.fakes import InMemoryEventStore
 from tests.support.factories import make_run
 
@@ -39,7 +42,7 @@ def test_tool_observation_reaches_next_request_and_finish_completes() -> None:
             ModelResponse(
                 content=ToolCallAction(
                     tool_name="read_file",
-                    arguments={"path": "src/example.py"},
+                    arguments={"path": "src/example.py", "end_line": 1},
                     reason="inspect",
                 ).model_dump_json(),
                 input_tokens=10,
@@ -53,15 +56,17 @@ def test_tool_observation_reaches_next_request_and_finish_completes() -> None:
         )
         provider = ScriptedModelProvider(responses)
         store = InMemoryEventStore()
-        executed: list[ToolCallAction] = []
+        executed: list[DomainModel] = []
 
-        async def execute(action: ToolCallAction) -> ToolExecutionResult:
-            executed.append(action)
-            return ToolExecutionResult(
-                observation=Observation(
-                    status=ToolCallStatus.SUCCEEDED,
-                    summary="file read",
-                ),
+        async def execute(arguments: DomainModel, run: AgentRun) -> DomainModel:
+            _ = run
+            executed.append(arguments)
+            return ReadFileResult(
+                summary="file read",
+                path="src/example.py",
+                start_line=1,
+                end_line=1,
+                content="content",
                 made_progress=True,
             )
 
@@ -81,7 +86,7 @@ def test_tool_observation_reaches_next_request_and_finish_completes() -> None:
         loop = AgentLoop(
             provider=provider,
             event_store=store,
-            tool_executor=execute,
+            tool_registry=ToolRegistry(handlers={"read_file": execute}),
             completion_validator=validate,
             clock=fixed_clock,
             id_factory=incrementing_ids(),

@@ -9,7 +9,8 @@ from repairpilot.domain.actions import (
     RequestApprovalAction,
     ToolCallAction,
 )
-from repairpilot.domain.enums import AcceptanceKind, RunStatus, ToolCallStatus
+from repairpilot.domain.base import DomainModel
+from repairpilot.domain.enums import AcceptanceKind, RunStatus
 from repairpilot.domain.enums import TestStatus as RunTestStatus
 from repairpilot.domain.errors import ErrorCode
 from repairpilot.domain.events import AgentEvent
@@ -17,12 +18,10 @@ from repairpilot.domain.model import ModelRequest, ModelResponse
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.tooling import Observation
 from repairpilot.runtime.loop import AgentLoop
-from repairpilot.runtime.tooling import (
-    CompletionValidation,
-    CompletionValidator,
-    ToolExecutionResult,
-    ToolExecutor,
-)
+from repairpilot.runtime.tooling import CompletionValidation, CompletionValidator
+from repairpilot.runtime.tools.catalog import DEFAULT_TOOL_DEFINITIONS
+from repairpilot.runtime.tools.registry import ToolHandler, ToolRegistry
+from repairpilot.runtime.tools.schemas import ReadFileResult
 from tests.component.runtime.fakes import InMemoryEventStore
 from tests.support.factories import make_run
 
@@ -61,13 +60,14 @@ async def verified(
     )
 
 
-async def execute_tool(action: ToolCallAction) -> ToolExecutionResult:
-    _ = action
-    return ToolExecutionResult(
-        observation=Observation(
-            status=ToolCallStatus.SUCCEEDED,
-            summary="tool succeeded",
-        ),
+async def execute_tool(arguments: DomainModel, run: AgentRun) -> DomainModel:
+    _ = arguments, run
+    return ReadFileResult(
+        summary="tool succeeded",
+        path="a.py",
+        start_line=1,
+        end_line=1,
+        content="ok",
         made_progress=True,
     )
 
@@ -76,14 +76,16 @@ async def run_case(
     responses: Sequence[ModelResponse],
     *,
     run: AgentRun | None = None,
-    tool_executor: ToolExecutor = execute_tool,
+    tool_handler: ToolHandler = execute_tool,
     completion_validator: CompletionValidator = verified,
 ) -> tuple[AgentRun, tuple[AgentEvent, ...]]:
     store = InMemoryEventStore()
     loop = AgentLoop(
         provider=ScriptedModelProvider(responses),
         event_store=store,
-        tool_executor=tool_executor,
+        tool_registry=ToolRegistry(
+            handlers={item.name: tool_handler for item in DEFAULT_TOOL_DEFINITIONS}
+        ),
         completion_validator=completion_validator,
         clock=lambda: NOW,
         id_factory=incrementing_ids(),
@@ -94,15 +96,15 @@ async def run_case(
 
 def test_invalid_action_fails_without_tool_execution() -> None:
     async def scenario() -> None:
-        executed: list[ToolCallAction] = []
+        executed: list[DomainModel] = []
 
-        async def execute(action: ToolCallAction) -> ToolExecutionResult:
-            executed.append(action)
-            return await execute_tool(action)
+        async def execute(arguments: DomainModel, run: AgentRun) -> DomainModel:
+            executed.append(arguments)
+            return await execute_tool(arguments, run)
 
         result, events = await run_case(
             (ModelResponse(content="not json", input_tokens=1, output_tokens=1),),
-            tool_executor=execute,
+            tool_handler=execute,
         )
         assert result.status is RunStatus.FAILED
         assert result.failure_code is ErrorCode.ACTION_INVALID
@@ -154,7 +156,7 @@ def test_provider_exception_maps_to_model_error() -> None:
         loop = AgentLoop(
             provider=FailingProvider(),
             event_store=store,
-            tool_executor=execute_tool,
+            tool_registry=ToolRegistry(handlers={}),
             completion_validator=verified,
             clock=lambda: NOW,
             id_factory=incrementing_ids(),
@@ -169,8 +171,8 @@ def test_provider_exception_maps_to_model_error() -> None:
 
 
 def test_tool_executor_exception_maps_to_tool_failure() -> None:
-    async def failing_tool(action: ToolCallAction) -> ToolExecutionResult:
-        _ = action
+    async def failing_tool(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
         raise RuntimeError("tool secret must not be persisted")
 
     async def scenario() -> None:
@@ -179,12 +181,12 @@ def test_tool_executor_exception_maps_to_tool_failure() -> None:
                 response(
                     ToolCallAction(
                         tool_name="read_file",
-                        arguments={"path": "a.py"},
+                        arguments={"path": "a.py", "end_line": 1},
                         reason="inspect",
                     )
                 ),
             ),
-            tool_executor=failing_tool,
+            tool_handler=failing_tool,
         )
         assert result.failure_code is ErrorCode.TOOL_EXECUTION_FAILED
         assert [event.type for event in events][-3:] == [
@@ -198,13 +200,14 @@ def test_tool_executor_exception_maps_to_tool_failure() -> None:
 
 
 def test_repeated_no_progress_reaches_no_progress_limit() -> None:
-    async def no_progress_tool(action: ToolCallAction) -> ToolExecutionResult:
-        _ = action
-        return ToolExecutionResult(
-            observation=Observation(
-                status=ToolCallStatus.SUCCEEDED,
-                summary="no change",
-            ),
+    async def no_progress_tool(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
+        return ReadFileResult(
+            summary="no change",
+            path="a.py",
+            start_line=1,
+            end_line=1,
+            content="same",
             made_progress=False,
         )
 
@@ -214,13 +217,13 @@ def test_repeated_no_progress_reaches_no_progress_limit() -> None:
                 response(
                     ToolCallAction(
                         tool_name="read_file",
-                        arguments={"path": "a.py"},
+                        arguments={"path": "a.py", "end_line": 1},
                         reason="inspect",
                     )
                 ),
             ),
             run=make_run(no_progress_limit=1),
-            tool_executor=no_progress_tool,
+            tool_handler=no_progress_tool,
         )
         assert result.failure_code is ErrorCode.NO_PROGRESS
         assert events[-1].type == "RUN_FAILED"
@@ -245,11 +248,11 @@ def test_step_budget_exhaustion_stops_loop() -> None:
 
 def test_request_approval_returns_waiting_run_without_executing_tool() -> None:
     async def scenario() -> None:
-        executed: list[ToolCallAction] = []
+        executed: list[DomainModel] = []
 
-        async def execute(action: ToolCallAction) -> ToolExecutionResult:
-            executed.append(action)
-            return await execute_tool(action)
+        async def execute(arguments: DomainModel, run: AgentRun) -> DomainModel:
+            executed.append(arguments)
+            return await execute_tool(arguments, run)
 
         result, events = await run_case(
             (
@@ -261,7 +264,7 @@ def test_request_approval_returns_waiting_run_without_executing_tool() -> None:
                     )
                 ),
             ),
-            tool_executor=execute,
+            tool_handler=execute,
         )
         assert result.status is RunStatus.WAITING_APPROVAL
         assert result.pending_approval is not None

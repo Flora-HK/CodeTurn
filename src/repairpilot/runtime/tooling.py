@@ -2,7 +2,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from uuid import UUID
 
-from repairpilot.domain.actions import ToolCallAction
 from repairpilot.domain.enums import AcceptanceKind, TestStatus
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.tooling import Observation
@@ -23,7 +22,6 @@ class CompletionValidation:
     patch_artifact_id: UUID | None = None
 
 
-ToolExecutor = Callable[[ToolCallAction], Awaitable[ToolExecutionResult]]
 CompletionValidator = Callable[
     [AgentRun, tuple[Observation, ...]],
     Awaitable[CompletionValidation],

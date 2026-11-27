@@ -46,7 +46,8 @@ from repairpilot.runtime.action_parser import ActionParseError, ActionParser
 from repairpilot.runtime.context_builder import ContextBuilder
 from repairpilot.runtime.event_journal import EventJournal
 from repairpilot.runtime.stop_policy import LoopStop, StopPolicy
-from repairpilot.runtime.tooling import CompletionValidator, ToolExecutor
+from repairpilot.runtime.tooling import CompletionValidator
+from repairpilot.runtime.tools.registry import ToolExecutionFailure, ToolRegistry
 
 
 def _elapsed_usage(
@@ -79,7 +80,7 @@ class AgentLoop:
         *,
         provider: ModelProvider,
         event_store: EventStore,
-        tool_executor: ToolExecutor,
+        tool_registry: ToolRegistry,
         completion_validator: CompletionValidator,
         clock: Callable[[], datetime],
         id_factory: Callable[[], UUID],
@@ -89,7 +90,7 @@ class AgentLoop:
     ) -> None:
         self.provider = provider
         self.event_store = event_store
-        self.tool_executor = tool_executor
+        self.tool_registry = tool_registry
         self.completion_validator = completion_validator
         self.clock = clock
         self.id_factory = id_factory
@@ -305,6 +306,83 @@ class AgentLoop:
                     last_event_sequence=journal.last_sequence,
                 )
 
+            prepared = self.tool_registry.prepare(action, run)
+            tool_call_id = self.id_factory()
+            await journal.append(
+                EventType.POLICY_DECIDED,
+                PolicyDecidedPayload(
+                    tool_call_id=tool_call_id,
+                    tool_name=action.tool_name,
+                    decision=prepared.decision,
+                    reason_code=(
+                        prepared.error_code.value
+                        if prepared.error_code is not None
+                        else prepared.decision.value
+                    ),
+                ),
+            )
+
+            if prepared.decision is PolicyDecision.ASK:
+                approval = ApprovalRequest(
+                    request_id=self.id_factory(),
+                    tool_call_id=tool_call_id,
+                    tool_name=action.tool_name,
+                    arguments_digest=prepared.arguments_digest,
+                    reason=action.reason,
+                    requested_at=self.clock(),
+                )
+                waiting = transition_run(
+                    run,
+                    RunStatus.WAITING_APPROVAL,
+                    at=self.clock(),
+                    expected_version=run.version,
+                    pending_approval=approval,
+                )
+                await journal.append(
+                    EventType.APPROVAL_REQUESTED,
+                    ApprovalRequestedPayload(
+                        tool_call_id=tool_call_id,
+                        tool_name=action.tool_name,
+                        arguments_digest=prepared.arguments_digest,
+                        reason=action.reason,
+                    ),
+                )
+                return _with_runtime_projection(
+                    waiting,
+                    usage=usage,
+                    last_event_sequence=journal.last_sequence,
+                )
+
+            if prepared.decision is PolicyDecision.DENY:
+                error_code = prepared.error_code or ErrorCode.TOOL_DENIED
+                observation = Observation(
+                    status=ToolCallStatus.DENIED,
+                    summary=prepared.reason,
+                    error_code=error_code,
+                )
+                await journal.append(
+                    EventType.OBSERVATION_RECORDED,
+                    ObservationRecordedPayload(
+                        tool_call_id=tool_call_id,
+                        observation=observation,
+                    ),
+                )
+                observations = (*observations, observation)
+                run = record_no_progress(
+                    run,
+                    at=self.clock(),
+                    expected_version=run.version,
+                )
+                stop = self.stop_policy.check(
+                    run=run,
+                    usage=usage,
+                    now=self.clock(),
+                    started_at=started_at,
+                )
+                if stop is not None:
+                    return await self._fail(run, usage, journal, stop)
+                continue
+
             stop = self.stop_policy.check(
                 run=run,
                 usage=usage,
@@ -315,28 +393,17 @@ class AgentLoop:
             if stop is not None:
                 return await self._fail(run, usage, journal, stop)
 
-            tool_call_id = self.id_factory()
-            digest = arguments_digest(action.arguments)
-            await journal.append(
-                EventType.POLICY_DECIDED,
-                PolicyDecidedPayload(
-                    tool_call_id=tool_call_id,
-                    tool_name=action.tool_name,
-                    decision=PolicyDecision.ALLOW,
-                    reason_code="MOCK_TOOL_APPROVED",
-                ),
-            )
             await journal.append(
                 EventType.TOOL_STARTED,
                 ToolStartedPayload(
                     tool_call_id=tool_call_id,
                     tool_name=action.tool_name,
-                    arguments_digest=digest,
+                    arguments_digest=prepared.arguments_digest,
                 ),
             )
             try:
-                result = await self.tool_executor(action)
-            except Exception:
+                result = await self.tool_registry.execute(prepared, run)
+            except ToolExecutionFailure:
                 observation = Observation(
                     status=ToolCallStatus.FAILED,
                     summary="tool execution failed",
