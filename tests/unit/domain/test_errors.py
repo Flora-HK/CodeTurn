@@ -85,3 +85,17 @@ def test_workspace_and_sandbox_errors_have_stable_codes() -> None:
 
 def test_context_compaction_error_has_stable_code() -> None:
     assert ErrorCode.CONTEXT_COMPACTION_FAILED.value == "CONTEXT_COMPACTION_FAILED"
+
+
+def test_persistence_error_codes_are_stable() -> None:
+    assert {
+        ErrorCode.RUN_VERSION_CONFLICT.value,
+        ErrorCode.RUN_LEASE_CONFLICT.value,
+        ErrorCode.RUN_NOT_RESUMABLE.value,
+        ErrorCode.DATABASE_UNAVAILABLE.value,
+    } == {
+        "RUN_VERSION_CONFLICT",
+        "RUN_LEASE_CONFLICT",
+        "RUN_NOT_RESUMABLE",
+        "DATABASE_UNAVAILABLE",
+    }

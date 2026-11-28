@@ -99,11 +99,11 @@ migrations/
 - `test_persistence_error_codes_are_stable`
 
 **TDD 步骤：**
-- [ ] 先写测试并运行 `uv run pytest tests/unit/domain/test_lease.py tests/contract/ports/test_persistence_ports.py tests/unit/domain/test_errors.py -q`；确认失败原因是 Port、RunLease 或 ErrorCode 不存在。
-- [ ] 用冻结 Pydantic DomainModel 定义 RunLease；Port 只依赖 Domain 类型。
-- [ ] 更新 `ports/__init__.py` 导出；保留旧 WorkspaceProvider 到 Task 4 完成迁移。
-- [ ] 重跑目标测试及 `uv run python -m tests.contract.update_schema_snapshots`，只接受预期 ErrorCode 变化。
-- [ ] 运行 Ruff、ty、Pyright、import-linter；提交：`feat(persistence): 定义恢复 Port 与租约契约`
+- [x] 先写测试并运行 `uv run pytest tests/unit/domain/test_lease.py tests/contract/ports/test_persistence_ports.py tests/unit/domain/test_errors.py -q`；确认失败原因是 Port、RunLease 或 ErrorCode 不存在。
+- [x] 用冻结 Pydantic DomainModel 定义 RunLease；Port 只依赖 Domain 类型。
+- [x] 更新 `ports/__init__.py` 导出；保留旧 WorkspaceProvider 到 Task 4 完成迁移。
+- [x] 重跑目标测试及 `uv run python -m tests.contract.update_schema_snapshots`，只接受预期 ErrorCode 变化。
+- [x] 运行 Ruff、ty、Pyright、import-linter；提交：`feat(persistence): 定义恢复 Port 与租约契约`
 
 ### Task 2: 建立 PostgreSQL 配置、表结构与 Alembic 迁移
 
