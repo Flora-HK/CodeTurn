@@ -5,6 +5,7 @@ from uuid import UUID
 
 from repairpilot.domain.actions import FinishAction, RequestApprovalAction
 from repairpilot.domain.budgets import BudgetDelta, BudgetUsage, add_budget_usage
+from repairpilot.domain.checkpoint import Checkpoint
 from repairpilot.domain.enums import (
     AcceptanceKind,
     EventType,
@@ -19,6 +20,7 @@ from repairpilot.domain.events import (
     ActionParsedPayload,
     ActionRejectedPayload,
     ApprovalRequestedPayload,
+    CheckpointSavedPayload,
     ContextCompactedPayload,
     ContextCompactionStartedPayload,
     EmptyPayload,
@@ -54,6 +56,7 @@ from repairpilot.runtime.context_models import (
 )
 from repairpilot.runtime.context_policy import ContextCompactionPolicy
 from repairpilot.runtime.event_journal import EventJournal
+from repairpilot.runtime.loop_state import CheckpointWriter
 from repairpilot.runtime.stop_policy import LoopStop, StopPolicy
 from repairpilot.runtime.token_estimator import TokenEstimator
 from repairpilot.runtime.tooling import CompletionValidator
@@ -101,6 +104,8 @@ class AgentLoop:
         compactor: ContextCompactor | None = None,
         summary_writer: SummaryWriter | None = None,
         token_estimator: TokenEstimator | None = None,
+        checkpoint_writer: CheckpointWriter | None = None,
+        next_checkpoint_version: int = 1,
     ) -> None:
         self.provider = provider
         self.event_store = event_store
@@ -115,6 +120,8 @@ class AgentLoop:
         self.compactor = compactor or ContextCompactor(self.compaction_policy.config)
         self.summary_writer = summary_writer
         self.token_estimator = token_estimator or TokenEstimator()
+        self.checkpoint_writer = checkpoint_writer
+        self._next_checkpoint_version = next_checkpoint_version
 
     async def run(self, run: AgentRun) -> AgentRun:
         if run.status is not RunStatus.CREATED:
@@ -127,6 +134,9 @@ class AgentLoop:
         observations: tuple[Observation, ...] = ()
         records: tuple[ContextToolRecord, ...] = ()
         summary: ContextSummary | None = None
+        summary_artifact_id: UUID | None = None
+        completed_tool_call_ids: set[UUID] = set()
+        last_test_status = TestStatus.UNKNOWN
         journal = EventJournal(
             run_id=run.id,
             event_store=self.event_store,
@@ -144,6 +154,16 @@ class AgentLoop:
             expected_version=run.version,
         )
         await journal.append(EventType.RUN_STARTED, EmptyPayload())
+        await self._write_checkpoint(
+            run,
+            usage,
+            journal,
+            observations,
+            records,
+            summary_artifact_id,
+            completed_tool_call_ids,
+            last_test_status,
+        )
 
         while True:
             now = self.clock()
@@ -210,6 +230,7 @@ class AgentLoop:
                         ),
                     )
                 summary = draft.summary
+                summary_artifact_id = artifact_id
                 records = records[-self.compaction_policy.config.keep_recent_records :]
                 request = self.context_builder.build(
                     run,
@@ -225,6 +246,16 @@ class AgentLoop:
                         summary_artifact_id=artifact_id,
                         input_tokens_after=estimated_input,
                     ),
+                )
+                await self._write_checkpoint(
+                    run,
+                    usage,
+                    journal,
+                    observations,
+                    records,
+                    summary_artifact_id,
+                    completed_tool_call_ids,
+                    last_test_status,
                 )
             if estimated_input > remaining_input:
                 return await self._fail(
@@ -309,6 +340,16 @@ class AgentLoop:
             )
 
             if isinstance(action, FinishAction):
+                await self._write_checkpoint(
+                    run,
+                    usage,
+                    journal,
+                    observations,
+                    records,
+                    summary_artifact_id,
+                    completed_tool_call_ids,
+                    last_test_status,
+                )
                 try:
                     validation = await self.completion_validator(run, observations)
                 except Exception:
@@ -453,6 +494,7 @@ class AgentLoop:
                     ),
                 )
                 observations = (*observations, observation)
+                completed_tool_call_ids.add(tool_call_id)
                 records = (
                     *records,
                     ContextToolRecord(
@@ -461,6 +503,16 @@ class AgentLoop:
                         arguments_digest=prepared.arguments_digest,
                         observation=observation,
                     ),
+                )
+                await self._write_checkpoint(
+                    run,
+                    usage,
+                    journal,
+                    observations,
+                    records,
+                    summary_artifact_id,
+                    completed_tool_call_ids,
+                    last_test_status,
                 )
                 run = record_no_progress(
                     run,
@@ -562,6 +614,16 @@ class AgentLoop:
                 ),
             )
             observations = (*observations, observation)
+            completed_tool_call_ids.add(tool_call_id)
+            if action.tool_name == "run_tests":
+                raw_exit_code = observation.structured_data.get("exit_code")
+                last_test_status = (
+                    TestStatus.PASSED
+                    if raw_exit_code == 0
+                    else TestStatus.FAILED
+                    if isinstance(raw_exit_code, int)
+                    else TestStatus.UNKNOWN
+                )
             records = (
                 *records,
                 ContextToolRecord(
@@ -570,6 +632,16 @@ class AgentLoop:
                     arguments_digest=prepared.arguments_digest,
                     observation=observation,
                 ),
+            )
+            await self._write_checkpoint(
+                run,
+                usage,
+                journal,
+                observations,
+                records,
+                summary_artifact_id,
+                completed_tool_call_ids,
+                last_test_status,
             )
             if result.made_progress:
                 run = record_progress(
@@ -592,6 +664,42 @@ class AgentLoop:
             )
             if stop is not None:
                 return await self._fail(run, usage, journal, stop)
+
+    async def _write_checkpoint(
+        self,
+        run: AgentRun,
+        usage: BudgetUsage,
+        journal: EventJournal,
+        observations: tuple[Observation, ...],
+        records: tuple[ContextToolRecord, ...],
+        summary_artifact_id: UUID | None,
+        completed_tool_call_ids: set[UUID],
+        last_test_status: TestStatus,
+    ) -> None:
+        _ = observations, records
+        if self.checkpoint_writer is None:
+            return
+        checkpoint = Checkpoint(
+            checkpoint_id=self.id_factory(),
+            run_id=run.id,
+            version=self._next_checkpoint_version,
+            last_event_sequence=journal.last_sequence,
+            next_step=usage.steps_completed + 1,
+            completed_tool_call_ids=tuple(sorted(completed_tool_call_ids, key=str)),
+            workspace_ref=run.workspace_ref,
+            context_summary_artifact_id=summary_artifact_id,
+            last_test_status=last_test_status,
+            created_at=self.clock(),
+        )
+        await self.checkpoint_writer(run, checkpoint)
+        self._next_checkpoint_version += 1
+        await journal.append(
+            EventType.CHECKPOINT_SAVED,
+            CheckpointSavedPayload(
+                checkpoint_id=checkpoint.checkpoint_id,
+                last_event_sequence=checkpoint.last_event_sequence,
+            ),
+        )
 
     def _provider_value(self, attribute: str, default: str) -> str:
         value = getattr(self.provider, attribute, default)

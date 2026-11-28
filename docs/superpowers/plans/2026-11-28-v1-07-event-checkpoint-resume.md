@@ -235,11 +235,11 @@ migrations/
 - `test_without_checkpoint_writer_events_remain_unchanged`
 
 **TDD 步骤：**
-- [ ] 使用固定 Clock/ID/Writer 先写 Component 测试，确认 RED。
-- [ ] 提取 LoopState 维护逻辑，避免 observations、records、completed IDs 和 summary artifact 漂移。
-- [ ] 实现安全点 Checkpoint 构造；Writer 成功后追加 `CHECKPOINT_SAVED`，失败进入稳定错误。
-- [ ] 检查 Checkpoint 的 `next_step`、version、last_event_sequence 和时间边界。
-- [ ] 运行全部 Unit/Component；提交：`feat(checkpoint): 在安全点持久化执行状态`
+- [x] 使用固定 Clock/ID/Writer 先写 Component 测试，确认 RED。
+- [x] 提取 LoopState 维护逻辑，避免 observations、records、completed IDs 和 summary artifact 漂移。
+- [x] 实现安全点 Checkpoint 构造；Writer 成功后追加 `CHECKPOINT_SAVED`，失败进入稳定错误。
+- [x] 检查 Checkpoint 的 `next_step`、version、last_event_sequence 和时间边界。
+- [x] 运行全部 Unit/Component；提交：`feat(checkpoint): 在安全点持久化执行状态`
 
 ### Task 6: 事件重放、LoopState 重建与 AgentLoop.resume
 
