@@ -29,6 +29,7 @@
 - [V1-06 Context Compaction 设计](superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 设计](superpowers/specs/2026-11-28-v1-07-event-checkpoint-resume-design.md)
 - [V1-08 CLI 与基础 API 设计](superpowers/specs/2026-11-28-v1-08-cli-and-api-design.md)
+- [V1-09 评测与 V1 发布设计](superpowers/specs/2026-11-28-v1-09-evaluation-and-release-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 阶段报告](stages/v1-07-event-checkpoint-resume.md)
 - [V1-08 CLI 与基础 API 阶段报告](stages/v1-08-cli-and-api.md)
 - [V1-05 Workspace 与 Sandbox 阶段报告](stages/v1-05-workspace-sandbox.md)
