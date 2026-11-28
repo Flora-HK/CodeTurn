@@ -55,14 +55,22 @@ API / CLI
 
 ### 2.2 只在易变边界定义 Port
 
-V1 只定义以下 Port：
+V1-07 将易变的外部边界明确为：
 
 - `ModelProvider`
 - `SandboxProvider`
-- `WorkspaceProvider`
+- `WorkspaceRuntime`
 - `EventStore`
+- `RunStore`
+- `LeaseStore`
+- `ArtifactStore`
 
-不需要为普通纯函数、领域实体和内部服务创建抽象接口。
+`WorkspaceRuntime` 负责 Workspace 创建、销毁和恢复附着，取代早期只有
+create/destroy 的 `WorkspaceProvider`。Run 投影、执行租约和 Artifact 持久化使用
+独立 Port，避免把不同事务边界塞入 EventStore。
+
+这些 Port 都只依赖 Domain 类型。不需要为普通纯函数、领域实体和内部服务创建抽象
+接口；新增 Port 必须对应真实外部系统或独立恢复边界。
 
 ## 3. 逻辑模块
 
