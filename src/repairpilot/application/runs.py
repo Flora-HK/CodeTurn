@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -583,7 +584,8 @@ def _repo_ref(repository: RepositorySelection) -> str:
     if repository.kind is RepositoryKind.FIXTURE and repository.fixture_id is not None:
         return repository.fixture_id
     if repository.kind is RepositoryKind.LOCAL_PATH and repository.path is not None:
-        return f"local-path:{repository.path}"
+        digest = hashlib.sha256(repository.path.encode("utf-8")).hexdigest()[:16]
+        return f"local-path:{digest}"
     raise ValueError("repository selection is invalid")
 
 
