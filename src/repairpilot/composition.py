@@ -20,6 +20,7 @@ from repairpilot.adapters.database.idempotency_store import PostgresIdempotencyS
 from repairpilot.adapters.database.lease_store import PostgresLeaseStore
 from repairpilot.adapters.database.run_store import PostgresRunStore
 from repairpilot.adapters.model.mock import ScriptedModelProvider
+from repairpilot.adapters.model.openai_compatible import OpenAICompatibleProvider
 from repairpilot.adapters.sandbox.docker import DockerSandboxProvider, SandboxLimits
 from repairpilot.adapters.sandbox.policy import TestCommandPolicy
 from repairpilot.adapters.tools.files import WorkspaceReadHandlers
@@ -45,6 +46,7 @@ from repairpilot.domain.workspace import WorkspaceSpec
 from repairpilot.ports.artifact_store import ArtifactStore
 from repairpilot.ports.model_provider import ModelProvider
 from repairpilot.runtime.cancellation import CancellationSignal
+from repairpilot.runtime.context_builder import ContextBuilder
 from repairpilot.runtime.context_models import SummaryWriter
 from repairpilot.runtime.loop import AgentLoop
 from repairpilot.runtime.tooling import CompletionValidation
@@ -106,7 +108,7 @@ def build_application_services(
     execution_factory = _ExecutionFactory(
         settings=settings,
         fixture_sources=fixture_sources or {},
-        provider_factory=provider_factory or _default_provider,
+        provider_factory=provider_factory or _provider_factory_for(settings),
         run_store=run_store,
         event_store=event_store,
         artifact_store=artifact_store,
@@ -155,7 +157,8 @@ def create_api_app(
 ):
     app_settings = settings or get_settings()
     sources = dict(fixture_sources or {})
-    factory = provider_factory or _default_provider
+    factory = provider_factory or _provider_factory_for(app_settings)
+    profiles = configured_provider_profiles(app_settings)
 
     @asynccontextmanager
     async def lifespan(app: Any) -> AsyncGenerator[None]:
@@ -170,7 +173,7 @@ def create_api_app(
 
     return create_app(
         app_settings,
-        provider_profiles=frozenset({"mock"}),
+        provider_profiles=profiles,
         lifespan=lifespan,
     )
 
@@ -312,6 +315,7 @@ class _ExecutionFactory:
             completion_validator=_validate_completion,
             clock=self._clock,
             id_factory=self._id_factory,
+            context_builder=ContextBuilder(temperature=self._settings.model_temperature),
             summary_writer=_summary_writer(artifacts),
             checkpoint_writer=build_checkpoint_writer(
                 event_store=self._event_store,
@@ -383,10 +387,52 @@ def _readiness_probe(
     return ready
 
 
-def _default_provider(profile: str) -> ModelProvider:
-    if profile != "mock":
-        raise ValueError(f"provider profile is not available: {profile}")
-    return ScriptedModelProvider(())
+def configured_provider_profiles(settings: Settings) -> frozenset[str]:
+    configured = (
+        settings.model_base_url is not None,
+        settings.model_api_key is not None,
+        settings.model_name is not None,
+    )
+    if not any(configured):
+        return frozenset({"mock"})
+    if not all(configured):
+        missing = [
+            name
+            for name, present in zip(
+                ("model_base_url", "model_api_key", "model_name"),
+                configured,
+                strict=True,
+            )
+            if not present
+        ]
+        raise ValueError(f"incomplete model configuration: {', '.join(missing)}")
+    return frozenset({"mock", "openai-compatible"})
+
+
+def provider_for_profile(settings: Settings, profile: str) -> ModelProvider:
+    if profile == "mock":
+        return ScriptedModelProvider(())
+    if profile not in configured_provider_profiles(settings):
+        raise ValueError("provider profile is not available")
+    assert settings.model_base_url is not None
+    assert settings.model_api_key is not None
+    assert settings.model_name is not None
+    return OpenAICompatibleProvider(
+        base_url=settings.model_base_url,
+        api_key=settings.model_api_key.get_secret_value(),
+        model=settings.model_name,
+        temperature=settings.model_temperature,
+        timeout_seconds=settings.model_timeout_seconds,
+        input_cost_per_million_usd=settings.model_input_cost_per_million_usd,
+        output_cost_per_million_usd=settings.model_output_cost_per_million_usd,
+    )
+
+
+def _provider_factory_for(settings: Settings) -> ProviderFactory:
+    def factory(profile: str) -> ModelProvider:
+        return provider_for_profile(settings, profile)
+
+    return factory
 
 
 def _required_path(value: Path | None, name: str) -> Path:

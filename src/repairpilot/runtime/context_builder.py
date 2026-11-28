@@ -15,6 +15,9 @@ SYSTEM_INSTRUCTION = (
 
 
 class ContextBuilder:
+    def __init__(self, *, temperature: float | None = 0.0) -> None:
+        self._temperature = temperature
+
     def build(
         self,
         run: AgentRun,
@@ -79,5 +82,5 @@ class ContextBuilder:
                 ),
             ),
             max_output_tokens=remaining_output_tokens,
-            temperature=0.0,
+            temperature=self._temperature,
         )

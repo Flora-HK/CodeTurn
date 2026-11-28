@@ -38,6 +38,17 @@ def test_context_is_stable_and_keeps_record_order() -> None:
     assert request.max_output_tokens == 500
 
 
+def test_context_builder_uses_configured_temperature() -> None:
+    request = ContextBuilder(temperature=0.3).build(
+        make_run(),
+        None,
+        (),
+        remaining_output_tokens=100,
+    )
+
+    assert request.temperature == 0.3
+
+
 def test_context_contains_summary_before_recent_records() -> None:
     summary = ContextSummary(
         text='{"attempt":"earlier observations"}',
