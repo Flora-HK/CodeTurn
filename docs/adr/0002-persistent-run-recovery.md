@@ -1,6 +1,6 @@
 # ADR-0002：使用专用持久化 Port 支持 Run 恢复
 
-> 状态：Proposed
+> 状态：Accepted
 > 日期：2026-11-28
 
 ## Context

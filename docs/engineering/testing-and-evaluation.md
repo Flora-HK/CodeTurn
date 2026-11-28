@@ -95,6 +95,18 @@ Context Compaction 门禁额外验证：
 - Writer 失败、压缩后仍超预算时 Provider 不被调用。
 - 摘要重建后仍包含任务、测试命令、最后测试证据、修改文件、错误和下一步。
 
+V1-07 持久化与恢复门禁：
+
+```powershell
+docker compose up -d postgres
+$env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
+uv run alembic upgrade head
+uv run pytest tests/integration/database -q -m integration
+```
+
+必须验证真实 PostgreSQL 上的 Run/Event/Checkpoint/Artifact 往返、乐观版本、租约竞争、
+Workspace 重连、`RUN_RESUMED` 连续事件和不重复已完成工具。
+
 任何阶段完成前必须运行当前文档声明的最新命令。没有最新输出，不得声称通过。
 
 实施计划按任务级验收编写，不要求预先复制完整生产代码。每个任务在实施时执行

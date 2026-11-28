@@ -366,11 +366,11 @@ git diff --check
 ```
 
 **TDD 步骤：**
-- [ ] 先用 `rg` 检查“没有数据库/恢复”等过期描述。
-- [ ] 更新文档与阶段报告；所有强结论附实际测试和迁移证据。
-- [ ] 执行完整门禁；任何失败先修复并重跑。
-- [ ] 提交：`docs(v1-07): 完成 Event Checkpoint Resume 阶段收口`
-- [ ] 创建轻量标签 `v1.07-event-checkpoint-resume` 并停止，不进入 V1-08。
+- [x] 先用 `rg` 检查“没有数据库/恢复”等过期描述。
+- [x] 更新文档与阶段报告；所有强结论附实际测试和迁移证据。
+- [x] 执行完整门禁；任何失败先修复并重跑。
+- [x] 提交：`docs(v1-07): 完成 Event Checkpoint Resume 阶段收口`
+- [x] 创建轻量标签 `v1.07-event-checkpoint-resume` 并停止，不进入 V1-08。
 
 ## Task Dependency Order
 

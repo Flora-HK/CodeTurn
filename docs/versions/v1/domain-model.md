@@ -1,6 +1,6 @@
 # RepairPilot V1 领域模型约束
 
-> 状态：Draft，等待评审
+> 状态：V1-07 持久化与恢复实现完成
 > 日期：2026-11-25
 > 对应协议：`docs/engineering/agent-protocol.md`
 > 本文定义 V1 的具体实体、关系和持久化边界，不重复 Loop 语义
@@ -269,7 +269,7 @@ Checkpoint 保存恢复执行所需的最小状态：
 
 ## 10. V1 持久化映射
 
-建议 PostgreSQL 表：
+V1-07 实际使用的 PostgreSQL 表：
 
 ```text
 agent_runs
@@ -280,6 +280,14 @@ agent_idempotency_keys
 ```
 
 Workspace 和 Tool Call 先作为 Run/Event 投影，不提前拆成独立表。出现明确的查询和扩展需求后再迁移。
+
+实现补充：
+
+- Event 和 Checkpoint 由 `PostgresEventStore` 持久化。
+- Run 快照由 `PostgresRunStore` 保存，并使用版本条件更新。
+- 执行租约保存在 `agent_runs` 的 lease 列。
+- Artifact 内容保存在本地受控目录，元数据保存在 `agent_artifacts`。
+- Workspace 通过 `WorkspaceRuntime.attach` 按 WorkspaceRef 恢复内部句柄。
 
 ## 11. 数据保留
 

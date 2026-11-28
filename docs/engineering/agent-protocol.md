@@ -221,6 +221,14 @@ V1-06 实现约定：
 4. 跳过已确认完成的工具副作用。
 5. 追加 `RUN_RESUMED` 事件。
 
+V1-07 实现约定：
+
+- Event、Run 投影、Checkpoint 和 Artifact 元数据保存在 PostgreSQL。
+- Event `(run_id, sequence)` 和 Checkpoint `(run_id, version)` 有唯一约束。
+- Run 恢复前获取执行租约，并定期续租；续租失败停止执行。
+- 已记录 Observation 的 Tool Call 不重复执行；只有 `TOOL_STARTED` 时不自动重试。
+- 恢复从 `RUN_RESUMED(previous_sequence)` 后继续 Event 序号。
+
 ## 8. Event 契约
 
 事件字段至少包括：
