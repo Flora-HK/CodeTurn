@@ -6,7 +6,7 @@ from uuid import UUID
 
 import pytest
 
-from repairpilot.adapters.artifacts.local import LocalArtifactWriter
+from repairpilot.adapters.artifacts.local import LocalArtifactStore, LocalArtifactWriter
 from repairpilot.adapters.sandbox.docker import (
     DockerSandboxProvider,
     ProcessResult,
@@ -47,11 +47,13 @@ def provider_for(
             UUID("00000000-0000-4000-8000-000000000403"),
         )
     )
-    artifacts_writer = LocalArtifactWriter(
-        artifact_root=artifact_root,
-        id_factory=lambda: next(artifact_ids),
-        clock=lambda: NOW,
-        max_bytes=1_024,
+    artifacts_writer = LocalArtifactStore(
+        LocalArtifactWriter(
+            artifact_root=artifact_root,
+            id_factory=lambda: next(artifact_ids),
+            clock=lambda: NOW,
+            max_bytes=1_024,
+        )
     )
     provider = DockerSandboxProvider(
         handles=handles,

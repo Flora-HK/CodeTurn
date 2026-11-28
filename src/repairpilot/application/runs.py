@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -147,7 +146,7 @@ class RunService:
                 run_id=self._id_factory(),
                 spec=RunSpec(
                     task=command.task,
-                    repo_ref=_repo_ref(command.repository),
+                    repo_ref=repository_ref_for(command.repository),
                     base_commit=command.base_commit,
                     test_command=command.test_command,
                     allowed_paths=command.allowed_paths,
@@ -580,12 +579,11 @@ def _command_payload(command: CreateRunCommand) -> dict[str, Any]:
     }
 
 
-def _repo_ref(repository: RepositorySelection) -> str:
+def repository_ref_for(repository: RepositorySelection) -> str:
     if repository.kind is RepositoryKind.FIXTURE and repository.fixture_id is not None:
         return repository.fixture_id
     if repository.kind is RepositoryKind.LOCAL_PATH and repository.path is not None:
-        digest = hashlib.sha256(repository.path.encode("utf-8")).hexdigest()[:16]
-        return f"local-path:{digest}"
+        return f"local-path:{repository.path}"
     raise ValueError("repository selection is invalid")
 
 

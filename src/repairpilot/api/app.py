@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 
 from fastapi import FastAPI
 
@@ -16,9 +17,10 @@ def create_app(
     run_service: RunService | None = None,
     readiness_probe: ReadinessProbe | None = None,
     provider_profiles: frozenset[str] = frozenset({"mock"}),
+    lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
 ) -> FastAPI:
     app_settings = settings or get_settings()
-    app = FastAPI(title=app_settings.app_name)
+    app = FastAPI(title=app_settings.app_name, lifespan=lifespan)
     app.state.settings = app_settings
     app.state.run_service = run_service
     app.state.readiness_probe = readiness_probe

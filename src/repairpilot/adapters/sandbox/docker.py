@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import cast
 from uuid import UUID, uuid4
 
-from repairpilot.adapters.artifacts.local import LocalArtifactWriter
 from repairpilot.adapters.workspace.handles import WorkspaceHandleStore
 from repairpilot.domain.enums import ArtifactKind, WorkspaceState
 from repairpilot.domain.errors import SandboxUnavailable, ToolTimeout
 from repairpilot.domain.tooling import CommandResult
 from repairpilot.domain.workspace import WorkspaceRef
+from repairpilot.ports.artifact_store import ArtifactStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +47,7 @@ class DockerSandboxProvider:
         self,
         *,
         handles: WorkspaceHandleStore,
-        artifacts: LocalArtifactWriter,
+        artifacts: ArtifactStore,
         image: str,
         limits: SandboxLimits,
         process_runner: ProcessRunner | None = None,
@@ -88,13 +88,13 @@ class DockerSandboxProvider:
             raise SandboxUnavailable("docker is unavailable") from exc
         duration_ms = max(int((time.monotonic() - started) * 1_000), 0)
 
-        stdout_artifact = self._artifacts.write(
+        stdout_artifact = await self._artifacts.put(
             run_id,
             ArtifactKind.TEST_LOG,
             "text/plain; charset=utf-8",
             process.stdout,
         )
-        stderr_artifact = self._artifacts.write(
+        stderr_artifact = await self._artifacts.put(
             run_id,
             ArtifactKind.TEST_LOG,
             "text/plain; charset=utf-8",
@@ -115,13 +115,13 @@ class DockerSandboxProvider:
             stderr_summary=stderr_summary,
             truncated=(
                 process.truncated
-                or stdout_artifact.truncated
-                or stderr_artifact.truncated
+                or stdout_artifact.size_bytes < len(process.stdout)
+                or stderr_artifact.size_bytes < len(process.stderr)
                 or stdout_truncated
                 or stderr_truncated
             ),
-            stdout_artifact_id=stdout_artifact.ref.artifact_id,
-            stderr_artifact_id=stderr_artifact.ref.artifact_id,
+            stdout_artifact_id=stdout_artifact.artifact_id,
+            stderr_artifact_id=stderr_artifact.artifact_id,
         )
 
     def _docker_arguments(

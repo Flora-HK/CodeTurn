@@ -78,3 +78,26 @@ class LocalArtifactWriter:
         ):
             raise ValueError("artifact integrity check failed")
         return content
+
+
+class LocalArtifactStore:
+    def __init__(self, writer: LocalArtifactWriter) -> None:
+        self._writer = writer
+        self._refs: list[ArtifactRef] = []
+
+    async def put(
+        self,
+        run_id: UUID,
+        kind: ArtifactKind,
+        media_type: str,
+        content: bytes,
+    ) -> ArtifactRef:
+        reference = self._writer.write(run_id, kind, media_type, content).ref
+        self._refs.append(reference)
+        return reference
+
+    async def get(self, artifact: ArtifactRef) -> bytes:
+        return self._writer.read(artifact.run_id, artifact)
+
+    async def list(self, run_id: UUID) -> tuple[ArtifactRef, ...]:
+        return tuple(reference for reference in self._refs if reference.run_id == run_id)

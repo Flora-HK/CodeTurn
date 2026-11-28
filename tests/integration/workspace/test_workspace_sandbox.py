@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from pydantic import JsonValue
 
-from repairpilot.adapters.artifacts.local import LocalArtifactWriter
+from repairpilot.adapters.artifacts.local import LocalArtifactStore, LocalArtifactWriter
 from repairpilot.adapters.sandbox.docker import DockerSandboxProvider, SandboxLimits
 from repairpilot.adapters.sandbox.policy import TestCommandPolicy
 from repairpilot.adapters.tools.files import WorkspaceReadHandlers
@@ -101,10 +101,12 @@ def test_workspace_sandbox_repair_loop_and_cleanup(tmp_path: Path) -> None:
     )
     handle = handles.get(workspace.workspace_id)
     artifact_ids = iter(UUID(f"00000000-0000-4000-8000-{index:012d}") for index in range(700, 720))
-    artifacts = LocalArtifactWriter(
-        artifact_root=tmp_path / "artifact-storage",
-        id_factory=lambda: next(artifact_ids),
-        clock=lambda: NOW,
+    artifacts = LocalArtifactStore(
+        LocalArtifactWriter(
+            artifact_root=tmp_path / "artifact-storage",
+            id_factory=lambda: next(artifact_ids),
+            clock=lambda: NOW,
+        )
     )
     sandbox = DockerSandboxProvider(
         handles=handles,
