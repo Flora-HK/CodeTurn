@@ -33,9 +33,9 @@ def git(repo: Path, *args: str) -> str:
 
 def handlers_for(tmp_path: Path) -> tuple[WorkspaceGitHandlers, AgentRun, Path]:
     repo = tmp_path / "repo"
-    artifacts = tmp_path / "artifacts"
+    temp = tmp_path / "tmp"
     repo.mkdir()
-    artifacts.mkdir()
+    temp.mkdir()
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.name", "RepairPilot Test")
     git(repo, "config", "user.email", "repairpilot@example.invalid")
@@ -48,7 +48,7 @@ def handlers_for(tmp_path: Path) -> tuple[WorkspaceGitHandlers, AgentRun, Path]:
         WorkspaceHandle(
             workspace_id=WORKSPACE_ID,
             repo_root=repo,
-            artifacts_root=artifacts,
+            temp_root=temp,
         )
     )
     return WorkspaceGitHandlers(handles), make_run(), repo

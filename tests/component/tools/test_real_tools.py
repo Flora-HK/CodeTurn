@@ -51,9 +51,9 @@ def setup_tools(
     tmp_path: Path,
 ) -> tuple[dict[str, ToolHandler], ToolRegistry, AgentRun, Path]:
     repo = tmp_path / "repo"
-    artifacts = tmp_path / "artifacts"
+    temp = tmp_path / "tmp"
     repo.mkdir()
-    artifacts.mkdir()
+    temp.mkdir()
     subprocess.run(
         ("git", "-C", str(repo), "init", "-b", "main"),
         check=True,
@@ -83,7 +83,7 @@ def setup_tools(
         WorkspaceHandle(
             workspace_id=WORKSPACE_ID,
             repo_root=repo,
-            artifacts_root=artifacts,
+            temp_root=temp,
         )
     )
     read_tools = WorkspaceReadHandlers(handles)

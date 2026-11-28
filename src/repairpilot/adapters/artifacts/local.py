@@ -2,9 +2,9 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID
 
-from repairpilot.adapters.workspace.handles import WorkspaceHandleStore
 from repairpilot.domain.artifacts import ArtifactRef
 from repairpilot.domain.enums import ArtifactKind
 
@@ -19,32 +19,33 @@ class LocalArtifactWriter:
     def __init__(
         self,
         *,
-        handles: WorkspaceHandleStore,
+        artifact_root: Path,
         id_factory: Callable[[], UUID],
         clock: Callable[[], datetime],
         max_bytes: int = 4_194_304,
     ) -> None:
         if max_bytes <= 0:
             raise ValueError("artifact size limit must be positive")
-        self._handles = handles
+        self._artifact_root = artifact_root.resolve()
+        self._artifact_root.mkdir(parents=True, exist_ok=True)
         self._id_factory = id_factory
         self._clock = clock
         self._max_bytes = max_bytes
 
     def write(
         self,
-        workspace_id: UUID,
         run_id: UUID,
         kind: ArtifactKind,
         media_type: str,
         content: bytes,
     ) -> StoredArtifact:
-        handle = self._handles.get(workspace_id)
         truncated = len(content) > self._max_bytes
         stored_content = content[: self._max_bytes]
         artifact_id = self._id_factory()
         storage_name = f"{artifact_id}.bin"
-        destination = handle.artifacts_root / storage_name
+        run_root = self._artifact_root / str(run_id)
+        run_root.mkdir(parents=True, exist_ok=True)
+        destination = run_root / storage_name
         if destination.exists():
             raise RuntimeError("artifact identifier already exists")
         destination.write_bytes(stored_content)
@@ -60,9 +61,13 @@ class LocalArtifactWriter:
         )
         return StoredArtifact(ref=reference, truncated=truncated)
 
-    def read(self, workspace_id: UUID, artifact: ArtifactRef) -> bytes:
-        handle = self._handles.get(workspace_id)
-        path = handle.artifacts_root / artifact.storage_ref
+    def read(self, run_id: UUID, artifact: ArtifactRef) -> bytes:
+        if artifact.run_id != run_id:
+            raise ValueError("artifact does not belong to run")
+        storage_name = Path(artifact.storage_ref)
+        if storage_name.name != artifact.storage_ref or not artifact.storage_ref:
+            raise ValueError("artifact storage reference is invalid")
+        path = self._artifact_root / str(run_id) / storage_name
         try:
             content = path.read_bytes()
         except OSError as exc:

@@ -102,7 +102,7 @@ def test_workspace_sandbox_repair_loop_and_cleanup(tmp_path: Path) -> None:
     handle = handles.get(workspace.workspace_id)
     artifact_ids = iter(UUID(f"00000000-0000-4000-8000-{index:012d}") for index in range(700, 720))
     artifacts = LocalArtifactWriter(
-        handles=handles,
+        artifact_root=tmp_path / "artifact-storage",
         id_factory=lambda: next(artifact_ids),
         clock=lambda: NOW,
     )
@@ -179,4 +179,4 @@ def test_workspace_sandbox_repair_loop_and_cleanup(tmp_path: Path) -> None:
 
     asyncio.run(workspaces.destroy(workspace))
     assert not handle.repo_root.exists()
-    assert not handle.artifacts_root.exists()
+    assert not handle.temp_root.exists()

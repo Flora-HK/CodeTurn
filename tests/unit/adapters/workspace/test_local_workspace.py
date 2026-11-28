@@ -113,17 +113,17 @@ def test_snapshot_has_no_origin_or_host_git_config(tmp_path: Path) -> None:
     assert str(source) not in config
 
 
-def test_destroy_removes_repo_and_artifact_directories(tmp_path: Path) -> None:
+def test_destroy_removes_repo_and_temporary_directories(tmp_path: Path) -> None:
     source, first, _ = make_source_repo(tmp_path / "source")
     provider, handles, _ = provider_for(tmp_path, source)
 
     workspace = asyncio.run(provider.create(WorkspaceSpec(repo_ref="fixture", base_commit=first)))
     handle = handles.get(workspace.workspace_id)
-    (handle.artifacts_root / "output.txt").write_text("log\n", encoding="utf-8")
+    (handle.temp_root / "scratch.txt").write_text("temporary\n", encoding="utf-8")
     asyncio.run(provider.destroy(workspace))
 
     assert not handle.repo_root.exists()
-    assert not handle.artifacts_root.exists()
+    assert not handle.temp_root.exists()
     with pytest.raises(WorkspaceUnavailable):
         handles.get(workspace.workspace_id)
 

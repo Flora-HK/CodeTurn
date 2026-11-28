@@ -89,14 +89,12 @@ class DockerSandboxProvider:
         duration_ms = max(int((time.monotonic() - started) * 1_000), 0)
 
         stdout_artifact = self._artifacts.write(
-            workspace.workspace_id,
             run_id,
             ArtifactKind.TEST_LOG,
             "text/plain; charset=utf-8",
             process.stdout,
         )
         stderr_artifact = self._artifacts.write(
-            workspace.workspace_id,
             run_id,
             ArtifactKind.TEST_LOG,
             "text/plain; charset=utf-8",

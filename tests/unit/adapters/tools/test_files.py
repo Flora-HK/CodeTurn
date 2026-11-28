@@ -25,15 +25,15 @@ WORKSPACE_ID = UUID("00000000-0000-4000-8000-000000000101")
 
 def handlers_for(tmp_path: Path) -> tuple[WorkspaceReadHandlers, AgentRun, Path]:
     repo = tmp_path / "repo"
-    artifacts = tmp_path / "artifacts"
+    temp = tmp_path / "tmp"
     repo.mkdir()
-    artifacts.mkdir()
+    temp.mkdir()
     handles = WorkspaceHandleStore()
     handles.add(
         WorkspaceHandle(
             workspace_id=WORKSPACE_ID,
             repo_root=repo,
-            artifacts_root=artifacts,
+            temp_root=temp,
         )
     )
     run = make_run()

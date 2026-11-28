@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -38,3 +40,12 @@ def test_database_url_is_secret_and_optional(
     assert configured.database_url is not None
     assert "secret" not in repr(configured)
     assert str(configured.database_url) == "**********"
+
+
+def test_artifact_root_must_be_outside_workspace_root(tmp_path: Path) -> None:
+    with pytest.raises(ValidationError, match="artifact_root"):
+        Settings(
+            _env_file=None,  # pyright: ignore[reportCallIssue]
+            workspace_root=tmp_path / "runtime",
+            artifact_root=tmp_path / "runtime" / "artifacts",
+        )

@@ -196,7 +196,7 @@ def test_interrupted_run_resumes_without_repeating_tool(
         run_store = PostgresRunStore(session_factory)
         event_store = PostgresEventStore(session_factory)
         writer = LocalArtifactWriter(
-            handles=restored_handles,
+            artifact_root=tmp_path / "artifacts",
             id_factory=id_factory(),
             clock=lambda: NOW,
         )

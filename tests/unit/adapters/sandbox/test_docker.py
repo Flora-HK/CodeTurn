@@ -29,15 +29,16 @@ def provider_for(
     runner: ProcessRunner,
 ) -> tuple[DockerSandboxProvider, WorkspaceRef, Path]:
     repo = tmp_path / "repo"
-    artifacts = tmp_path / "artifacts"
+    temp = tmp_path / "tmp"
+    artifact_root = tmp_path / "artifacts"
     repo.mkdir()
-    artifacts.mkdir()
+    temp.mkdir()
     handles = WorkspaceHandleStore()
     handles.add(
         WorkspaceHandle(
             workspace_id=WORKSPACE_ID,
             repo_root=repo,
-            artifacts_root=artifacts,
+            temp_root=temp,
         )
     )
     artifact_ids = iter(
@@ -47,7 +48,7 @@ def provider_for(
         )
     )
     artifacts_writer = LocalArtifactWriter(
-        handles=handles,
+        artifact_root=artifact_root,
         id_factory=lambda: next(artifact_ids),
         clock=lambda: NOW,
         max_bytes=1_024,

@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
     allowed_workspace_root: Path | None = None
+    workspace_root: Path | None = None
+    artifact_root: Path | None = None
     api_token: SecretStr | None = None
     database_url: SecretStr | None = None
 
@@ -28,6 +30,12 @@ class Settings(BaseSettings):
             raise ValueError("api_token is required for non-loopback hosts")
         if self.environment == "production" and self.api_token is None:
             raise ValueError("api_token is required in production")
+        if (
+            self.workspace_root is not None
+            and self.artifact_root is not None
+            and self.artifact_root.resolve().is_relative_to(self.workspace_root.resolve())
+        ):
+            raise ValueError("artifact_root must be outside workspace_root")
         return self
 
 

@@ -132,7 +132,7 @@ class WorkspaceGitHandlers:
         temporary_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
-                dir=handle.artifacts_root,
+                dir=handle.temp_root,
                 prefix="repairpilot-patch-",
                 suffix=".diff",
                 delete=False,

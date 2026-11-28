@@ -33,9 +33,7 @@ class PostgresArtifactStore:
             run = await session.get(AgentRunRow, run_id)
             if run is None:
                 raise ValueError("artifact run does not exist")
-            workspace_id = UUID(str(run.workspace_ref["workspace_id"]))
             stored = self._artifacts.write(
-                workspace_id,
                 run_id,
                 kind,
                 media_type,
@@ -61,8 +59,7 @@ class PostgresArtifactStore:
             run = await session.get(AgentRunRow, artifact.run_id)
         if run is None:
             raise ValueError("artifact run does not exist")
-        workspace_id = UUID(str(run.workspace_ref["workspace_id"]))
-        return self._artifacts.read(workspace_id, artifact)
+        return self._artifacts.read(artifact.run_id, artifact)
 
     async def list(self, run_id: UUID) -> tuple[ArtifactRef, ...]:
         async with self._session_factory() as session:

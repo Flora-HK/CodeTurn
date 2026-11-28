@@ -54,7 +54,7 @@ class LocalWorkspaceProvider:
         workspace_id = self._id_factory()
         run_root = self._workspace_root / str(workspace_id)
         repo_root = run_root / "repo"
-        artifacts_root = run_root / "artifacts"
+        temp_root = run_root / "tmp"
         if run_root.exists():
             raise WorkspaceUnavailable("workspace identifier already exists")
         try:
@@ -64,11 +64,11 @@ class LocalWorkspaceProvider:
                 repo_root,
                 spec.base_commit,
             )
-            artifacts_root.mkdir(parents=True)
+            temp_root.mkdir(parents=True)
             handle = WorkspaceHandle(
                 workspace_id=workspace_id,
                 repo_root=repo_root,
-                artifacts_root=artifacts_root,
+                temp_root=temp_root,
             )
             self._handles.add(handle)
             reference = WorkspaceRef(
@@ -110,8 +110,8 @@ class LocalWorkspaceProvider:
             raise WorkspaceUnavailable("workspace is not ready")
         run_root = self._workspace_root / str(workspace.workspace_id)
         repo_root = run_root / "repo"
-        artifacts_root = run_root / "artifacts"
-        if not repo_root.is_dir() or not artifacts_root.is_dir():
+        temp_root = run_root / "tmp"
+        if not repo_root.is_dir() or not temp_root.is_dir():
             raise WorkspaceUnavailable("workspace snapshot is missing")
         try:
             commit = await asyncio.to_thread(snapshot_commit, repo_root)
@@ -126,7 +126,7 @@ class LocalWorkspaceProvider:
                 WorkspaceHandle(
                     workspace_id=workspace.workspace_id,
                     repo_root=repo_root,
-                    artifacts_root=artifacts_root,
+                    temp_root=temp_root,
                 )
             )
         return workspace

@@ -9,7 +9,6 @@ from repairpilot.runtime.context_models import SummaryWriter
 def build_summary_writer(artifacts: LocalArtifactWriter) -> SummaryWriter:
     async def write_summary(run: AgentRun, summary: str) -> UUID:
         stored = artifacts.write(
-            run.workspace_ref.workspace_id,
             run.id,
             ArtifactKind.SUMMARY,
             "application/json",

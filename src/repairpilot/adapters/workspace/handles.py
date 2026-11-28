@@ -9,7 +9,7 @@ from repairpilot.domain.errors import WorkspaceUnavailable
 class WorkspaceHandle:
     workspace_id: UUID
     repo_root: Path
-    artifacts_root: Path
+    temp_root: Path
 
 
 class WorkspaceHandleStore:
