@@ -1,6 +1,6 @@
 # RepairPilot V1-07 Event、Checkpoint 与 Resume 设计
 
-> 状态：Draft，等待用户评审
+> 状态：已确认，实施计划已编写
 > 日期：2026-11-28
 > 阶段：V1-07 Event/Checkpoint/Resume
 > 实施基线：`v1.06-context-compaction`
