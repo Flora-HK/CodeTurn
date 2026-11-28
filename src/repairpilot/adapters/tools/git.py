@@ -131,11 +131,14 @@ class WorkspaceGitHandlers:
             raise TypeError("apply_patch arguments are invalid")
         handle = self._handles.get(run.workspace_ref.workspace_id)
         guard = WorkspacePathGuard(handle.repo_root, run.spec.allowed_paths)
-        paths = _patch_paths(arguments.unified_diff)
+        diff = arguments.unified_diff
+        if not diff.endswith("\n"):
+            diff += "\n"
+        paths = _patch_paths(diff)
         for path in paths:
             guard.resolve_for_write(path)
 
-        patch_bytes = arguments.unified_diff.encode("utf-8")
+        patch_bytes = diff.encode("utf-8")
         temporary_path: Path | None = None
         artifact_id = None
         try:

@@ -12,7 +12,12 @@ from repairpilot.domain.model import ModelResponse
 from repairpilot.domain.run import RunSpec, new_run
 from repairpilot.domain.tooling import CommandResult
 from repairpilot.domain.workspace import WorkspaceRef, WorkspaceSpec
-from repairpilot.evaluation.baselines import EvaluationWorkspace, run_b0, run_b1
+from repairpilot.evaluation.baselines import (
+    EvaluationWorkspace,
+    run_b0,
+    run_b1,
+    run_b2,
+)
 from repairpilot.evaluation.fixtures import prepare_fixture
 
 NOW = datetime(2026, 11, 28, 12, tzinfo=UTC)
@@ -120,5 +125,32 @@ def test_b1_calls_provider_once_and_applies_single_patch(tmp_path: Path) -> None
         assert result.output_tokens == 10
         assert result.oracle is False
         assert workspace.fixture.task.task in provider.requests[0].messages[-1].content
+
+    asyncio.run(scenario())
+
+
+def test_b2_runs_existing_loop_with_deterministic_actions(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        workspace = await workspace_for(tmp_path)
+        provider = ScriptedModelProvider(
+            tuple(
+                ModelResponse(
+                    content=action.model_dump_json(),
+                    input_tokens=1,
+                    output_tokens=1,
+                    model="scripted",
+                )
+                for action in workspace.fixture.task.mock_actions
+            )
+        )
+
+        result = await run_b2(workspace, provider)
+
+        assert result.status is RunStatus.COMPLETED, result.failure_category
+        assert result.test_passed is True
+        assert result.model_calls == len(workspace.fixture.task.mock_actions)
+        assert result.tool_calls == 3
+        assert result.patch_artifact_id is not None
+        assert result.oracle is False
 
     asyncio.run(scenario())
