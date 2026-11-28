@@ -191,9 +191,24 @@ Windows 当前用户无法创建符号链接，因此相关测试在本机跳过
 - 取消是安全点协作停止，不会强杀正在执行的模型请求或 Docker 命令。
 - API 创建 Run 是同步请求；长任务后台化不属于 V1。
 
+## Agent 开发任务分级
+
+Agent 开始任务时必须检查当前分支和工作区，并判断本次任务属于哪一级：
+
+| 等级 | 用途 | 工作流 |
+|---|---|---|
+| L0 小改动 | 文档、文案、样式、注释、无契约影响的简单配置和局部无行为修复 | 直接修改，只做相关检查，不写设计/计划/阶段报告 |
+| L1 一般功能 | 单模块或局部前后端能力，不改变核心契约 | 一份轻量变更说明、3～6 个步骤、针对性测试和快速门禁 |
+| L2 核心变更 | 状态机、Event/Schema、公开 API、数据库、Sandbox、安全或跨模块契约 | 设计或 ADR + 5～8 个任务 + 完整门禁和真实服务验证 |
+
+公开契约、数据一致性、安全和跨模块变化优先升级为 L2。Agent 必须写出所选等级和理由；
+实施中发现范围扩大时立即重新评估。完整规则见
+[开发任务分级与工作流](docs/engineering/development-workflow.md)。
+
 ## 文档
 
 - [开发手册](docs/development.md)：安装、配置、运行、API、评测和完整质量门禁
+- [开发任务分级与工作流](docs/engineering/development-workflow.md)：L0/L1/L2 和验证档位
 - [文档索引](docs/README.md)：工程约束、ADR、设计与阶段报告
 - [工程架构](docs/engineering/architecture.md)：模块边界、依赖方向和核心不变量
 - [Agent 协议](docs/engineering/agent-protocol.md)：Run、Action、Event、Context 和恢复

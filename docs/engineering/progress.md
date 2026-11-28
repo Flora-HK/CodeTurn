@@ -12,6 +12,8 @@
   与 Sandbox、V1-06 Context Compaction、V1-07 Event/Checkpoint/Resume、
   V1-08 CLI 与基础 API、V1-09 评测与 V1 发布。
 - 当前阶段：V1 已完成，等待用户确认后进入 V1.5。
+- 开发流程：已启用 L0/L1/L2 任务分级；新任务不再默认创建独立设计、计划和阶段报告，
+  按风险和契约影响选择验证档位。
 - 业务代码：领域契约、状态机、完整事件联合、Checkpoint、四个 Port Protocol，
   以及确定性 Mock Provider、ActionParser、ContextBuilder、StopPolicy、EventJournal
   、单 Run Agent Loop、Tool Registry、临时 Git Workspace、六个真实 Handler、

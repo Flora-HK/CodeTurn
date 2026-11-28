@@ -13,11 +13,11 @@ PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
 
 完整版本架构见 [分版本迭代架构设计](../superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)。
 
-进入实现前必须先完成：
+任务进入实现前按 [development-workflow.md](development-workflow.md) 评估等级：
 
-- 当前阶段设计与边界评审。
-- 公开接口和数据流确认。
-- 5～10 个任务的逐任务实施计划。
+- L0 直接实施并做相关检查。
+- L1 使用轻量变更说明和 3～6 个任务。
+- L2 先完成设计或 ADR，并在同一文档内列出 5～8 个实施任务。
 
 ## 版本总览
 
@@ -119,4 +119,5 @@ RepairPilot V1.5 完成并验证 Harness 核心后，再回到 `E:\Projects\tick
 
 - 当前阶段目标未完成时，不启动下一阶段。
 - 新增平台能力不能以“以后可能用到”为理由进入当前范围。
-- 每个阶段结束必须更新本文件的当前状态和已知风险。
+- 版本发布或用户明确要求时才创建阶段/发布报告和标签。
+- 阶段结束更新本文件的状态、未完成项和已知风险；普通 L0/L1 改动只更新当前进度。

@@ -162,6 +162,7 @@ Event Log 是调试、审计和恢复的证据来源。Run 状态是可以从事
 | 工具权限、路径或命令规则 | `tools-and-sandbox.md` |
 | 测试策略、评测指标或完成标准 | `testing-and-evaluation.md` |
 | 阶段范围或后续能力 | `roadmap.md` |
+| 开发流程或任务等级 | `development-workflow.md` |
 | 重大架构选择 | `docs/adr/` |
 
 文档中的运行命令和测试结论必须可从仓库直接复现。

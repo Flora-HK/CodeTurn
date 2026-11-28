@@ -246,7 +246,23 @@ B0 是 Oracle 管线基线；Mock B1/B2 使用固定动作，不代表真实模�
 
 ## 9. 质量门禁
 
-修改业务代码后依次运行：
+先按 [开发任务分级](engineering/development-workflow.md) 选择验证范围，不需要每个小改动
+都运行完整门禁。
+
+L0/L1 快速检查：
+
+```powershell
+uv run ruff format --check .
+uv run ruff check .
+uv run ty check --python .venv --project . src
+uv run pytest <本次受影响测试路径> -q
+git diff --check
+```
+
+涉及类型边界或模块依赖时，再运行 `uv run pyright` 和 `uv run lint-imports`。纯文档
+改动的 L0 至少检查链接和 `git diff --check`。
+
+L2 核心变更、版本发布或用户明确要求时运行完整门禁：
 
 ```powershell
 uv sync --all-groups
