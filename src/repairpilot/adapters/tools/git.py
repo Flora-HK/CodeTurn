@@ -8,8 +8,10 @@ from pathlib import Path
 from repairpilot.adapters.workspace.handles import WorkspaceHandleStore
 from repairpilot.adapters.workspace.paths import WorkspacePathGuard
 from repairpilot.domain.base import DomainModel
+from repairpilot.domain.enums import ArtifactKind
 from repairpilot.domain.errors import ToolTimeout, WorkspaceEscape
 from repairpilot.domain.run import AgentRun
+from repairpilot.ports.artifact_store import ArtifactStore
 from repairpilot.runtime.tools.schemas import (
     ApplyPatchArguments,
     ApplyPatchResult,
@@ -112,8 +114,13 @@ def _tracked_paths(diff: str) -> tuple[str, ...]:
 
 
 class WorkspaceGitHandlers:
-    def __init__(self, handles: WorkspaceHandleStore) -> None:
+    def __init__(
+        self,
+        handles: WorkspaceHandleStore,
+        artifacts: ArtifactStore | None = None,
+    ) -> None:
         self._handles = handles
+        self._artifacts = artifacts
 
     async def apply_patch(
         self,
@@ -130,6 +137,7 @@ class WorkspaceGitHandlers:
 
         patch_bytes = arguments.unified_diff.encode("utf-8")
         temporary_path: Path | None = None
+        artifact_id = None
         try:
             with tempfile.NamedTemporaryFile(
                 dir=handle.temp_root,
@@ -160,6 +168,14 @@ class WorkspaceGitHandlers:
                     str(temporary_path),
                 ),
             )
+            if apply_code == 0 and self._artifacts is not None:
+                artifact = await self._artifacts.put(
+                    run.id,
+                    ArtifactKind.PATCH,
+                    "text/x-diff",
+                    patch_bytes,
+                )
+                artifact_id = artifact.artifact_id
         finally:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
@@ -170,6 +186,7 @@ class WorkspaceGitHandlers:
             changed_paths=paths,
             patch_sha256=hashlib.sha256(patch_bytes).hexdigest(),
             bytes_applied=len(patch_bytes),
+            artifact_id=artifact_id,
             made_progress=True,
         )
 

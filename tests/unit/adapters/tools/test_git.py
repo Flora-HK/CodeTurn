@@ -1,14 +1,18 @@
 import asyncio
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 import pytest
 
+from repairpilot.adapters.artifacts.local import LocalArtifactStore, LocalArtifactWriter
 from repairpilot.adapters.tools.git import WorkspaceGitHandlers
 from repairpilot.adapters.workspace.handles import WorkspaceHandle, WorkspaceHandleStore
+from repairpilot.domain.enums import ArtifactKind
 from repairpilot.domain.errors import WorkspaceEscape
 from repairpilot.domain.run import AgentRun
+from repairpilot.ports.artifact_store import ArtifactStore
 from repairpilot.runtime.tools.schemas import (
     ApplyPatchArguments,
     ApplyPatchResult,
@@ -31,7 +35,11 @@ def git(repo: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-def handlers_for(tmp_path: Path) -> tuple[WorkspaceGitHandlers, AgentRun, Path]:
+def handlers_for(
+    tmp_path: Path,
+    *,
+    artifacts: ArtifactStore | None = None,
+) -> tuple[WorkspaceGitHandlers, AgentRun, Path]:
     repo = tmp_path / "repo"
     temp = tmp_path / "tmp"
     repo.mkdir()
@@ -51,7 +59,7 @@ def handlers_for(tmp_path: Path) -> tuple[WorkspaceGitHandlers, AgentRun, Path]:
             temp_root=temp,
         )
     )
-    return WorkspaceGitHandlers(handles), make_run(), repo
+    return WorkspaceGitHandlers(handles, artifacts), make_run(), repo
 
 
 def replacement_patch(path: str = "value.py") -> str:
@@ -100,6 +108,27 @@ def test_apply_patch_changes_file_inside_workspace(tmp_path: Path) -> None:
     assert result.bytes_applied == len(patch.encode("utf-8"))
     assert len(result.patch_sha256) == 64
     assert result.made_progress is True
+
+
+def test_apply_patch_persists_the_exact_patch_artifact(tmp_path: Path) -> None:
+    artifact_id = UUID("00000000-0000-4000-8000-000000009901")
+    store = LocalArtifactStore(
+        LocalArtifactWriter(
+            artifact_root=tmp_path / "artifacts",
+            id_factory=lambda: artifact_id,
+            clock=lambda: datetime(2026, 11, 28, tzinfo=UTC),
+        )
+    )
+    handlers, run, _ = handlers_for(tmp_path, artifacts=store)
+    patch = replacement_patch()
+
+    result = asyncio.run(handlers.apply_patch(ApplyPatchArguments(unified_diff=patch), run))
+
+    assert result.artifact_id == artifact_id
+    references = asyncio.run(store.list(run.id))
+    assert len(references) == 1
+    assert references[0].kind is ArtifactKind.PATCH
+    assert asyncio.run(store.get(references[0])) == patch.encode("utf-8")
 
 
 def test_git_diff_returns_only_selected_workspace_paths(tmp_path: Path) -> None:

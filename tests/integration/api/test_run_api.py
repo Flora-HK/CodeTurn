@@ -137,13 +137,14 @@ def test_api_repair_loop_survives_workspace_cleanup(tmp_path: Path) -> None:
         run = response.json()
         assert run["status"] == "COMPLETED"
         assert run["workspace_state"] == "DESTROYED"
+        assert run["outcome"]["patch_artifact_id"] is not None
         artifact_list = client.get(f"/api/v1/agent/runs/{run['id']}/artifacts")
         assert artifact_list.status_code == 200
         assert artifact_list.json()
-        artifact_id = artifact_list.json()[0]["artifact_id"]
+        artifact_id = run["outcome"]["patch_artifact_id"]
         downloaded = client.get(f"/api/v1/agent/runs/{run['id']}/artifacts/{artifact_id}")
         assert downloaded.status_code == 200
-        assert downloaded.content
+        assert b"return left + right" in downloaded.content
 
     assert (source / "calc.py").read_text(encoding="utf-8") == original
 

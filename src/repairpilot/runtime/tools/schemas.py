@@ -79,6 +79,7 @@ class ApplyPatchResult(ToolResultBase):
     changed_paths: tuple[WorkspacePath, ...] = Field(default=(), max_length=1_000)
     patch_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     bytes_applied: int = Field(ge=0)
+    artifact_id: UUID | None = None
 
 
 class RunTestsArguments(DomainModel):

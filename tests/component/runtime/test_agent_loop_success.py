@@ -14,7 +14,7 @@ from repairpilot.domain.tooling import Observation
 from repairpilot.runtime.loop import AgentLoop
 from repairpilot.runtime.tooling import CompletionValidation
 from repairpilot.runtime.tools.registry import ToolRegistry
-from repairpilot.runtime.tools.schemas import ReadFileResult
+from repairpilot.runtime.tools.schemas import ApplyPatchResult, ReadFileResult
 from tests.component.runtime.fakes import InMemoryEventStore
 from tests.support.factories import make_run
 
@@ -119,5 +119,69 @@ def test_tool_observation_reaches_next_request_and_finish_completes() -> None:
         assert result.last_event_sequence == len(events)
         assert result.budget_usage.steps_completed == 2
         assert result.budget_usage.tool_calls_completed == 1
+
+    asyncio.run(scenario())
+
+
+def test_completed_run_uses_latest_patch_artifact() -> None:
+    async def scenario() -> None:
+        patch_artifact_id = UUID(int=7_701)
+        responses = (
+            ModelResponse(
+                content=ToolCallAction(
+                    tool_name="apply_patch",
+                    arguments={"unified_diff": "diff --git a/a.py b/a.py\n"},
+                    reason="fix",
+                ).model_dump_json(),
+                input_tokens=1,
+                output_tokens=1,
+            ),
+            ModelResponse(
+                content=FinishAction(summary="fixed").model_dump_json(),
+                input_tokens=1,
+                output_tokens=1,
+            ),
+        )
+        store = InMemoryEventStore()
+
+        async def execute(arguments: DomainModel, run: AgentRun) -> DomainModel:
+            _ = arguments, run
+            return ApplyPatchResult(
+                summary="patched",
+                made_progress=True,
+                changed_paths=("a.py",),
+                patch_sha256="a" * 64,
+                bytes_applied=10,
+                artifact_id=patch_artifact_id,
+            )
+
+        async def validate(
+            run: AgentRun,
+            observations: tuple[Observation, ...],
+        ) -> CompletionValidation:
+            _ = run, observations
+            return CompletionValidation(
+                passed=True,
+                summary="verified",
+                acceptance_kind=AcceptanceKind.TESTED,
+                test_status=RunTestStatus.PASSED,
+            )
+
+        loop = AgentLoop(
+            provider=ScriptedModelProvider(responses),
+            event_store=store,
+            tool_registry=ToolRegistry(
+                handlers={"apply_patch": execute},
+                auto_enabled_tools=frozenset({"apply_patch"}),
+            ),
+            completion_validator=validate,
+            clock=fixed_clock,
+            id_factory=incrementing_ids(),
+        )
+
+        result = await loop.run(make_run())
+
+        assert result.outcome is not None
+        assert result.outcome.patch_artifact_id == patch_artifact_id
 
     asyncio.run(scenario())

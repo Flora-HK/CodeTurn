@@ -299,7 +299,7 @@ class _ExecutionFactory:
         )
         handlers = build_real_tool_handlers(
             read_tools=WorkspaceReadHandlers(self._handles),
-            git_tools=WorkspaceGitHandlers(self._handles),
+            git_tools=WorkspaceGitHandlers(self._handles, artifacts),
             test_tools=WorkspaceTestHandlers(
                 sandbox=sandbox,
                 policy=TestCommandPolicy(),

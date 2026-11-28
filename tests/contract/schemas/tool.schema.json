@@ -19,6 +19,19 @@
     "result": {
       "additionalProperties": false,
       "properties": {
+        "artifact_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artifact Id"
+        },
         "bytes_applied": {
           "minimum": 0,
           "title": "Bytes Applied",

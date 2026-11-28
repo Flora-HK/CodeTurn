@@ -436,6 +436,7 @@ class AgentLoop:
                             "completion was not verified",
                         ),
                     )
+                patch_artifact_id = validation.patch_artifact_id or _patch_artifact_id(records)
                 completed = transition_run(
                     run,
                     RunStatus.COMPLETED,
@@ -445,7 +446,7 @@ class AgentLoop:
                         summary=validation.summary,
                         acceptance_kind=validation.acceptance_kind,
                         test_status=validation.test_status,
-                        patch_artifact_id=validation.patch_artifact_id,
+                        patch_artifact_id=patch_artifact_id,
                     ),
                 )
                 await journal.append(
@@ -454,7 +455,7 @@ class AgentLoop:
                         summary=validation.summary,
                         acceptance_kind=validation.acceptance_kind,
                         test_status=validation.test_status,
-                        patch_artifact_id=validation.patch_artifact_id,
+                        patch_artifact_id=patch_artifact_id,
                     ),
                 )
                 return _with_runtime_projection(
@@ -870,3 +871,16 @@ class AgentLoop:
             usage=usage,
             last_event_sequence=journal.last_sequence,
         )
+
+
+def _patch_artifact_id(records: tuple[ContextToolRecord, ...]) -> UUID | None:
+    for record in reversed(records):
+        if record.tool_name != "apply_patch":
+            continue
+        value = record.observation.structured_data.get("artifact_id")
+        if isinstance(value, str):
+            try:
+                return UUID(value)
+            except ValueError:
+                return None
+    return None
