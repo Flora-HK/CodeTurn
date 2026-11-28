@@ -21,9 +21,10 @@ from repairpilot.domain.run import (
     new_run,
     record_no_progress,
     record_progress,
+    record_workspace_cleanup,
     transition_run,
 )
-from repairpilot.domain.workspace import WorkspaceRef
+from repairpilot.domain.workspace import WorkspaceRef, transition_workspace
 
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
 RUN_ID = UUID("00000000-0000-4000-8000-000000000010")
@@ -172,3 +173,35 @@ def test_failed_run_requires_stable_error_code() -> None:
         failure_code=ErrorCode.CHECKPOINT_INVALID,
     )
     assert failed.failure_code is ErrorCode.CHECKPOINT_INVALID
+
+
+def test_terminal_run_records_workspace_cleanup_projection() -> None:
+    running = transition_run(
+        make_run(),
+        RunStatus.RUNNING,
+        at=NOW,
+        expected_version=1,
+    )
+    completed = transition_run(
+        running,
+        RunStatus.COMPLETED,
+        at=NOW,
+        expected_version=2,
+        outcome=RunOutcome(
+            summary="done",
+            acceptance_kind=AcceptanceKind.NON_TEST,
+            test_status=RunTestStatus.UNKNOWN,
+        ),
+    )
+    stopping = transition_workspace(completed.workspace_ref, WorkspaceState.STOPPING)
+    destroyed = transition_workspace(stopping, WorkspaceState.DESTROYED)
+
+    cleaned = record_workspace_cleanup(
+        completed,
+        destroyed,
+        at=NOW,
+        expected_version=3,
+    )
+
+    assert cleaned.workspace_ref.state is WorkspaceState.DESTROYED
+    assert cleaned.version == 4

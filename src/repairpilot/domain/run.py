@@ -214,3 +214,27 @@ def record_no_progress(
             "version": run.version + 1,
         }
     )
+
+
+def record_workspace_cleanup(
+    run: AgentRun,
+    workspace_ref: WorkspaceRef,
+    *,
+    at: UtcDateTime,
+    expected_version: int,
+) -> AgentRun:
+    if expected_version != run.version:
+        raise InvalidTransition("run version conflict")
+    if run.status not in TERMINAL_STATUSES:
+        raise InvalidTransition("workspace cleanup requires a terminal run")
+    if workspace_ref.workspace_id != run.workspace_ref.workspace_id:
+        raise InvalidTransition("cleaned workspace does not belong to run")
+    if at < run.updated_at:
+        raise InvalidTransition("updated_at cannot move backwards")
+    return run.model_copy(
+        update={
+            "workspace_ref": workspace_ref,
+            "updated_at": at,
+            "version": run.version + 1,
+        }
+    )
