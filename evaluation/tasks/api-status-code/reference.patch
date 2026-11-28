@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index d00f724..c05eed1 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve() -> int:
+-    return 500
++    return 422

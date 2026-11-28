@@ -1,0 +1,11 @@
+diff --git a/solution.py b/solution.py
+index 01250b0..4e37ae5 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,5 @@
+ def solve(value: str) -> int:
+-    return int(value)
++    try:
++        return int(value)
++    except ValueError:
++        return 0

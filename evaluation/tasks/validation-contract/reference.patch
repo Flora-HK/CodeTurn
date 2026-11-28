@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index f226e73..175bc43 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(age: int) -> bool:
+-    return age > 0
++    return 0 <= age <= 150

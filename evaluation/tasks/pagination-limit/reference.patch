@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index 171bd5d..cf63a38 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(limit: int) -> int:
+-    return min(limit, 1_000)
++    return min(limit, 100)

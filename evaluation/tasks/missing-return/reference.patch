@@ -1,0 +1,9 @@
+diff --git a/solution.py b/solution.py
+index c7a3e19..27720da 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+-def solve(value: int) -> int | None:
+-    value + 1
++def solve(value: int) -> int:
++    return value + 1

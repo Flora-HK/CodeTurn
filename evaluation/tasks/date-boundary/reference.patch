@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index 070d1ac..4e26b23 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(year: int) -> int:
+-    return 29
++    return 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28

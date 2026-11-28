@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index f02827e..a10638b 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(values: list[int]) -> int | None:
+-    return values[0]
++    return values[0] if values else None

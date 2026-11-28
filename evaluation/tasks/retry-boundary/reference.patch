@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index 0b73bf9..52388b2 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(attempt: int) -> bool:
+-    return attempt < 3
++    return attempt <= 3

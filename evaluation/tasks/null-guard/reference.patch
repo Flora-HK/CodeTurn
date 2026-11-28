@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index 68dc2d6..cf39a62 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(value: str | None) -> str:
+-    return value.upper()
++    return "" if value is None else value.upper()

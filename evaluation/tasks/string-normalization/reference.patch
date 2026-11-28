@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index 5646e70..6f50326 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(value: str) -> str:
+-    return value
++    return value.strip().lower()

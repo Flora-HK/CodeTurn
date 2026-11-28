@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index ab0d24c..7cd8198 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(values: list[int]) -> dict[str, object]:
+-    return {"data": values}
++    return {"items": values}

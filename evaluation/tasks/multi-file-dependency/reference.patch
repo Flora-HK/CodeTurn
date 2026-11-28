@@ -1,0 +1,8 @@
+diff --git a/helper.py b/helper.py
+index 430a003..0e14806 100644
+--- a/helper.py
++++ b/helper.py
+@@ -1,2 +1,2 @@
+ def square(value: int) -> int:
+-    return value
++    return value * value

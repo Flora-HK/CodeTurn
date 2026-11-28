@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index caa3aa1..822be0b 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(value: float) -> str:
+-    return str(value)
++    return f"{value:.2f}"

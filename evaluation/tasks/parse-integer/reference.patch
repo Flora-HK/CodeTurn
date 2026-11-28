@@ -1,0 +1,8 @@
+diff --git a/solution.py b/solution.py
+index 01250b0..2d54c6b 100644
+--- a/solution.py
++++ b/solution.py
+@@ -1,2 +1,2 @@
+ def solve(value: str) -> int:
+-    return int(value)
++    return int(value.replace(",", ""))

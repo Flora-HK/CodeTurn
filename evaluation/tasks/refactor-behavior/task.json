@@ -1,0 +1,61 @@
+{
+  "allowed_paths": [
+    "solution.py"
+  ],
+  "budget": {
+    "max_cost_usd": "1.00",
+    "max_input_tokens": 20000,
+    "max_output_tokens": 4000,
+    "max_steps": 6,
+    "max_tool_calls": 6,
+    "max_wall_time_seconds": 600,
+    "no_progress_limit": 3
+  },
+  "category": "REFACTOR",
+  "id": "refactor-behavior",
+  "mock_actions": [
+    {
+      "arguments": {
+        "end_line": 20,
+        "path": "solution.py"
+      },
+      "reason": "inspect the failing implementation",
+      "tool_name": "read_file",
+      "type": "TOOL_CALL"
+    },
+    {
+      "arguments": {
+        "unified_diff": "diff --git a/solution.py b/solution.py\nindex 61e7e3c..5225d70 100644\n--- a/solution.py\n+++ b/solution.py\n@@ -1,2 +1,2 @@\n def solve(value: int) -> int:\n-    return value * 2\n+    return value + value + 1"
+      },
+      "reason": "apply the deterministic repair",
+      "tool_name": "apply_patch",
+      "type": "TOOL_CALL"
+    },
+    {
+      "arguments": {},
+      "reason": "verify the repair",
+      "tool_name": "run_tests",
+      "type": "TOOL_CALL"
+    },
+    {
+      "expected_status": "COMPLETED",
+      "summary": "Repair verified by pytest.",
+      "type": "FINISH"
+    }
+  ],
+  "single_prompt_action": {
+    "arguments": {
+      "unified_diff": "diff --git a/solution.py b/solution.py\nindex 61e7e3c..5225d70 100644\n--- a/solution.py\n+++ b/solution.py\n@@ -1,2 +1,2 @@\n def solve(value: int) -> int:\n-    return value * 2\n+    return value + value + 1"
+    },
+    "reason": "apply the single-prompt repair",
+    "tool_name": "apply_patch",
+    "type": "TOOL_CALL"
+  },
+  "task": "Keep behavior after replacing multiplication.",
+  "test_command": [
+    "python",
+    "-m",
+    "pytest",
+    "-q"
+  ]
+}
