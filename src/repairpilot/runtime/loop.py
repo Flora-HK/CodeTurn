@@ -28,6 +28,7 @@ from repairpilot.domain.events import (
     ModelRespondedPayload,
     ObservationRecordedPayload,
     PolicyDecidedPayload,
+    RunCancelledPayload,
     RunCompletedPayload,
     RunCreatedPayload,
     RunFailedPayload,
@@ -47,6 +48,7 @@ from repairpilot.domain.tooling import Observation, arguments_digest
 from repairpilot.ports.event_store import EventStore
 from repairpilot.ports.model_provider import ModelProvider
 from repairpilot.runtime.action_parser import ActionParseError, ActionParser
+from repairpilot.runtime.cancellation import CancellationSignal
 from repairpilot.runtime.context_builder import ContextBuilder
 from repairpilot.runtime.context_compactor import ContextCompactor
 from repairpilot.runtime.context_models import (
@@ -106,6 +108,7 @@ class AgentLoop:
         token_estimator: TokenEstimator | None = None,
         checkpoint_writer: CheckpointWriter | None = None,
         next_checkpoint_version: int = 1,
+        cancellation: CancellationSignal | None = None,
     ) -> None:
         self.provider = provider
         self.event_store = event_store
@@ -122,6 +125,7 @@ class AgentLoop:
         self.token_estimator = token_estimator or TokenEstimator()
         self.checkpoint_writer = checkpoint_writer
         self._next_checkpoint_version = next_checkpoint_version
+        self.cancellation = cancellation
 
     async def run(
         self,
@@ -199,6 +203,17 @@ class AgentLoop:
                 usage=usage,
                 last_event_sequence=journal.last_sequence,
             )
+            if self._cancellation_requested():
+                return await self._cancel(
+                    run,
+                    usage,
+                    journal,
+                    observations,
+                    records,
+                    summary_artifact_id,
+                    completed_tool_call_ids,
+                    last_test_status,
+                )
             stop = self.stop_policy.check(
                 run=run,
                 usage=usage,
@@ -283,6 +298,17 @@ class AgentLoop:
                     completed_tool_call_ids,
                     last_test_status,
                 )
+                if self._cancellation_requested():
+                    return await self._cancel(
+                        run,
+                        usage,
+                        journal,
+                        observations,
+                        records,
+                        summary_artifact_id,
+                        completed_tool_call_ids,
+                        last_test_status,
+                    )
             if estimated_input > remaining_input:
                 return await self._fail(
                     run,
@@ -333,6 +359,17 @@ class AgentLoop:
                 usage=usage,
                 last_event_sequence=journal.last_sequence,
             )
+            if self._cancellation_requested():
+                return await self._cancel(
+                    run,
+                    usage,
+                    journal,
+                    observations,
+                    records,
+                    summary_artifact_id,
+                    completed_tool_call_ids,
+                    last_test_status,
+                )
             stop = self.stop_policy.check(
                 run=run,
                 usage=usage,
@@ -565,6 +602,22 @@ class AgentLoop:
             if stop is not None:
                 return await self._fail(run, usage, journal, stop)
 
+            run = _with_runtime_projection(
+                run,
+                usage=usage,
+                last_event_sequence=journal.last_sequence,
+            )
+            if self._cancellation_requested():
+                return await self._cancel(
+                    run,
+                    usage,
+                    journal,
+                    observations,
+                    records,
+                    summary_artifact_id,
+                    completed_tool_call_ids,
+                    last_test_status,
+                )
             await journal.append(
                 EventType.TOOL_STARTED,
                 ToolStartedPayload(
@@ -701,6 +754,51 @@ class AgentLoop:
         if next_checkpoint_version is not None:
             self._next_checkpoint_version = next_checkpoint_version
         return await self.run(run, _resume_state=state)
+
+    def _cancellation_requested(self) -> bool:
+        return self.cancellation is not None and self.cancellation.requested
+
+    async def _cancel(
+        self,
+        run: AgentRun,
+        usage: BudgetUsage,
+        journal: EventJournal,
+        observations: tuple[Observation, ...],
+        records: tuple[ContextToolRecord, ...],
+        summary_artifact_id: UUID | None,
+        completed_tool_call_ids: set[UUID],
+        last_test_status: TestStatus,
+    ) -> AgentRun:
+        await self._write_checkpoint(
+            run,
+            usage,
+            journal,
+            observations,
+            records,
+            summary_artifact_id,
+            completed_tool_call_ids,
+            last_test_status,
+        )
+        reason = (
+            self.cancellation.reason
+            if self.cancellation is not None and self.cancellation.reason is not None
+            else "user_requested"
+        )
+        cancelled = transition_run(
+            run,
+            RunStatus.CANCELLED,
+            at=self.clock(),
+            expected_version=run.version,
+        )
+        await journal.append(
+            EventType.RUN_CANCELLED,
+            RunCancelledPayload(reason=reason, cancelled_by="operator"),
+        )
+        return _with_runtime_projection(
+            cancelled,
+            usage=usage,
+            last_event_sequence=journal.last_sequence,
+        )
 
     async def _write_checkpoint(
         self,
