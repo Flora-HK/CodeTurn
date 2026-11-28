@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from repairpilot.adapters.workspace.handles import WorkspaceHandle, WorkspaceHandleStore
-from repairpilot.adapters.workspace.snapshot import clone_snapshot
+from repairpilot.adapters.workspace.snapshot import clone_snapshot, snapshot_commit
 from repairpilot.domain.enums import WorkspaceKind, WorkspaceState
 from repairpilot.domain.errors import WorkspaceUnavailable
 from repairpilot.domain.workspace import (
@@ -104,3 +104,29 @@ class LocalWorkspaceProvider:
         except OSError as exc:
             raise WorkspaceUnavailable("workspace could not be destroyed") from exc
         self._handles.remove(workspace.workspace_id)
+
+    async def attach(self, workspace: WorkspaceRef) -> WorkspaceRef:
+        if workspace.state is not WorkspaceState.READY:
+            raise WorkspaceUnavailable("workspace is not ready")
+        run_root = self._workspace_root / str(workspace.workspace_id)
+        repo_root = run_root / "repo"
+        artifacts_root = run_root / "artifacts"
+        if not repo_root.is_dir() or not artifacts_root.is_dir():
+            raise WorkspaceUnavailable("workspace snapshot is missing")
+        try:
+            commit = await asyncio.to_thread(snapshot_commit, repo_root)
+        except WorkspaceUnavailable:
+            raise
+        if commit != workspace.base_commit:
+            raise WorkspaceUnavailable("workspace commit does not match")
+        try:
+            self._handles.get(workspace.workspace_id)
+        except WorkspaceUnavailable:
+            self._handles.add(
+                WorkspaceHandle(
+                    workspace_id=workspace.workspace_id,
+                    repo_root=repo_root,
+                    artifacts_root=artifacts_root,
+                )
+            )
+        return workspace

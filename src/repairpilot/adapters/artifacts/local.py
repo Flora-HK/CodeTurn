@@ -59,3 +59,17 @@ class LocalArtifactWriter:
             created_at=self._clock(),
         )
         return StoredArtifact(ref=reference, truncated=truncated)
+
+    def read(self, workspace_id: UUID, artifact: ArtifactRef) -> bytes:
+        handle = self._handles.get(workspace_id)
+        path = handle.artifacts_root / artifact.storage_ref
+        try:
+            content = path.read_bytes()
+        except OSError as exc:
+            raise ValueError("artifact content is unavailable") from exc
+        if (
+            len(content) != artifact.size_bytes
+            or hashlib.sha256(content).hexdigest() != artifact.sha256
+        ):
+            raise ValueError("artifact integrity check failed")
+        return content

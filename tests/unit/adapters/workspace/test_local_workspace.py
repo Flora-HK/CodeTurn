@@ -139,3 +139,47 @@ def test_failed_create_removes_partial_workspace(tmp_path: Path) -> None:
     assert not (workspace_root / str(WORKSPACE_ID)).exists()
     with pytest.raises(WorkspaceUnavailable):
         handles.get(WORKSPACE_ID)
+
+
+def test_workspace_attach_restores_read_and_patch_state(tmp_path: Path) -> None:
+    source, first, _ = make_source_repo(tmp_path / "source")
+    provider, original_handles, workspace_root = provider_for(tmp_path, source)
+    workspace = asyncio.run(provider.create(WorkspaceSpec(repo_ref="fixture", base_commit=first)))
+    original = original_handles.get(workspace.workspace_id)
+    (original.repo_root / "value.py").write_text("VALUE = 42\n", encoding="utf-8")
+
+    restored_handles = WorkspaceHandleStore()
+    restored = LocalWorkspaceProvider(
+        sources={"fixture": source},
+        workspace_root=workspace_root,
+        handles=restored_handles,
+        clock=lambda: NOW,
+        id_factory=lambda: WORKSPACE_ID,
+    )
+    attached = asyncio.run(restored.attach(workspace))
+
+    assert attached == workspace
+    assert (restored_handles.get(workspace.workspace_id).repo_root / "value.py").read_text(
+        encoding="utf-8"
+    ) == "VALUE = 42\n"
+
+
+def test_workspace_attach_rejects_missing_or_wrong_commit(tmp_path: Path) -> None:
+    source, first, _ = make_source_repo(tmp_path / "source")
+    provider, _handles, workspace_root = provider_for(tmp_path, source)
+    workspace = asyncio.run(provider.create(WorkspaceSpec(repo_ref="fixture", base_commit=first)))
+    wrong = workspace.model_copy(update={"base_commit": "0" * 40})
+
+    restored = LocalWorkspaceProvider(
+        sources={"fixture": source},
+        workspace_root=workspace_root,
+        handles=WorkspaceHandleStore(),
+        clock=lambda: NOW,
+        id_factory=lambda: WORKSPACE_ID,
+    )
+    with pytest.raises(WorkspaceUnavailable):
+        asyncio.run(restored.attach(wrong))
+
+    asyncio.run(provider.destroy(workspace))
+    with pytest.raises(WorkspaceUnavailable):
+        asyncio.run(restored.attach(workspace))

@@ -8,7 +8,7 @@ from repairpilot.domain.workspace import WorkspaceRef, WorkspaceSpec
 from repairpilot.ports.event_store import EventStore
 from repairpilot.ports.model_provider import ModelProvider
 from repairpilot.ports.sandbox import SandboxProvider
-from repairpilot.ports.workspace import WorkspaceProvider
+from repairpilot.ports.workspace_runtime import WorkspaceRuntime
 
 
 class FakeModelProvider:
@@ -20,12 +20,15 @@ class FakeModelProvider:
         )
 
 
-class FakeWorkspaceProvider:
+class FakeWorkspaceRuntime:
     async def create(self, spec: WorkspaceSpec) -> WorkspaceRef:
         raise NotImplementedError
 
     async def destroy(self, workspace: WorkspaceRef) -> None:
         _ = workspace
+
+    async def attach(self, workspace: WorkspaceRef) -> WorkspaceRef:
+        return workspace
 
 
 class FakeSandboxProvider:
@@ -71,6 +74,6 @@ class FakeEventStore:
 
 def test_fake_adapters_match_minimal_port_shapes() -> None:
     assert isinstance(FakeModelProvider(), ModelProvider)
-    assert isinstance(FakeWorkspaceProvider(), WorkspaceProvider)
+    assert isinstance(FakeWorkspaceRuntime(), WorkspaceRuntime)
     assert isinstance(FakeSandboxProvider(), SandboxProvider)
     assert isinstance(FakeEventStore(), EventStore)

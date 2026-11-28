@@ -206,11 +206,11 @@ migrations/
 - `test_workspace_attach_rejects_missing_or_wrong_commit`
 
 **TDD 步骤：**
-- [ ] 先写真实 DB Lease/Artifact 和临时 Workspace attach 测试，确认 RED。
-- [ ] 实现 SQL 条件更新租约，避免 select-then-update 竞争。
-- [ ] 实现文件写入 + 元数据提交与读取校验；迁移 WorkspaceProvider 调用到 WorkspaceRuntime。
-- [ ] 运行目标测试、现有 Workspace/Docker Integration、Ruff、ty、Pyright、import-linter。
-- [ ] 提交：`feat(storage): 实现租约、Artifact 与 Workspace 重连`
+- [x] 先写真实 DB Lease/Artifact 和临时 Workspace attach 测试，确认 RED。
+- [x] 实现 SQL 条件更新租约，避免 select-then-update 竞争。
+- [x] 实现文件写入 + 元数据提交与读取校验；迁移 WorkspaceProvider 调用到 WorkspaceRuntime。
+- [x] 运行目标测试、现有 Workspace/Docker Integration、Ruff、ty、Pyright、import-linter。
+- [x] 提交：`feat(storage): 实现租约、Artifact 与 Workspace 重连`
 
 ### Task 5: 在 AgentLoop 安全检查点持久化
 

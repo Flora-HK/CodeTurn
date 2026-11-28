@@ -55,3 +55,7 @@ def clone_snapshot(source: Path, destination: Path, base_commit: str | None) -> 
     except WorkspaceUnavailable:
         raise
     return commit
+
+
+def snapshot_commit(repo: Path) -> str:
+    return _run_git("rev-parse", "HEAD", cwd=repo)
