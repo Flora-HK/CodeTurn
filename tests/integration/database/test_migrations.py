@@ -26,6 +26,7 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_events",
         "agent_checkpoints",
         "agent_artifacts",
+        "agent_idempotency_keys",
     } & asyncio.run(table_names())
     alembic("upgrade", "head")
     assert {
@@ -33,6 +34,7 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_events",
         "agent_checkpoints",
         "agent_artifacts",
+        "agent_idempotency_keys",
     } <= asyncio.run(table_names())
 
     alembic("downgrade", "base")
@@ -41,5 +43,6 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_events",
         "agent_checkpoints",
         "agent_artifacts",
+        "agent_idempotency_keys",
     } & asyncio.run(table_names())
     alembic("upgrade", "head")

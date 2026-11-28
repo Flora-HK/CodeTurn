@@ -50,7 +50,7 @@ def clean_database() -> None:
                 await connection.execute(
                     text(
                         "TRUNCATE agent_events, agent_checkpoints, agent_artifacts, "
-                        "agent_runs CASCADE"
+                        "agent_idempotency_keys, agent_runs CASCADE"
                     )
                 )
         finally:

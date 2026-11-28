@@ -93,7 +93,24 @@ class AgentArtifactRow(SQLModel, table=True):
     created_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
 
 
+class AgentIdempotencyKeyRow(SQLModel, table=True):
+    __tablename__ = "agent_idempotency_keys"  # pyright: ignore[reportAssignmentType]
+
+    scope: str = Field(primary_key=True, max_length=128)
+    idempotency_key: str = Field(primary_key=True, max_length=128)
+    request_hash: str = Field(sa_column=Column(String(64), nullable=False))
+    run_id: UUID | None = Field(default=None, foreign_key="agent_runs.id")
+    state: str = Field(sa_column=Column(String(32), nullable=False))
+    result_json: dict[str, Any] | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    error_code: str | None = Field(default=None, sa_column=Column(String(64), nullable=True))
+    created_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    completed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+
+
 AGENT_RUNS_TABLE = metadata.tables["agent_runs"]
 AGENT_EVENTS_TABLE = metadata.tables["agent_events"]
 AGENT_CHECKPOINTS_TABLE = metadata.tables["agent_checkpoints"]
 AGENT_ARTIFACTS_TABLE = metadata.tables["agent_artifacts"]
+AGENT_IDEMPOTENCY_KEYS_TABLE = metadata.tables["agent_idempotency_keys"]
