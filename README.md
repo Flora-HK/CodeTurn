@@ -200,6 +200,7 @@ Windows 当前用户无法创建符号链接，因此相关测试在本机跳过
 - [工具与沙箱](docs/engineering/tools-and-sandbox.md)：Tool Registry、权限和隔离策略
 - [测试与评测](docs/engineering/testing-and-evaluation.md)：测试分层、评测协议和完成标准
 - [路线图](docs/engineering/roadmap.md)：V1、V1.5、V2 和 V3 的范围
+- [V1.5 开发指导](docs/superpowers/specs/2026-11-28-v1-5-development-guide-design.md)
 - [当前进度](docs/engineering/progress.md)：已完成能力、验证基线和已知风险
 - [V1 发布报告](docs/evaluation/v1-release-report.md)：发布结论和真实模型结果
 

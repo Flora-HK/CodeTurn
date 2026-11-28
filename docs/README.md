@@ -31,6 +31,7 @@
 ## 当前设计
 
 - [分版本迭代架构设计](superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
+- [V1.5 开发指导](superpowers/specs/2026-11-28-v1-5-development-guide-design.md)
 - [V1-02 Domain 与协议设计](superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [V1-03 Mock Agent Loop 设计](superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
 - [V1-04 Tool Registry 设计](superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
