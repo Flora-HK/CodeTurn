@@ -44,7 +44,7 @@ V1 中工具权限采用白名单，不得通过模型文本自行提升权限�
 |---|---|---|
 | `list_files` | 在 Workspace 内列出文件 | READ_ONLY |
 | `search_code` | 文本或符号搜索 | READ_ONLY |
-| `read_file` | 读取受限行范围 | READ_ONLY |
+| `read_file` | 读取受限行范围；省略结束行时最多读取 500 行 | READ_ONLY |
 | `apply_patch` | 在 Workspace 内应用统一 Diff | ASK 或受控 AUTO |
 | `run_tests` | 运行允许的测试命令 | ASK 或受控 AUTO |
 | `git_diff` | 查看 Workspace 变更 | READ_ONLY |
@@ -143,6 +143,7 @@ error_code
 
 - 成功结果也不能无限追加到上下文。
 - Artifact 保存完整日志，Observation 保存受控摘要。
+- 成功 `apply_patch` 同步写入 `PATCH` Artifact，并将 ID 关联到 Run Outcome。
 - `SandboxProvider.execute()` 显式接收 `run_id`，Artifact 的 `run_id` 必须对应当前
   Agent Run；`workspace_id` 只用于定位隔离目录。
 - 本地 Artifact 单个内容上限为 4 MiB，存储引用只暴露 Artifact 文件名，不包含宿主

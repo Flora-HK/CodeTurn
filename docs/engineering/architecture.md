@@ -66,6 +66,9 @@ V1-08 将易变的外部边界明确为：
 - `ArtifactStore`
 - `IdempotencyStore`
 
+模型边界使用通用 OpenAI-compatible Adapter；评测器复用 Workspace、Sandbox、Tool
+Registry 和 AgentLoop，不复制生产 Loop。评测数据与报告是独立版本化产物。
+
 `WorkspaceRuntime` 负责 Workspace 创建、销毁和恢复附着，取代早期只有
 create/destroy 的 `WorkspaceProvider`。Run 投影、执行租约和 Artifact 持久化使用
 独立 Port，避免把不同事务边界塞入 EventStore。HTTP 和 CLI 共享 Application

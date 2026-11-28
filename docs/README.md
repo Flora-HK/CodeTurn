@@ -32,10 +32,12 @@
 - [V1-09 评测与 V1 发布设计](superpowers/specs/2026-11-28-v1-09-evaluation-and-release-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 阶段报告](stages/v1-07-event-checkpoint-resume.md)
 - [V1-08 CLI 与基础 API 阶段报告](stages/v1-08-cli-and-api.md)
+- [V1-09 评测与 V1 发布阶段报告](stages/v1-09-evaluation-and-release.md)
 - [V1-05 Workspace 与 Sandbox 阶段报告](stages/v1-05-workspace-sandbox.md)
 - [V1-06 Context Compaction 阶段报告](stages/v1-06-context-compaction.md)
 - [第三方代码复用登记](../THIRD_PARTY_NOTICES.md)
 - [V1 当前开发进度](engineering/progress.md)
+- [V1 发布报告](evaluation/v1-release-report.md)
 
 ## V1 约束
 

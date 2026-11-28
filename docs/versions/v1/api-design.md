@@ -1,6 +1,6 @@
 # RepairPilot V1 API 设计
 
-> 状态：V1-08 已实现
+> 状态：V1 已实现并发布
 > 日期：2026-11-25
 > 基础路径：`/api/v1`
 > 详细 JSON Schema：以代码生成的 OpenAPI 和契约测试为最终事实源

@@ -115,6 +115,14 @@ V1-08 CLI/API 门禁额外验证：
 - 真实 PostgreSQL、真实 Docker Sandbox 和 TestClient 完成 API 修复闭环。
 - `uv run lint-imports` 继续保证 API 不直接导入 Adapter。
 
+V1-09 发布门禁：
+
+- 20 个 Fixture 初始测试失败，参考 Patch 后通过。
+- Mock B0/B1/B2 共 60 个 case 在真实 Docker 中全部完成。
+- 真实 OpenAI-compatible 模型至少完成一个修复任务。
+- Provider 请求不记录 Key、Prompt 或完整响应。
+- 报告包含模型、温度、状态、Token、成本或 `null`、延迟、失败码和受控 trace。
+
 任何阶段完成前必须运行当前文档声明的最新命令。没有最新输出，不得声称通过。
 
 实施计划按任务级验收编写，不要求预先复制完整生产代码。每个任务在实施时执行

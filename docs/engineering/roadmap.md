@@ -1,6 +1,6 @@
 # RepairPilot 路线图
 
-> 状态：V1-08 已完成，等待 V1-09 启动确认
+> 状态：V1 已完成，等待 V1.5 启动确认
 > 原则：长期扩展，单阶段收束
 
 ## 当前状态
@@ -8,7 +8,8 @@
 当前已完成工程骨架、领域与协议、Mock Agent Loop、Tool Registry、真实文件工具、
 Patch/Git、隔离 Workspace、Docker Sandbox、确定性 Context Compaction 以及
 PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
-认证、幂等、协作取消和独立 Artifact Root。真实 Provider 与评测等待 V1-09。
+认证、幂等、协作取消、独立 Artifact Root、通用 OpenAI-compatible Provider、
+20 个确定性任务和 B0/B1/B2 基线评测。V1 Core Harness 已完成。
 
 完整版本架构见 [分版本迭代架构设计](../superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)。
 
@@ -22,7 +23,7 @@ PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
 
 | 版本 | 目标 | 里程碑 |
 |---|---|---|
-| V1 | 可运行的 Core Harness | 完成 Python Mini 仓库修复闭环 |
+| V1 | 可运行的 Core Harness | 已完成 Python Mini 仓库修复闭环 |
 | V1.5 | 可操作的控制面 | 完成浏览器中的观察、审批、取消和恢复 |
 | V2 | 可扩展 Harness | Provider、Hooks、Skills、MCP 和检索可插拔 |
 | V3 | 可靠 Agent | Subagent、Goal Loop、并发、故障和规模化评测 |

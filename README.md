@@ -7,7 +7,8 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议**、
 **V1-03 Mock Agent Loop**、**V1-04 Tool Registry** 和
 **V1-05 Workspace 与 Sandbox**、**V1-06 Context Compaction** 和
-**V1-07 Event/Checkpoint/Resume** 和 **V1-08 CLI 与基础 API**。当前提供：
+**V1-07 Event/Checkpoint/Resume**、**V1-08 CLI 与基础 API** 和
+**V1-09 评测与 V1 发布**。当前提供：
 
 - 可安装的 Python 3.14 `src/` 工程。
 - 强类型运行配置。
@@ -43,11 +44,14 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 - 安全检查点协作取消、同步 Run 创建和公开响应白名单。
 - 独立持久 Artifact Root；Workspace 终态清理后仍可下载 Artifact。
 - PostgreSQL 幂等记录和真实 API -> Docker -> PostgreSQL 集成闭环。
+- 通用 OpenAI-compatible Provider、DeepSeek Flash 真实模型修复闭环。
+- 20 个确定性 Python 修复任务和 B0/B1/B2 基线评测。
+- 自动 Patch Artifact、逐任务 JSON/Markdown 报告和失败分类。
 - Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
 
-当前标准进程只装配空 Scripted Mock Provider；真实 OpenAI-compatible Provider、
-Fixture 数据集、20 个评测任务和 Agent 审批后恢复尚未实现。CLI/API 公共入口已可用，
-但完整的真实模型修复闭环属于 V1-09。
+**V1 Core Harness 已完成**：Mock 评测确定性通过，真实 OpenAI-compatible 模型至少完成
+一个修复任务。V1 仍不是生产级远程 Agent 平台；审批交互、SSE、浏览器控制台和后台任务
+属于 V1.5。
 
 ## 环境与安装
 
@@ -69,6 +73,11 @@ REPAIRPILOT_ALLOWED_WORKSPACE_ROOT
 REPAIRPILOT_WORKSPACE_ROOT
 REPAIRPILOT_ARTIFACT_ROOT
 REPAIRPILOT_DATABASE_URL
+REPAIRPILOT_MODEL_BASE_URL
+REPAIRPILOT_MODEL_API_KEY
+REPAIRPILOT_MODEL_NAME
+REPAIRPILOT_MODEL_THINKING
+REPAIRPILOT_MODEL_JSON_MODE
 ```
 
 `ARTIFACT_ROOT` 必须与 `WORKSPACE_ROOT` 分离。
@@ -96,6 +105,8 @@ uv run repairpilot artifacts RUN_ID
 uv run repairpilot artifact RUN_ID ARTIFACT_ID --output patch.diff
 uv run repairpilot cancel RUN_ID --expected-version VERSION
 uv run repairpilot resume RUN_ID --expected-version VERSION
+uv run repairpilot eval --suite v1 --provider-profile mock
+uv run repairpilot eval --suite v1 --task null-guard --baseline b2 --provider-profile openai-compatible
 ```
 
 `doctor` 只显示环境和 Token 是否已配置，不输出 Token 内容。
@@ -134,6 +145,7 @@ uv run alembic check
 uv run pytest tests/unit tests/contract tests/component -q
 $env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
 uv run pytest tests/integration -q -m integration
+uv run repairpilot eval --suite v1 --provider-profile mock
 git diff --check
 ```
 
@@ -148,6 +160,8 @@ git diff --check
 - [V1-06 阶段报告](docs/stages/v1-06-context-compaction.md)
 - [V1-07 阶段报告](docs/stages/v1-07-event-checkpoint-resume.md)
 - [V1-08 阶段报告](docs/stages/v1-08-cli-and-api.md)
+- [V1-09 阶段报告](docs/stages/v1-09-evaluation-and-release.md)
+- [V1 发布报告](docs/evaluation/v1-release-report.md)
 - [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [V1-03 Mock Agent Loop 设计](docs/superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
 - [V1-04 Tool Registry 设计](docs/superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
@@ -155,6 +169,7 @@ git diff --check
 - [V1-06 Context Compaction 设计](docs/superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 设计](docs/superpowers/specs/2026-11-28-v1-07-event-checkpoint-resume-design.md)
 - [V1-08 CLI 与基础 API 设计](docs/superpowers/specs/2026-11-28-v1-08-cli-and-api-design.md)
+- [V1-09 评测与 V1 发布设计](docs/superpowers/specs/2026-11-28-v1-09-evaluation-and-release-design.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)

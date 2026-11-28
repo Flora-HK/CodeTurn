@@ -1,6 +1,6 @@
 # RepairPilot V1 业务需求
 
-> 状态：Draft，等待评审
+> 状态：V1 已实现并发布
 > 日期：2026-11-25
 > 版本目标：形成一个可运行、可恢复、可评测的 Python Coding Agent Harness
 > 上游设计：`docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md`

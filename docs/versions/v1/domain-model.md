@@ -258,6 +258,7 @@ Checkpoint 保存恢复执行所需的最小状态：
 - 终态后 Event 只能追加最终清理事件，不能继续模型循环。
 - 同一 Run 同时最多一个执行所有者。
 - 终态 Workspace 清理成功后，Run 投影记录 `DESTROYED`；失败记录 `FAILED`。
+- 成功 Patch 的 Run Outcome 可引用不可变 `PATCH` Artifact。
 
 ## 9. 并发与幂等
 
