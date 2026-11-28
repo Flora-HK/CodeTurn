@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from repairpilot.domain.checkpoint import validate_checkpoint_for_resume
+from repairpilot.domain.checkpoint import Checkpoint, validate_checkpoint_for_resume
 from repairpilot.domain.enums import ArtifactKind, EventType, RunStatus
 from repairpilot.domain.errors import (
     RunLeaseConflict,
@@ -20,13 +20,19 @@ from repairpilot.ports.run_store import RunStore
 from repairpilot.ports.workspace_runtime import WorkspaceRuntime
 from repairpilot.runtime.context_models import ContextSummary
 from repairpilot.runtime.event_journal import EventJournal
-from repairpilot.runtime.loop_state import LoopState
+from repairpilot.runtime.loop_state import CheckpointWriter, LoopState
 from repairpilot.runtime.replay import EventReplay
 from repairpilot.runtime.token_estimator import TokenEstimator
 
 
 class ResumableLoop(Protocol):
-    async def resume(self, run: AgentRun, state: LoopState) -> AgentRun: ...
+    async def resume(
+        self,
+        run: AgentRun,
+        state: LoopState,
+        *,
+        next_checkpoint_version: int | None = None,
+    ) -> AgentRun: ...
 
 
 class RunRecoveryService:
@@ -129,7 +135,13 @@ class RunRecoveryService:
                     lease_lost=lease_lost,
                 )
             )
-            resume_task = asyncio.create_task(self._loop.resume(resumed_run, state))
+            resume_task = asyncio.create_task(
+                self._loop.resume(
+                    resumed_run,
+                    state,
+                    next_checkpoint_version=checkpoint.version + 1,
+                )
+            )
             lease_lost_task = asyncio.create_task(lease_lost.wait())
             done, _ = await asyncio.wait(
                 {resume_task, lease_lost_task},
@@ -211,3 +223,19 @@ class RunRecoveryService:
             ):
                 lease_lost.set()
                 return
+
+
+def build_checkpoint_writer(
+    *,
+    event_store: EventStore,
+    run_store: RunStore,
+) -> CheckpointWriter:
+    async def write(run: AgentRun, checkpoint: Checkpoint) -> None:
+        await event_store.save_checkpoint(checkpoint)
+        current = await run_store.get(run.id)
+        if current is None:
+            await run_store.save(run, expected_version=None)
+        elif run.version > current.version:
+            await run_store.save(run, expected_version=current.version)
+
+    return write

@@ -6,6 +6,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 DATABASE_URL = os.environ.get(
     "REPAIRPILOT_DATABASE_URL",
@@ -32,7 +33,7 @@ def migrated_database() -> None:
 
 @pytest.fixture
 def session_factory() -> Iterator[async_sessionmaker[AsyncSession]]:
-    engine = create_async_engine(DATABASE_URL)
+    engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     try:
         yield factory
@@ -43,7 +44,7 @@ def session_factory() -> Iterator[async_sessionmaker[AsyncSession]]:
 @pytest.fixture(autouse=True)
 def clean_database() -> None:
     async def clean() -> None:
-        engine = create_async_engine(DATABASE_URL)
+        engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
         try:
             async with engine.begin() as connection:
                 await connection.execute(

@@ -691,7 +691,15 @@ class AgentLoop:
             if stop is not None:
                 return await self._fail(run, usage, journal, stop)
 
-    async def resume(self, run: AgentRun, state: LoopState) -> AgentRun:
+    async def resume(
+        self,
+        run: AgentRun,
+        state: LoopState,
+        *,
+        next_checkpoint_version: int | None = None,
+    ) -> AgentRun:
+        if next_checkpoint_version is not None:
+            self._next_checkpoint_version = next_checkpoint_version
         return await self.run(run, _resume_state=state)
 
     async def _write_checkpoint(

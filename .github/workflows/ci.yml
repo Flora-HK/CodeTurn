@@ -48,6 +48,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: quality
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: repairpilot_test
+          POSTGRES_USER: repairpilot
+          POSTGRES_PASSWORD: repairpilot
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U repairpilot -d repairpilot_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      REPAIRPILOT_DATABASE_URL: postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -66,7 +82,10 @@ jobs:
       - name: Build sandbox image
         run: docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
 
-      - name: Run Docker integration tests
+      - name: Apply database migrations
+        run: uv run alembic upgrade head
+
+      - name: Run integration tests
         env:
           REPAIRPILOT_SANDBOX_IMAGE: repairpilot-sandbox:py314-v1
         run: uv run pytest tests/integration -q -m integration

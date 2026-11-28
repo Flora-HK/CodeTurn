@@ -28,8 +28,6 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_artifacts",
     } & asyncio.run(table_names())
     alembic("upgrade", "head")
-
-    alembic("upgrade", "head")
     assert {
         "agent_runs",
         "agent_events",
@@ -44,3 +42,4 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_checkpoints",
         "agent_artifacts",
     } & asyncio.run(table_names())
+    alembic("upgrade", "head")

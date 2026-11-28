@@ -53,6 +53,16 @@ uv sync --all-groups
 `.env.example` 作为本地起点。默认监听 `127.0.0.1`；生产环境或非回环监听
 必须设置 `REPAIRPILOT_API_TOKEN`。
 
+本地持久化数据库：
+
+```powershell
+docker compose up -d postgres
+$env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
+uv run alembic upgrade head
+```
+
+数据库 URL 使用 `SecretStr` 配置，不进入日志或公开 API。
+
 ## 运行
 
 ```powershell
@@ -93,6 +103,7 @@ uv run ty check --python .venv --project . src
 uv run pyright
 uv run lint-imports
 uv run pytest tests/unit tests/contract tests/component -q
+$env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
 uv run pytest tests/integration -q -m integration
 git diff --check
 ```

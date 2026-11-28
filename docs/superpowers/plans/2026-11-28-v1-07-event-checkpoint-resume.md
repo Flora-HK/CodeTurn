@@ -324,11 +324,11 @@ migrations/
 - `test_terminal_run_cannot_resume`
 
 **TDD 步骤：**
-- [ ] 构造“第一轮工具已完成，模型下一次调用前中断”的持久化 Fixture；确认当前恢复测试 RED。
-- [ ] 用新 Engine/Store/Loop 实例完成恢复，断言 Handler 未重复调用、Patch 仍在、Event 连续。
-- [ ] 运行 PostgreSQL Integration、现有 Docker Integration、迁移 up/down。
-- [ ] CI 使用独立 PostgreSQL service；README 加入本地 Compose、迁移和恢复测试命令。
-- [ ] 提交：`test(recovery): 验证 PostgreSQL 与 Workspace 跨进程恢复`
+- [x] 构造“第一轮工具已完成，模型下一次调用前中断”的持久化 Fixture；确认当前恢复测试 RED。
+- [x] 用新 Engine/Store/Loop 实例完成恢复，断言 Handler 未重复调用、Patch 仍在、Event 连续。
+- [x] 运行 PostgreSQL Integration、现有 Docker Integration、迁移 up/down。
+- [x] CI 使用独立 PostgreSQL service；README 加入本地 Compose、迁移和恢复测试命令。
+- [x] 提交：`test(recovery): 验证 PostgreSQL 与 Workspace 跨进程恢复`
 
 ### Task 9: 更新阶段文档、完整门禁并打标签
 

@@ -118,7 +118,14 @@ class FakeLoop:
         self.delay = delay
         self.states: list[tuple[AgentRun, LoopState]] = []
 
-    async def resume(self, run: AgentRun, state: LoopState) -> AgentRun:
+    async def resume(
+        self,
+        run: AgentRun,
+        state: LoopState,
+        *,
+        next_checkpoint_version: int | None = None,
+    ) -> AgentRun:
+        _ = next_checkpoint_version
         self.states.append((run, state))
         if self.delay:
             await asyncio.sleep(self.delay)
