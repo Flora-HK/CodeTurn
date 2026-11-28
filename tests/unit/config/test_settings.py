@@ -24,7 +24,10 @@ def test_non_loopback_host_requires_api_token() -> None:
         Settings(_env_file=None, host="0.0.0.0")  # pyright: ignore[reportCallIssue]
 
 
-def test_database_url_is_secret_and_optional() -> None:
+def test_database_url_is_secret_and_optional(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("REPAIRPILOT_DATABASE_URL", raising=False)
     default = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
     configured = Settings(
         _env_file=None,  # pyright: ignore[reportCallIssue]

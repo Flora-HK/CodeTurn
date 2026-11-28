@@ -6,11 +6,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from repairpilot.config.settings import Settings
-from repairpilot.domain.errors import DomainError, ErrorCode
-
-
-class DatabaseUnavailable(DomainError):
-    code = ErrorCode.DATABASE_UNAVAILABLE
+from repairpilot.domain.errors import DatabaseUnavailable
 
 
 def database_url(settings: Settings) -> str:
