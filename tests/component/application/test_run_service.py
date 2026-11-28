@@ -313,7 +313,10 @@ def workspace() -> WorkspaceRef:
     )
 
 
-def service_for() -> tuple[RunService, FakeRunStore, FakeExecutionFactory, FakeLeaseStore]:
+def service_for(
+    *,
+    recovery_factory: Any = None,
+) -> tuple[RunService, FakeRunStore, FakeExecutionFactory, FakeLeaseStore]:
     run_store = FakeRunStore()
     factory = FakeExecutionFactory()
     leases = FakeLeaseStore()
@@ -324,6 +327,7 @@ def service_for() -> tuple[RunService, FakeRunStore, FakeExecutionFactory, FakeL
         artifact_store=FakeArtifactStore(),
         idempotency_store=FakeIdempotencyStore(),
         execution_factory=factory,
+        recovery_factory=recovery_factory,
         clock=lambda: NOW,
         id_factory=iter((RUN_ID, OWNER_ID)).__next__,
     )

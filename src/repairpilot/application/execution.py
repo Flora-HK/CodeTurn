@@ -1,5 +1,7 @@
+import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
+from uuid import UUID
 
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.workspace import WorkspaceRef
@@ -44,3 +46,53 @@ class RunExecutionFactory(Protocol):
         *,
         cancellation: CancellationSignal,
     ) -> RunExecution: ...
+
+
+class RecoveryRunner(Protocol):
+    async def resume(
+        self,
+        run_id: UUID,
+        owner_id: UUID,
+        *,
+        lease_ttl_seconds: int = 60,
+    ) -> AgentRun: ...
+
+
+class RecoveryFactory(Protocol):
+    def __call__(self, execution: RunExecution) -> RecoveryRunner: ...
+
+
+@dataclass(slots=True)
+class ActiveExecution:
+    cancellation: CancellationSignal
+    done: asyncio.Event
+    result: AgentRun | None = None
+    error: BaseException | None = None
+
+    def complete(self, result: AgentRun) -> None:
+        self.result = result
+        self.done.set()
+
+    def fail(self, error: BaseException) -> None:
+        self.error = error
+        self.done.set()
+
+
+class ActiveRunControl:
+    def __init__(self) -> None:
+        self._active: dict[UUID, ActiveExecution] = {}
+
+    def register(self, run_id: UUID, cancellation: CancellationSignal) -> ActiveExecution:
+        active = ActiveExecution(cancellation=cancellation, done=asyncio.Event())
+        self._active[run_id] = active
+        return active
+
+    def request_cancel(self, run_id: UUID, reason: str) -> ActiveExecution | None:
+        active = self._active.get(run_id)
+        if active is None:
+            return None
+        active.cancellation.request(reason)
+        return active
+
+    def unregister(self, run_id: UUID) -> None:
+        self._active.pop(run_id, None)
