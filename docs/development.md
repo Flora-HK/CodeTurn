@@ -148,6 +148,9 @@ $env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@12
 uv run alembic upgrade head
 ```
 
+Alembic 从当前进程环境读取 `REPAIRPILOT_DATABASE_URL`，不会自动读取 `.env`；应用和
+CLI 的其余配置仍可从 `.env` 加载。
+
 数据库连接串在配置中使用 `SecretStr`，不进入日志或公开 API。
 
 ## 6. 通过 CLI 运行

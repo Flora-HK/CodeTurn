@@ -96,8 +96,12 @@ Copy-Item .env.example .env
 ```powershell
 docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
 docker compose up -d postgres
+$env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
 uv run alembic upgrade head
 ```
+
+Alembic 从当前 PowerShell 进程读取 `REPAIRPILOT_DATABASE_URL`，不会自动读取 `.env`；
+因此迁移命令前必须设置该环境变量。应用和 CLI 的其余配置仍会从 `.env` 加载。
 
 启动 API：
 
