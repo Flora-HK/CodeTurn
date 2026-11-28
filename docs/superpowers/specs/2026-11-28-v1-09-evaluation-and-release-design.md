@@ -1,6 +1,6 @@
 # RepairPilot V1-09 评测与 V1 发布设计
 
-> 状态：Proposed，等待用户确认
+> 状态：Approved
 > 日期：2026-11-28
 > 阶段：V1-09 评测与 V1 发布
 > 实施基线：`v1.08-cli-and-api`
