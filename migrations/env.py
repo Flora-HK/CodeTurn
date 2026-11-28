@@ -16,7 +16,7 @@ target_metadata = metadata
 
 
 def _database_url() -> str:
-    settings = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    settings = Settings()
     if settings.database_url is None:
         raise RuntimeError("REPAIRPILOT_DATABASE_URL is required")
     value = settings.database_url.get_secret_value()

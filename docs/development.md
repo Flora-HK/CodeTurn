@@ -144,12 +144,11 @@ docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
 
 ```powershell
 docker compose up -d postgres
-$env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
 uv run alembic upgrade head
 ```
 
-Alembic 从当前进程环境读取 `REPAIRPILOT_DATABASE_URL`，不会自动读取 `.env`；应用和
-CLI 的其余配置仍可从 `.env` 加载。
+Alembic、CLI 和 API 都从 `.env` 加载配置。进程环境变量优先于 `.env`，可临时覆盖
+`REPAIRPILOT_DATABASE_URL` 以连接其他数据库。
 
 数据库连接串在配置中使用 `SecretStr`，不进入日志或公开 API。
 
