@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     port: int = 8000
     allowed_workspace_root: Path | None = None
     api_token: SecretStr | None = None
+    database_url: SecretStr | None = None
 
     @model_validator(mode="after")
     def validate_security(self) -> Settings:

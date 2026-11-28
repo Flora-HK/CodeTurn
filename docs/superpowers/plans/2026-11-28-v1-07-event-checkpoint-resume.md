@@ -138,11 +138,11 @@ migrations/
 - `test_initial_migration_upgrades_and_downgrades`
 
 **TDD 步骤：**
-- [ ] 通过 `uv add "sqlmodel" "sqlalchemy[asyncio]" "asyncpg" "alembic"` 安装项目依赖，更新 lock；不安装到全局。
-- [ ] 启动 `docker compose up -d postgres`，先运行迁移测试确认目标表不存在而失败。
-- [ ] 实现 Settings、Engine、SQLModel 表和首个 Alembic migration；使用 JSONB 保存设计中的复合字段。
-- [ ] 运行 `uv run alembic upgrade head`、目标 DB 测试和 `uv run alembic downgrade base`，再 upgrade 验证可重复。
-- [ ] 运行 Ruff、ty、Pyright、import-linter；提交：`feat(db): 建立 PostgreSQL 持久化骨架`
+- [x] 通过 `uv add "sqlmodel" "sqlalchemy[asyncio]" "asyncpg" "alembic"` 安装项目依赖，更新 lock；不安装到全局。
+- [x] 启动 `docker compose up -d postgres`，先运行迁移测试确认目标表不存在而失败。
+- [x] 实现 Settings、Engine、SQLModel 表和首个 Alembic migration；使用 JSONB 保存设计中的复合字段。
+- [x] 运行 `uv run alembic upgrade head`、目标 DB 测试和 `uv run alembic downgrade base`，再 upgrade 验证可重复。
+- [x] 运行 Ruff、ty、Pyright、import-linter；提交：`feat(db): 建立 PostgreSQL 持久化骨架`
 
 ### Task 3: 实现 PostgreSQL RunStore 与 EventStore
 

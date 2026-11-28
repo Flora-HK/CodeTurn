@@ -22,3 +22,16 @@ def test_production_requires_api_token() -> None:
 def test_non_loopback_host_requires_api_token() -> None:
     with pytest.raises(ValidationError, match="api_token"):
         Settings(_env_file=None, host="0.0.0.0")  # pyright: ignore[reportCallIssue]
+
+
+def test_database_url_is_secret_and_optional() -> None:
+    default = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    configured = Settings(
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+        database_url="postgresql+asyncpg://user:secret@localhost/test",
+    )
+
+    assert default.database_url is None
+    assert configured.database_url is not None
+    assert "secret" not in repr(configured)
+    assert str(configured.database_url) == "**********"
