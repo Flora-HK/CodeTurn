@@ -23,3 +23,4 @@ class ModelResponse(DomainModel):
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
     cost_usd: Decimal | None = Field(default=None, ge=0)
+    model: str | None = Field(default=None, min_length=1, max_length=256)

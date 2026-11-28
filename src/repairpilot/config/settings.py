@@ -1,7 +1,8 @@
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +24,14 @@ class Settings(BaseSettings):
     artifact_root: Path | None = None
     api_token: SecretStr | None = None
     database_url: SecretStr | None = None
+    model_base_url: str | None = None
+    model_api_key: SecretStr | None = None
+    model_name: str | None = None
+    model_temperature: float = Field(default=0.0, ge=0, le=2)
+    model_timeout_seconds: float = Field(default=60.0, gt=0)
+    model_input_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
+    model_output_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
+    run_real_model_tests: bool = False
 
     @model_validator(mode="after")
     def validate_security(self) -> Settings:
