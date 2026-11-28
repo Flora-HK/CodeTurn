@@ -1,120 +1,102 @@
 # RepairPilot
 
-RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding Agent Harness。
+RepairPilot 是一个面向小型 Python 仓库的可恢复、可审计 Coding Agent Harness。
+它让模型在隔离 Workspace 内检索代码、应用补丁、运行测试，并根据真实反馈继续修复，
+最终产出可追溯的 Patch、测试证据和运行记录。
 
-## 当前状态
+> 当前版本：**V1 Core Harness 已完成**
+>
+> 基线标签：`v1.09-v1-release`
+>
+> 项目状态：本地开发与学习用途；V1.5 可操作控制面尚未启动
 
-当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议**、
-**V1-03 Mock Agent Loop**、**V1-04 Tool Registry** 和
-**V1-05 Workspace 与 Sandbox**、**V1-06 Context Compaction** 和
-**V1-07 Event/Checkpoint/Resume**、**V1-08 CLI 与基础 API** 和
-**V1-09 评测与 V1 发布**。当前提供：
+## 它解决什么问题
 
-- 可安装的 Python 3.14 `src/` 工程。
-- 强类型运行配置。
-- 可注入配置的 FastAPI 应用工厂。
-- `GET /api/v1/health/live` 健康检查。
-- `X-Request-ID` 与敏感请求头脱敏日志工具。
-- Typer 基础 CLI。
-- 冻结的 Run、Budget、Action、Event、Workspace、Artifact、Observation 和
-  Checkpoint 领域契约。
-- Run 与 Workspace 显式状态转换、稳定错误码和预算硬上限校验。
-- 覆盖 21 种事件的判别联合，以及 Action、Event、Checkpoint JSON Schema 快照。
-- `ModelProvider`、`WorkspaceProvider`、`SandboxProvider`、`EventStore`
-  四个最小 Port Protocol。
-- 确定性 Scripted Mock Provider、严格 ActionParser、有界 ContextBuilder 和
-  单 Run 事件驱动 Agent Loop。
-- Mock Tool 执行与完成验证注入边界，以及预算、时间、无进展和错误停止策略。
-- Tool Call -> Observation -> 下一轮 Context -> Finish 的离线 Component 闭环。
-- `REQUEST_APPROVAL` 审批暂停语义和稳定循环错误码。
-- 六个工具的参数/结果 Schema、白名单目录、风险等级和默认权限。
-- Tool Registry 的预检/执行分离、可信 AUTO、参数校验和结果大小检查。
-- 未知工具、非法参数和 DENY 的可恢复失败 Observation。
-- 可信 `repo_ref` 映射、独立临时 Git Workspace 和安全清理。
-- 六个真实工具 Handler：文件列表、搜索、读取、Patch、测试和 Git Diff。
-- 路径穿越、绝对路径、隐藏/敏感文件和符号链接防护。
-- 禁网、非 root、只读根文件系统和有资源上限的一次性 Docker Sandbox。
-- 有界命令 Artifact、稳定 Sandbox 错误码和真实 Docker Component/Integration 测试。
-- 确定性 Token 估算、四类压缩触发条件、结构化摘要和摘要 Artifact。
-- `CONTEXT_COMPACTION_STARTED/COMPACTED` 显式事件、输入预算保护和恢复信息测试。
-- PostgreSQL Run、Event、Checkpoint 和 Artifact 元数据持久化。
-- 执行租约、Workspace 重连、Event 重放和单 Run 中断恢复。
-- 共享 Application `RunService`、CLI Run 命令和 FastAPI Run/Event/Artifact API。
-- Bearer Token、`Idempotency-Key`、乐观版本、readiness 和稳定错误信封。
-- 安全检查点协作取消、同步 Run 创建和公开响应白名单。
-- 独立持久 Artifact Root；Workspace 终态清理后仍可下载 Artifact。
-- PostgreSQL 幂等记录和真实 API -> Docker -> PostgreSQL 集成闭环。
-- 通用 OpenAI-compatible Provider、DeepSeek Flash 真实模型修复闭环。
-- 20 个确定性 Python 修复任务和 B0/B1/B2 基线评测。
-- 自动 Patch Artifact、逐任务 JSON/Markdown 报告和失败分类。
-- Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
+单次 Prompt 生成补丁无法证明修改正确，也难以解释失败过程。RepairPilot 将一次修复
+组织成有边界的多轮循环：
 
-**V1 Core Harness 已完成**：Mock 评测确定性通过，真实 OpenAI-compatible 模型至少完成
-一个修复任务。V1 仍不是生产级远程 Agent 平台；审批交互、SSE、浏览器控制台和后台任务
-属于 V1.5。
+```text
+任务与验收标准
+-> 检索和读取代码
+-> 构造上下文
+-> 模型生成结构化 Action
+-> Tool Policy 校验
+-> 在隔离 Workspace 中修改和测试
+-> 根据测试反馈继续或停止
+-> 输出 Patch、测试证据与 Event 记录
+```
 
-## 环境与安装
+核心目标不是提供通用 Agent 平台，而是验证一套能安全执行、失败可定位、中断可恢复、
+结果可通过测试和评测复核的 Coding Agent 基础机制。
 
-需要 uv 和 Python 3.14：
+## V1 能力
+
+- **有界 Agent Loop**：最大 Step、Tool Call、Token、时间和无进展停止条件。
+- **结构化行动协议**：`TOOL_CALL`、`REQUEST_APPROVAL` 和 `FINISH` 均经过 Schema
+  与策略校验，不接受自由文本控制流。
+- **受控工具集**：文件列表、代码搜索、受限读取、Patch、Pytest 和 Git Diff。
+- **隔离 Workspace**：从受控 Git 快照创建临时仓库；来源仓库不会被直接修改。
+- **Docker Sandbox**：默认禁网、非 root、只读根文件系统，并限制 CPU、内存、PID、
+  文件大小和墙钟时间。
+- **Event、Checkpoint 与 Resume**：Run、Event、Checkpoint、Artifact 和幂等记录
+  持久化到 PostgreSQL，可从安全检查点恢复。
+- **Context Compaction**：在预算压力下生成确定性结构化摘要，同时保留原始 Event。
+- **CLI 与 REST API**：同步创建、查询、取消和恢复 Run，支持 Artifact 下载。
+- **模型与评测**：提供确定性 Mock Provider、OpenAI-compatible Provider、20 个
+  Python 修复任务，以及 B0/B1/B2 基线。
+- **工程质量门禁**：Ruff、ty、Pyright、import-linter、pytest 和 Alembic。
+
+## 技术栈
+
+| 层次 | 技术 |
+|---|---|
+| 语言与运行时 | Python 3.14 |
+| 数据契约与配置 | Pydantic 2、pydantic-settings |
+| CLI | Typer |
+| HTTP API | FastAPI、Uvicorn、HTTPX |
+| 数据持久化 | PostgreSQL 18、SQLModel、SQLAlchemy Async、asyncpg、Alembic |
+| 隔离执行 | Docker Engine/CLI、临时 Git Workspace |
+| 文件与进程 | Python `pathlib`、`subprocess`、Git CLI |
+| 模型接入 | OpenAI-compatible HTTP API、DeepSeek Flash 验收配置 |
+| 测试与质量 | pytest、Ruff、ty、Pyright、import-linter |
+
+架构采用模块化单体和轻量六边形边界。`domain` 与 `runtime` 不依赖 FastAPI、
+SQLAlchemy、SQLModel、Docker 或 HTTPX；模型、Workspace、Sandbox 和持久化通过
+Port 接入，具体实现由 Composition Root 装配。
+
+## 快速开始
+
+前置条件：
+
+- Python 3.14 与 [uv](https://docs.astral.sh/uv/)
+- Docker Engine 或 Docker Desktop
+- 本机可用端口 `5433`（PostgreSQL）和 `8000`（API）
+
+安装依赖并检查 CLI：
 
 ```powershell
 Set-Location E:\Projects\repairpilot
 uv sync --all-groups
-```
-
-配置从 `REPAIRPILOT_` 前缀的环境变量或 `.env` 读取。可复制
-`.env.example` 作为本地起点。默认监听 `127.0.0.1`；生产环境或非回环监听
-必须设置 `REPAIRPILOT_API_TOKEN`。
-
-运行 Run 还需要：
-
-```text
-REPAIRPILOT_ALLOWED_WORKSPACE_ROOT
-REPAIRPILOT_WORKSPACE_ROOT
-REPAIRPILOT_ARTIFACT_ROOT
-REPAIRPILOT_DATABASE_URL
-REPAIRPILOT_MODEL_BASE_URL
-REPAIRPILOT_MODEL_API_KEY
-REPAIRPILOT_MODEL_NAME
-REPAIRPILOT_MODEL_THINKING
-REPAIRPILOT_MODEL_JSON_MODE
-```
-
-`ARTIFACT_ROOT` 必须与 `WORKSPACE_ROOT` 分离。
-
-本地持久化数据库：
-
-```powershell
-docker compose up -d postgres
-$env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
-uv run alembic upgrade head
-```
-
-数据库 URL 使用 `SecretStr` 配置，不进入日志或公开 API。
-
-## 运行
-
-```powershell
 uv run repairpilot version
-uv run repairpilot --version
 uv run repairpilot doctor
-uv run repairpilot run --task "fix the failing test" --local-path fixture-repo --test-command pytest
-uv run repairpilot status RUN_ID
-uv run repairpilot events RUN_ID
-uv run repairpilot artifacts RUN_ID
-uv run repairpilot artifact RUN_ID ARTIFACT_ID --output patch.diff
-uv run repairpilot cancel RUN_ID --expected-version VERSION
-uv run repairpilot resume RUN_ID --expected-version VERSION
-uv run repairpilot eval --suite v1 --provider-profile mock
-uv run repairpilot eval --suite v1 --task null-guard --baseline b2 --provider-profile openai-compatible
 ```
 
-`doctor` 只显示环境和 Token 是否已配置，不输出 Token 内容。
+配置仓库根目录、Workspace 和 Artifact 目录：
 
-构建本地 Sandbox 镜像：
+```powershell
+Copy-Item .env.example .env
+```
+
+按本机目录修改 `.env` 中的路径。`REPAIRPILOT_ALLOWED_WORKSPACE_ROOT` 必须包含待
+修复仓库，`REPAIRPILOT_WORKSPACE_ROOT` 与 `REPAIRPILOT_ARTIFACT_ROOT` 必须分离。
+不要把 Token、API Key 或其他秘密写入仓库。
+
+启动 PostgreSQL 和 Sandbox，并执行迁移：
 
 ```powershell
 docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
+docker compose up -d postgres
+uv run alembic upgrade head
 ```
 
 启动 API：
@@ -123,64 +105,105 @@ docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
 uv run uvicorn repairpilot.composition:create_api_app --factory --host 127.0.0.1 --port 8000
 ```
 
-存活检查：
+健康检查：
 
 ```text
 GET http://127.0.0.1:8000/api/v1/health/live
 GET http://127.0.0.1:8000/api/v1/health/ready
 ```
 
-响应为 `{"status":"ok"}`。
-
-## 质量门禁
+也可以直接通过 CLI 发起一次同步 Run。`--local-path` 是相对于
+`REPAIRPILOT_ALLOWED_WORKSPACE_ROOT` 的 Git 仓库路径：
 
 ```powershell
-uv sync --all-groups
-uv run ruff format --check .
-uv run ruff check .
-uv run ty check --python .venv --project . src
-uv run pyright
-uv run lint-imports
-uv run alembic check
-uv run pytest tests/unit tests/contract tests/component -q
-$env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
-uv run pytest tests/integration -q -m integration
-uv run repairpilot eval --suite v1 --provider-profile mock
-git diff --check
+uv run repairpilot run `
+  --task "Fix the failing test" `
+  --local-path relative-repository `
+  --test-command pytest `
+  --test-command -q
 ```
 
-## 文档入口
+这会创建临时 Workspace、执行 Agent Loop，并在 Run 进入终态后销毁 Workspace。
+完整配置、状态查询、Artifact 下载、取消恢复和真实模型评测见
+[开发手册](docs/development.md)。
 
-- [文档索引](docs/README.md)
-- [V1-01 阶段报告](docs/stages/v1-01-foundation.md)
-- [V1-02 阶段报告](docs/stages/v1-02-domain-protocols.md)
-- [V1-03 阶段报告](docs/stages/v1-03-mock-agent-loop.md)
-- [V1-04 阶段报告](docs/stages/v1-04-tool-registry.md)
-- [V1-05 阶段报告](docs/stages/v1-05-workspace-sandbox.md)
-- [V1-06 阶段报告](docs/stages/v1-06-context-compaction.md)
-- [V1-07 阶段报告](docs/stages/v1-07-event-checkpoint-resume.md)
-- [V1-08 阶段报告](docs/stages/v1-08-cli-and-api.md)
-- [V1-09 阶段报告](docs/stages/v1-09-evaluation-and-release.md)
-- [V1 发布报告](docs/evaluation/v1-release-report.md)
-- [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
-- [V1-03 Mock Agent Loop 设计](docs/superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
-- [V1-04 Tool Registry 设计](docs/superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
-- [V1-05 Workspace 与 Sandbox 设计](docs/superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)
-- [V1-06 Context Compaction 设计](docs/superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)
-- [V1-07 Event、Checkpoint 与 Resume 设计](docs/superpowers/specs/2026-11-28-v1-07-event-checkpoint-resume-design.md)
-- [V1-08 CLI 与基础 API 设计](docs/superpowers/specs/2026-11-28-v1-08-cli-and-api-design.md)
-- [V1-09 评测与 V1 发布设计](docs/superpowers/specs/2026-11-28-v1-09-evaluation-and-release-design.md)
-- [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
-- [系统工程约束](docs/engineering/architecture.md)
-- [Agent 协议](docs/engineering/agent-protocol.md)
-- [工具与沙箱](docs/engineering/tools-and-sandbox.md)
-- [测试与评测](docs/engineering/testing-and-evaluation.md)
-- [路线图](docs/engineering/roadmap.md)
+## 配置入口
+
+运行配置统一使用 `REPAIRPILOT_` 前缀。最小本地开发需要：
+
+```text
+REPAIRPILOT_ALLOWED_WORKSPACE_ROOT
+REPAIRPILOT_WORKSPACE_ROOT
+REPAIRPILOT_ARTIFACT_ROOT
+REPAIRPILOT_DATABASE_URL
+```
+
+真实 OpenAI-compatible 模型还需要：
+
+```text
+REPAIRPILOT_MODEL_BASE_URL
+REPAIRPILOT_MODEL_API_KEY
+REPAIRPILOT_MODEL_NAME
+REPAIRPILOT_MODEL_THINKING
+REPAIRPILOT_MODEL_JSON_MODE
+```
+
+本地回环地址可在开发模式不配置 API Token。绑定非回环地址时必须配置
+`REPAIRPILOT_API_TOKEN`。日志和公开响应不会返回 API Key、完整 Prompt 或宿主路径。
+
+## 验证基线
+
+V1 发布时通过以下门禁：
+
+| 门禁 | 基线 |
+|---|---|
+| Unit + Contract + Component | `321 passed, 1 skipped` |
+| Integration（真实 PostgreSQL + Docker） | `24 passed` |
+| Mock Evaluation | `60/60 COMPLETED` |
+| DeepSeek Flash 真实模型验收 | `1/1 COMPLETED` |
+| Ruff、ty、Pyright、import-linter、Alembic | 全部通过 |
+
+Windows 当前用户无法创建符号链接，因此相关测试在本机跳过，Linux CI 会执行。
+复现命令和评测报告见 [测试与评测](docs/engineering/testing-and-evaluation.md) 与
+[V1 发布报告](docs/evaluation/v1-release-report.md)。
+
+## 安全与边界
+
+- 默认只监听 `127.0.0.1`；非回环监听必须启用 Bearer Token。
+- Agent 只能操作隔离 Workspace，不允许路径越界、符号链接逃逸或宿主机命令执行。
+- 工具调用必须经过注册表、参数 Schema 和权限策略。
+- Docker Sandbox 默认禁网、非 root、丢弃 Capability，并设置资源上限。
+- V1 使用同步 CLI/API，没有后台任务、SSE 或浏览器控制台。
+- V1 不包含多 Agent、MCP、Hooks、Skills、远程执行器、自动创建 PR 或直接提交用户仓库。
+
+完整权限与沙箱说明见 [工具与沙箱](docs/engineering/tools-and-sandbox.md)。
+
+## 已知限制
+
+- 真实模型评测只完成了一个 DeepSeek Flash 任务，不能外推为通用修复能力。
+- Mock B1/B2 使用固定动作，只用于确定性回归，不代表智能水平比较。
+- Sandbox 不自动安装 Workspace 的第三方依赖，当前主要覆盖 Python/pytest 小型仓库。
+- Workspace 恢复要求相同本地 Workspace Root 且临时快照尚未清理。
+- Artifact 内容与数据库元数据不在同一事务中，崩溃时可能留下孤儿文件。
+- 取消是安全点协作停止，不会强杀正在执行的模型请求或 Docker 命令。
+- API 创建 Run 是同步请求；长任务后台化不属于 V1。
+
+## 文档
+
+- [开发手册](docs/development.md)：安装、配置、运行、API、评测和完整质量门禁
+- [文档索引](docs/README.md)：工程约束、ADR、设计与阶段报告
+- [工程架构](docs/engineering/architecture.md)：模块边界、依赖方向和核心不变量
+- [Agent 协议](docs/engineering/agent-protocol.md)：Run、Action、Event、Context 和恢复
+- [工具与沙箱](docs/engineering/tools-and-sandbox.md)：Tool Registry、权限和隔离策略
+- [测试与评测](docs/engineering/testing-and-evaluation.md)：测试分层、评测协议和完成标准
+- [路线图](docs/engineering/roadmap.md)：V1、V1.5、V2 和 V3 的范围
+- [当前进度](docs/engineering/progress.md)：已完成能力、验证基线和已知风险
+- [V1 发布报告](docs/evaluation/v1-release-report.md)：发布结论和真实模型结果
 
 ## 设计原则
 
 - 模块化单体优先，避免过早微服务化。
-- Agent 核心与模型、数据库、Docker、FastAPI 解耦。
-- 单版本聚焦少量能力，但保留经过验证的扩展边界。
-- 工具权限、状态转换和事件契约优先于功能数量。
+- Agent 核心与模型、数据库、Docker 和 FastAPI 解耦。
+- 状态转换、工具权限和事件契约优先于功能数量。
 - 所有强结论必须能指回代码、测试、Trace 或评测报告。
+- 新能力先证明它解决可复现问题，再进入核心路径。

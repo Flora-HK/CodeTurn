@@ -2,6 +2,14 @@
 
 本目录是 RepairPilot 的项目事实源。AgentWork 只保存本项目入口索引，不再保存平行副本。
 
+## 开发与运行
+
+| 文档 | 职责 |
+|---|---|
+| [development.md](development.md) | 本地安装、配置、CLI/API 启动、评测和质量门禁 |
+| [当前开发进度](engineering/progress.md) | 已完成能力、验证基线和已知风险 |
+| [V1 发布报告](evaluation/v1-release-report.md) | V1 结论、评测基线和复现入口 |
+
 ## 长期工程约束
 
 | 文档 | 职责 |
