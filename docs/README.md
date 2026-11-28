@@ -17,6 +17,7 @@
 
 - [ADR-0001：模块化单体与轻量六边形边界](adr/0001-modular-monolith.md)
 - [ADR-0002：专用持久化 Port 支持 Run 恢复](adr/0002-persistent-run-recovery.md)
+- [ADR-0003：Artifact 内容独立于 Workspace 生命周期](adr/0003-persistent-artifact-root.md)
 
 ## 当前设计
 
@@ -27,6 +28,7 @@
 - [V1-05 Workspace 与 Sandbox 设计](superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)
 - [V1-06 Context Compaction 设计](superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 设计](superpowers/specs/2026-11-28-v1-07-event-checkpoint-resume-design.md)
+- [V1-08 CLI 与基础 API 设计](superpowers/specs/2026-11-28-v1-08-cli-and-api-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 阶段报告](stages/v1-07-event-checkpoint-resume.md)
 - [V1-05 Workspace 与 Sandbox 阶段报告](stages/v1-05-workspace-sandbox.md)
 - [V1-06 Context Compaction 阶段报告](stages/v1-06-context-compaction.md)
