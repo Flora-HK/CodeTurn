@@ -229,6 +229,14 @@ V1-07 实现约定：
 - 已记录 Observation 的 Tool Call 不重复执行；只有 `TOOL_STARTED` 时不自动重试。
 - 恢复从 `RUN_RESUMED(previous_sequence)` 后继续 Event 序号。
 
+V1-08 取消约定：
+
+- 活动 Run 取消只设置协作信号，不直接终止正在进行的模型或工具调用。
+- Loop 在调用前和安全点检查信号；命中后保存最后 Checkpoint，再追加唯一的
+  `RUN_CANCELLED`。
+- 无活动执行的 RUNNING Run 必须先取得执行租约才能取消。
+- 终态 Run 再次取消返回当前状态，不产生第二个终态 Event。
+
 ## 8. Event 契约
 
 事件字段至少包括：

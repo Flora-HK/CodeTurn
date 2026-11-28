@@ -1,21 +1,22 @@
 # RepairPilot 路线图
 
-> 状态：V1-07 已完成，等待 V1-08 启动确认
+> 状态：V1-08 已完成，等待 V1-09 启动确认
 > 原则：长期扩展，单阶段收束
 
 ## 当前状态
 
 当前已完成工程骨架、领域与协议、Mock Agent Loop、Tool Registry、真实文件工具、
 Patch/Git、隔离 Workspace、Docker Sandbox、确定性 Context Compaction 以及
-PostgreSQL Event/Checkpoint/Resume。Run API、CLI Run 和认证仍等待后续阶段。
+PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
+认证、幂等、协作取消和独立 Artifact Root。真实 Provider 与评测等待 V1-09。
 
 完整版本架构见 [分版本迭代架构设计](../superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)。
 
 进入实现前必须先完成：
 
-- 系统设计和数据流评审。
-- 第一版功能范围评审。
-- 当前阶段的逐任务实施计划。
+- 当前阶段设计与边界评审。
+- 公开接口和数据流确认。
+- 5～10 个任务的逐任务实施计划。
 
 ## 版本总览
 
@@ -66,7 +67,7 @@ PostgreSQL Event/Checkpoint/Resume。Run API、CLI Run 和认证仍等待后续�
 - Tool Trace。
 - Patch 与测试结果查看。
 - 人工审批。
-- 取消与恢复。
+- 审批与取消/恢复的交互控制面。
 - SSE 断线后的完整状态恢复。
 - 桌面与移动端基础布局。
 

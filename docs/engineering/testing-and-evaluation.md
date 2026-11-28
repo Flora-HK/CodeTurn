@@ -107,6 +107,14 @@ uv run pytest tests/integration/database -q -m integration
 必须验证真实 PostgreSQL 上的 Run/Event/Checkpoint/Artifact 往返、乐观版本、租约竞争、
 Workspace 重连、`RUN_RESUMED` 连续事件和不重复已完成工具。
 
+V1-08 CLI/API 门禁额外验证：
+
+- OpenAPI 路径、认证、错误信封、幂等头和乐观版本。
+- Event/Artifact 公开投影不包含 Patch 正文、Prompt、存储引用或宿主路径。
+- Workspace 终态销毁后 Artifact 仍可下载。
+- 真实 PostgreSQL、真实 Docker Sandbox 和 TestClient 完成 API 修复闭环。
+- `uv run lint-imports` 继续保证 API 不直接导入 Adapter。
+
 任何阶段完成前必须运行当前文档声明的最新命令。没有最新输出，不得声称通过。
 
 实施计划按任务级验收编写，不要求预先复制完整生产代码。每个任务在实施时执行

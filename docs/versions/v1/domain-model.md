@@ -1,6 +1,6 @@
 # RepairPilot V1 领域模型约束
 
-> 状态：V1-07 持久化与恢复实现完成
+> 状态：V1-08 CLI 与基础 API 实现完成
 > 日期：2026-11-25
 > 对应协议：`docs/engineering/agent-protocol.md`
 > 本文定义 V1 的具体实体、关系和持久化边界，不重复 Loop 语义
@@ -257,6 +257,7 @@ Checkpoint 保存恢复执行所需的最小状态：
 - `CANCELLED` 必须记录取消来源。
 - 终态后 Event 只能追加最终清理事件，不能继续模型循环。
 - 同一 Run 同时最多一个执行所有者。
+- 终态 Workspace 清理成功后，Run 投影记录 `DESTROYED`；失败记录 `FAILED`。
 
 ## 9. 并发与幂等
 
@@ -269,7 +270,7 @@ Checkpoint 保存恢复执行所需的最小状态：
 
 ## 10. V1 持久化映射
 
-V1-07 实际使用的 PostgreSQL 表：
+V1-08 实际使用的 PostgreSQL 表：
 
 ```text
 agent_runs
@@ -286,8 +287,10 @@ Workspace 和 Tool Call 先作为 Run/Event 投影，不提前拆成独立表。
 - Event 和 Checkpoint 由 `PostgresEventStore` 持久化。
 - Run 快照由 `PostgresRunStore` 保存，并使用版本条件更新。
 - 执行租约保存在 `agent_runs` 的 lease 列。
-- Artifact 内容保存在本地受控目录，元数据保存在 `agent_artifacts`。
+- Artifact 内容保存在独立 `<artifact_root>/<run_id>`，元数据保存在
+  `agent_artifacts`；Workspace 销毁不删除 Artifact Root。
 - Workspace 通过 `WorkspaceRuntime.attach` 按 WorkspaceRef 恢复内部句柄。
+- `agent_idempotency_keys` 保存创建、取消和恢复操作的请求哈希、稳定结果或错误码。
 
 ## 11. 数据保留
 

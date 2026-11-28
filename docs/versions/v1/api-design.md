@@ -1,6 +1,6 @@
 # RepairPilot V1 API 设计
 
-> 状态：Draft，等待评审
+> 状态：V1-08 已实现
 > 日期：2026-11-25
 > 基础路径：`/api/v1`
 > 详细 JSON Schema：以代码生成的 OpenAPI 和契约测试为最终事实源
@@ -77,6 +77,8 @@ V1 不提供用户、组织、角色和多租户模型。
 - `TOOL_DENIED`
 - `TOOL_TIMEOUT`
 - `SANDBOX_UNAVAILABLE`
+- `ARTIFACT_NOT_FOUND`
+- `SERVICE_NOT_READY`
 - `INTERNAL_ERROR`
 
 ## 4. 创建 Run
@@ -103,9 +105,13 @@ POST /agent/runs
     "max_output_tokens": 8000,
     "max_cost_usd": 0.25,
     "max_wall_time_seconds": 900
-  }
+  },
+  "provider_profile": "mock"
 }
 ```
+
+`provider_profile` 可省略，默认使用服务端可信注册的 `mock`；未注册 Profile 返回
+`422 VALIDATION_ERROR`。
 
 其他仓库类型：
 
@@ -169,6 +175,8 @@ GET /agent/runs/{run_id}/artifacts/{artifact_id}
 ```
 
 列表只返回元数据。下载返回原始内容并设置受控 `Content-Type`。
+
+Artifact 内容位于独立持久 Root，Workspace 在 Run 终态清理后仍可下载。
 
 支持的 V1 类型：
 

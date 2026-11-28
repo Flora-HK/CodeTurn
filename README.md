@@ -7,7 +7,7 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 当前完成 **V1-01 工程骨架与质量门禁**、**V1-02 Domain 与协议**、
 **V1-03 Mock Agent Loop**、**V1-04 Tool Registry** 和
 **V1-05 Workspace 与 Sandbox**、**V1-06 Context Compaction** 和
-**V1-07 Event/Checkpoint/Resume**。当前提供：
+**V1-07 Event/Checkpoint/Resume** 和 **V1-08 CLI 与基础 API**。当前提供：
 
 - 可安装的 Python 3.14 `src/` 工程。
 - 强类型运行配置。
@@ -38,10 +38,16 @@ RepairPilot 是一个面向 Python 小型仓库的可恢复、可审计 Coding A
 - `CONTEXT_COMPACTION_STARTED/COMPACTED` 显式事件、输入预算保护和恢复信息测试。
 - PostgreSQL Run、Event、Checkpoint 和 Artifact 元数据持久化。
 - 执行租约、Workspace 重连、Event 重放和单 Run 中断恢复。
+- 共享 Application `RunService`、CLI Run 命令和 FastAPI Run/Event/Artifact API。
+- Bearer Token、`Idempotency-Key`、乐观版本、readiness 和稳定错误信封。
+- 安全检查点协作取消、同步 Run 创建和公开响应白名单。
+- 独立持久 Artifact Root；Workspace 终态清理后仍可下载 Artifact。
+- PostgreSQL 幂等记录和真实 API -> Docker -> PostgreSQL 集成闭环。
 - Ruff、ty、Pyright、import-linter、pytest 和 CI 门禁。
 
-当前 **没有** Run API、CLI Run、Agent 审批后恢复或真实模型 Provider。还不能通过
-CLI/API 发起完整 Run。
+当前标准进程只装配空 Scripted Mock Provider；真实 OpenAI-compatible Provider、
+Fixture 数据集、20 个评测任务和 Agent 审批后恢复尚未实现。CLI/API 公共入口已可用，
+但完整的真实模型修复闭环属于 V1-09。
 
 ## 环境与安装
 
@@ -55,6 +61,17 @@ uv sync --all-groups
 配置从 `REPAIRPILOT_` 前缀的环境变量或 `.env` 读取。可复制
 `.env.example` 作为本地起点。默认监听 `127.0.0.1`；生产环境或非回环监听
 必须设置 `REPAIRPILOT_API_TOKEN`。
+
+运行 Run 还需要：
+
+```text
+REPAIRPILOT_ALLOWED_WORKSPACE_ROOT
+REPAIRPILOT_WORKSPACE_ROOT
+REPAIRPILOT_ARTIFACT_ROOT
+REPAIRPILOT_DATABASE_URL
+```
+
+`ARTIFACT_ROOT` 必须与 `WORKSPACE_ROOT` 分离。
 
 本地持久化数据库：
 
@@ -72,6 +89,13 @@ uv run alembic upgrade head
 uv run repairpilot version
 uv run repairpilot --version
 uv run repairpilot doctor
+uv run repairpilot run --task "fix the failing test" --local-path fixture-repo --test-command pytest
+uv run repairpilot status RUN_ID
+uv run repairpilot events RUN_ID
+uv run repairpilot artifacts RUN_ID
+uv run repairpilot artifact RUN_ID ARTIFACT_ID --output patch.diff
+uv run repairpilot cancel RUN_ID --expected-version VERSION
+uv run repairpilot resume RUN_ID --expected-version VERSION
 ```
 
 `doctor` 只显示环境和 Token 是否已配置，不输出 Token 内容。
@@ -85,13 +109,14 @@ docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
 启动 API：
 
 ```powershell
-uv run uvicorn repairpilot.api.app:create_app --factory --host 127.0.0.1 --port 8000
+uv run uvicorn repairpilot.composition:create_api_app --factory --host 127.0.0.1 --port 8000
 ```
 
 存活检查：
 
 ```text
 GET http://127.0.0.1:8000/api/v1/health/live
+GET http://127.0.0.1:8000/api/v1/health/ready
 ```
 
 响应为 `{"status":"ok"}`。
@@ -105,6 +130,7 @@ uv run ruff check .
 uv run ty check --python .venv --project . src
 uv run pyright
 uv run lint-imports
+uv run alembic check
 uv run pytest tests/unit tests/contract tests/component -q
 $env:REPAIRPILOT_DATABASE_URL = "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
 uv run pytest tests/integration -q -m integration
@@ -121,12 +147,14 @@ git diff --check
 - [V1-05 阶段报告](docs/stages/v1-05-workspace-sandbox.md)
 - [V1-06 阶段报告](docs/stages/v1-06-context-compaction.md)
 - [V1-07 阶段报告](docs/stages/v1-07-event-checkpoint-resume.md)
+- [V1-08 阶段报告](docs/stages/v1-08-cli-and-api.md)
 - [V1-02 Domain 与协议设计](docs/superpowers/specs/2026-11-27-v1-02-domain-protocols-design.md)
 - [V1-03 Mock Agent Loop 设计](docs/superpowers/specs/2026-11-27-v1-03-mock-agent-loop-design.md)
 - [V1-04 Tool Registry 设计](docs/superpowers/specs/2026-11-27-v1-04-tool-registry-design.md)
 - [V1-05 Workspace 与 Sandbox 设计](docs/superpowers/specs/2026-11-27-v1-05-workspace-sandbox-design.md)
 - [V1-06 Context Compaction 设计](docs/superpowers/specs/2026-11-27-v1-06-context-compaction-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 设计](docs/superpowers/specs/2026-11-28-v1-07-event-checkpoint-resume-design.md)
+- [V1-08 CLI 与基础 API 设计](docs/superpowers/specs/2026-11-28-v1-08-cli-and-api-design.md)
 - [分版本迭代架构设计](docs/superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)
 - [系统工程约束](docs/engineering/architecture.md)
 - [Agent 协议](docs/engineering/agent-protocol.md)

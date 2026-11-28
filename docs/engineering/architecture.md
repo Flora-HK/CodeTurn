@@ -55,7 +55,7 @@ API / CLI
 
 ### 2.2 只在易变边界定义 Port
 
-V1-07 将易变的外部边界明确为：
+V1-08 将易变的外部边界明确为：
 
 - `ModelProvider`
 - `SandboxProvider`
@@ -64,10 +64,12 @@ V1-07 将易变的外部边界明确为：
 - `RunStore`
 - `LeaseStore`
 - `ArtifactStore`
+- `IdempotencyStore`
 
 `WorkspaceRuntime` 负责 Workspace 创建、销毁和恢复附着，取代早期只有
 create/destroy 的 `WorkspaceProvider`。Run 投影、执行租约和 Artifact 持久化使用
-独立 Port，避免把不同事务边界塞入 EventStore。
+独立 Port，避免把不同事务边界塞入 EventStore。HTTP 和 CLI 共享 Application
+`RunService`；`composition.py` 是唯一 Adapter/Runtime 装配入口。
 
 这些 Port 都只依赖 Domain 类型。不需要为普通纯函数、领域实体和内部服务创建抽象
 接口；新增 Port 必须对应真实外部系统或独立恢复边界。

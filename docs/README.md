@@ -30,6 +30,7 @@
 - [V1-07 Event、Checkpoint 与 Resume 设计](superpowers/specs/2026-11-28-v1-07-event-checkpoint-resume-design.md)
 - [V1-08 CLI 与基础 API 设计](superpowers/specs/2026-11-28-v1-08-cli-and-api-design.md)
 - [V1-07 Event、Checkpoint 与 Resume 阶段报告](stages/v1-07-event-checkpoint-resume.md)
+- [V1-08 CLI 与基础 API 阶段报告](stages/v1-08-cli-and-api.md)
 - [V1-05 Workspace 与 Sandbox 阶段报告](stages/v1-05-workspace-sandbox.md)
 - [V1-06 Context Compaction 阶段报告](stages/v1-06-context-compaction.md)
 - [第三方代码复用登记](../THIRD_PARTY_NOTICES.md)
