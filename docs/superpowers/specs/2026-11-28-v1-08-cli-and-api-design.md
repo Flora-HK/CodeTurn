@@ -1,6 +1,6 @@
 # RepairPilot V1-08 CLI 与基础 API 设计
 
-> 状态：Proposed，等待用户确认
+> 状态：Approved
 > 日期：2026-11-28
 > 阶段：V1-08 CLI 与基础 API
 > 实施基线：`v1.07-event-checkpoint-resume`
@@ -212,22 +212,23 @@ idempotency_key TEXT
 request_hash   TEXT
 run_id         UUID NULL
 state          TEXT
-response_status INTEGER NULL
-response_body  JSONB NULL
+result_json    JSONB NULL
+error_code     TEXT NULL
 created_at     TIMESTAMPTZ
 completed_at   TIMESTAMPTZ NULL
 PRIMARY KEY (scope, idempotency_key)
 ```
 
 `scope` 由固定单操作员、操作类型和目标 Run 组成。`request_hash` 是规范化请求 JSON 的
-SHA-256。处理规则：
+SHA-256。`result_json` 保存传输无关的最终 Run 快照，`error_code` 只保存稳定错误码；
+HTTP 状态、错误消息和字段详情由 API 根据当前 Run 或错误映射生成。处理规则：
 
 - 同 scope、同 key、同 hash 且已完成时返回保存的首次响应。
 - 同 scope、同 key、不同 hash 返回 `409 IDEMPOTENCY_KEY_CONFLICT`。
 - 同进程正在进行时等待首次请求完成，再返回缓存结果。
 - 跨进程遇到未完成记录时不启动第二次执行，返回
   `409 IDEMPOTENCY_KEY_CONFLICT`；V1 不声称多 worker 幂等调度。
-- 失败响应只在已经形成稳定公开错误后缓存；进程崩溃不会伪造成功结果。
+- 失败只在已经形成稳定错误码后缓存；进程崩溃不会伪造成功结果。
 
 ## 9. API 契约
 

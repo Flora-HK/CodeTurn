@@ -1,6 +1,6 @@
 # ADR-0003：Artifact 内容独立于 Workspace 生命周期
 
-> 状态：Proposed
+> 状态：Accepted
 > 日期：2026-11-28
 
 ## Context
