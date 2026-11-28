@@ -14,6 +14,7 @@ def client_for(
     *,
     api_token: str | None = None,
     ready: bool = True,
+    run_service: RunService | None = None,
 ) -> TestClient:
     async def readiness() -> bool:
         return ready
@@ -26,7 +27,7 @@ def client_for(
     return TestClient(
         create_app(
             settings,
-            cast(RunService, object()),
+            run_service or cast(RunService, object()),
             readiness,
         ),
         raise_server_exceptions=False,
