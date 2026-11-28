@@ -21,6 +21,7 @@ from repairpilot.composition import application_services
 from repairpilot.config.settings import get_settings
 from repairpilot.domain.budgets import RunBudget
 from repairpilot.domain.errors import DomainError
+from repairpilot.evaluation.cli import run_evaluation
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -219,6 +220,31 @@ def resume(
                 idempotency_key=key,
             )
             _echo_model(run_response(result.run))
+
+    _invoke(execute())
+
+
+@app.command("eval")
+def evaluate(
+    suite: Annotated[str, typer.Option("--suite")] = "v1",
+    baseline: Annotated[list[str] | None, typer.Option("--baseline")] = None,
+    provider_profile: Annotated[str, typer.Option("--provider-profile")] = "mock",
+    task: Annotated[list[str] | None, typer.Option("--task")] = None,
+    output_dir: Annotated[Path | None, typer.Option("--output-dir")] = None,
+) -> None:
+    """Run deterministic or real-model repair evaluation."""
+
+    async def execute() -> None:
+        _, json_path, markdown_path = await run_evaluation(
+            get_settings(),
+            suite=suite,
+            baselines=tuple(baseline or ("b0", "b1", "b2")),
+            provider_profile=provider_profile,
+            task_ids=tuple(task or ()),
+            output_dir=output_dir,
+        )
+        typer.echo(str(json_path))
+        typer.echo(str(markdown_path))
 
     _invoke(execute())
 
