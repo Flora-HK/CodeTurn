@@ -24,9 +24,14 @@ class Checkpoint(DomainModel):
 
 
 class RunCheckpointView(Protocol):
-    id: UUID
-    workspace_ref: WorkspaceRef
-    last_event_sequence: int
+    @property
+    def id(self) -> UUID: ...
+
+    @property
+    def workspace_ref(self) -> WorkspaceRef: ...
+
+    @property
+    def last_event_sequence(self) -> int: ...
 
 
 def validate_checkpoint_for_resume(

@@ -271,7 +271,7 @@ migrations/
 - [x] 先用持久化形态的 Event Fixture 写 Replay/Resume 测试，确认 RED。
 - [x] 实现严格事件扫描；未完成 `TOOL_STARTED` 抛 `CHECKPOINT_INVALID`，不尝试重试。
 - [x] 修改 EventJournal 起始序号；实现 `resume` 主循环入口，共享原 Loop 执行逻辑。
-- [ ] 验证 RUN_RESUMED 后第一个新 Event 序号为 previous+1。
+- [x] 验证 RUN_RESUMED 后第一个新 Event 序号为 previous+1。
 - [x] 运行 Unit/Component；提交：`feat(resume): 从持久化事件重建并继续 Run`
 
 ### Task 7: 实现 Application RunRecoveryService 与租约心跳
@@ -296,11 +296,11 @@ migrations/
 - `test_database_error_mapping_hides_connection_details`
 
 **TDD 步骤：**
-- [ ] 用真实 Domain 对象和内存 Fake Stores 写恢复编排失败测试。
-- [ ] 实现可取消 LeaseKeeper，确保续租失败时停止执行，不继续无租约运行。
-- [ ] 恢复顺序固定为 validate -> acquire -> attach -> replay -> RUN_RESUMED -> loop -> release。
-- [ ] 只使用 ArtifactStore 读取 Summary，不向日志输出内容。
-- [ ] 运行 Component 及架构门禁；提交：`feat(recovery): 编排租约与持续 Run 恢复`
+- [x] 用真实 Domain 对象和内存 Fake Stores 写恢复编排失败测试。
+- [x] 实现可取消 LeaseKeeper，确保续租失败时停止执行，不继续无租约运行。
+- [x] 恢复顺序固定为 validate -> acquire -> attach -> replay -> RUN_RESUMED -> loop -> release。
+- [x] 只使用 ArtifactStore 读取 Summary，不向日志输出内容。
+- [x] 运行 Component 及架构门禁；提交：`feat(recovery): 编排租约与持续 Run 恢复`
 
 ### Task 8: PostgreSQL 与 Workspace 真实恢复集成
 
