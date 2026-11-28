@@ -20,6 +20,7 @@
 | [testing-and-evaluation.md](engineering/testing-and-evaluation.md) | 测试分层、评测协议、质量门禁和完成标准 |
 | [roadmap.md](engineering/roadmap.md) | 当前版本、阶段目标和后续扩展边界 |
 | [reference-learning-and-reuse.md](engineering/reference-learning-and-reuse.md) | 五个参考项目的学习范围、许可证和代码复用流程 |
+| [reference-project-catalog_v1_2026-11-28.md](engineering/reference-project-catalog_v1_2026-11-28.md) | 原有五个项目与额外 Agent 项目的地址、机制、适用版本和禁止照搬范围 |
 
 ## 架构决策
 
