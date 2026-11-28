@@ -72,3 +72,31 @@ def test_event_journal_propagates_sequence_conflict() -> None:
             await second.append(EventType.RUN_STARTED, EmptyPayload())
 
     asyncio.run(scenario())
+
+
+def test_event_journal_continues_from_existing_sequence() -> None:
+    async def scenario() -> None:
+        run_id = UUID("00000000-0000-4000-8000-000000000200")
+        store = InMemoryEventStore()
+        seeded = EventJournal(
+            run_id=run_id,
+            event_store=store,
+            clock=lambda: FIXED_TIME,
+            id_factory=fixed_ids(),
+        )
+        await seeded.append(EventType.RUN_STARTED, EmptyPayload())
+
+        resumed = EventJournal(
+            run_id=run_id,
+            event_store=store,
+            clock=lambda: FIXED_TIME,
+            id_factory=fixed_ids(),
+            start_sequence=1,
+        )
+        await resumed.append(EventType.RUN_STARTED, EmptyPayload())
+        events = await store.list_events(run_id)
+
+        assert [event.sequence for event in events] == [1, 2]
+        assert resumed.last_sequence == 2
+
+    asyncio.run(scenario())

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -56,7 +56,7 @@ from repairpilot.runtime.context_models import (
 )
 from repairpilot.runtime.context_policy import ContextCompactionPolicy
 from repairpilot.runtime.event_journal import EventJournal
-from repairpilot.runtime.loop_state import CheckpointWriter
+from repairpilot.runtime.loop_state import CheckpointWriter, LoopState
 from repairpilot.runtime.stop_policy import LoopStop, StopPolicy
 from repairpilot.runtime.token_estimator import TokenEstimator
 from repairpilot.runtime.tooling import CompletionValidator
@@ -123,47 +123,73 @@ class AgentLoop:
         self.checkpoint_writer = checkpoint_writer
         self._next_checkpoint_version = next_checkpoint_version
 
-    async def run(self, run: AgentRun) -> AgentRun:
-        if run.status is not RunStatus.CREATED:
-            raise InvalidTransition("agent loop requires a created run")
-        if run.workspace_ref.state is not WorkspaceState.READY:
-            raise InvalidTransition("agent loop requires a ready workspace")
+    async def run(
+        self,
+        run: AgentRun,
+        *,
+        _resume_state: LoopState | None = None,
+    ) -> AgentRun:
+        if _resume_state is None:
+            if run.status is not RunStatus.CREATED:
+                raise InvalidTransition("agent loop requires a created run")
+            if run.workspace_ref.state is not WorkspaceState.READY:
+                raise InvalidTransition("agent loop requires a ready workspace")
 
-        started_at = self.clock()
-        usage = run.budget_usage
-        observations: tuple[Observation, ...] = ()
-        records: tuple[ContextToolRecord, ...] = ()
-        summary: ContextSummary | None = None
-        summary_artifact_id: UUID | None = None
-        completed_tool_call_ids: set[UUID] = set()
-        last_test_status = TestStatus.UNKNOWN
-        journal = EventJournal(
-            run_id=run.id,
-            event_store=self.event_store,
-            clock=self.clock,
-            id_factory=self.id_factory,
-        )
-        await journal.append(
-            EventType.RUN_CREATED,
-            RunCreatedPayload(spec=run.spec, budget=run.budget),
-        )
-        run = transition_run(
-            run,
-            RunStatus.RUNNING,
-            at=self.clock(),
-            expected_version=run.version,
-        )
-        await journal.append(EventType.RUN_STARTED, EmptyPayload())
-        await self._write_checkpoint(
-            run,
-            usage,
-            journal,
-            observations,
-            records,
-            summary_artifact_id,
-            completed_tool_call_ids,
-            last_test_status,
-        )
+            started_at = self.clock()
+            usage = run.budget_usage
+            observations: tuple[Observation, ...] = ()
+            records: tuple[ContextToolRecord, ...] = ()
+            summary: ContextSummary | None = None
+            summary_artifact_id: UUID | None = None
+            completed_tool_call_ids: set[UUID] = set()
+            last_test_status = TestStatus.UNKNOWN
+            journal = EventJournal(
+                run_id=run.id,
+                event_store=self.event_store,
+                clock=self.clock,
+                id_factory=self.id_factory,
+            )
+            await journal.append(
+                EventType.RUN_CREATED,
+                RunCreatedPayload(spec=run.spec, budget=run.budget),
+            )
+            run = transition_run(
+                run,
+                RunStatus.RUNNING,
+                at=self.clock(),
+                expected_version=run.version,
+            )
+            await journal.append(EventType.RUN_STARTED, EmptyPayload())
+            await self._write_checkpoint(
+                run,
+                usage,
+                journal,
+                observations,
+                records,
+                summary_artifact_id,
+                completed_tool_call_ids,
+                last_test_status,
+            )
+        else:
+            if run.status is not RunStatus.RUNNING:
+                raise InvalidTransition("resume requires a running run")
+            if run.workspace_ref.state is not WorkspaceState.READY:
+                raise InvalidTransition("resume requires a ready workspace")
+            started_at = self.clock() - timedelta(seconds=run.budget_usage.elapsed_seconds)
+            usage = run.budget_usage
+            observations = _resume_state.observations
+            records = _resume_state.records
+            summary = _resume_state.context_summary
+            summary_artifact_id = _resume_state.context_summary_artifact_id
+            completed_tool_call_ids = set(_resume_state.completed_tool_call_ids)
+            last_test_status = _resume_state.last_test_status
+            journal = EventJournal(
+                run_id=run.id,
+                event_store=self.event_store,
+                clock=self.clock,
+                id_factory=self.id_factory,
+                start_sequence=run.last_event_sequence,
+            )
 
         while True:
             now = self.clock()
@@ -664,6 +690,9 @@ class AgentLoop:
             )
             if stop is not None:
                 return await self._fail(run, usage, journal, stop)
+
+    async def resume(self, run: AgentRun, state: LoopState) -> AgentRun:
+        return await self.run(run, _resume_state=state)
 
     async def _write_checkpoint(
         self,

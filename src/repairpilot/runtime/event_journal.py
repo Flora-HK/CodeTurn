@@ -68,12 +68,15 @@ class EventJournal:
         event_store: EventStore,
         clock: Clock,
         id_factory: IdFactory,
+        start_sequence: int = 0,
     ) -> None:
+        if start_sequence < 0:
+            raise ValueError("start_sequence cannot be negative")
         self._run_id = run_id
         self._event_store = event_store
         self._clock = clock
         self._id_factory = id_factory
-        self._last_sequence = 0
+        self._last_sequence = start_sequence
 
     @property
     def last_sequence(self) -> int:

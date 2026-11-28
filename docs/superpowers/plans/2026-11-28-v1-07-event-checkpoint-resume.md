@@ -268,11 +268,11 @@ migrations/
 - `test_resume_terminal_run_is_rejected`
 
 **TDD 步骤：**
-- [ ] 先用持久化形态的 Event Fixture 写 Replay/Resume 测试，确认 RED。
-- [ ] 实现严格事件扫描；未完成 `TOOL_STARTED` 抛 `CHECKPOINT_INVALID`，不尝试重试。
-- [ ] 修改 EventJournal 起始序号；实现 `resume` 主循环入口，共享原 Loop 执行逻辑。
+- [x] 先用持久化形态的 Event Fixture 写 Replay/Resume 测试，确认 RED。
+- [x] 实现严格事件扫描；未完成 `TOOL_STARTED` 抛 `CHECKPOINT_INVALID`，不尝试重试。
+- [x] 修改 EventJournal 起始序号；实现 `resume` 主循环入口，共享原 Loop 执行逻辑。
 - [ ] 验证 RUN_RESUMED 后第一个新 Event 序号为 previous+1。
-- [ ] 运行 Unit/Component；提交：`feat(resume): 从持久化事件重建并继续 Run`
+- [x] 运行 Unit/Component；提交：`feat(resume): 从持久化事件重建并继续 Run`
 
 ### Task 7: 实现 Application RunRecoveryService 与租约心跳
 
