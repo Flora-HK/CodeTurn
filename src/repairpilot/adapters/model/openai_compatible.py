@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import Any, Literal
 
 import httpx
 
@@ -31,6 +32,8 @@ class OpenAICompatibleProvider:
         api_key: str,
         model: str,
         temperature: float = 0.0,
+        thinking: Literal["enabled", "disabled"] | None = None,
+        json_mode: bool = False,
         timeout_seconds: float = 60.0,
         input_cost_per_million_usd: Decimal | None = None,
         output_cost_per_million_usd: Decimal | None = None,
@@ -43,13 +46,15 @@ class OpenAICompatibleProvider:
         self._api_key = api_key
         self.model = model
         self._temperature = temperature
+        self._thinking = thinking
+        self._json_mode = json_mode
         self._timeout_seconds = timeout_seconds
         self._input_rate = input_cost_per_million_usd
         self._output_rate = output_cost_per_million_usd
         self._transport = transport
 
     async def generate(self, request: ModelRequest) -> ModelResponse:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {
@@ -65,6 +70,10 @@ class OpenAICompatibleProvider:
             "max_tokens": request.max_output_tokens,
             "stream": False,
         }
+        if self._thinking is not None:
+            payload["thinking"] = {"type": self._thinking}
+        if self._json_mode:
+            payload["response_format"] = {"type": "json_object"}
         try:
             async with httpx.AsyncClient(
                 timeout=self._timeout_seconds,

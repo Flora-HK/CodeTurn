@@ -41,6 +41,24 @@ def test_command_rejects_unlisted_executable() -> None:
         TestCommandPolicy().resolve(run, ())
 
 
+def test_full_configured_command_in_targets_is_treated_as_no_targets() -> None:
+    run = make_run().model_copy(
+        update={
+            "spec": make_run().spec.model_copy(
+                update={"test_command": ("python", "-m", "pytest", "-q")}
+            )
+        }
+    )
+
+    assert (
+        TestCommandPolicy().resolve(
+            run,
+            ("python", "-m", "pytest", "-q"),
+        )
+        == run.spec.test_command
+    )
+
+
 @pytest.mark.parametrize(
     "target",
     [

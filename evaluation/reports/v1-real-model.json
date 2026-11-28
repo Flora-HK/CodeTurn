@@ -1,0 +1,55 @@
+{
+  "baselines": [
+    "b2"
+  ],
+  "provider": {
+    "model": "deepseek-flash",
+    "name": "openai-compatible",
+    "profile": "openai-compatible",
+    "temperature": 0.0
+  },
+  "results": [
+    {
+      "baseline": "b2",
+      "changed_files_correct": true,
+      "cost_usd": null,
+      "duration_ms": 55088,
+      "failure_category": null,
+      "failure_code": null,
+      "input_tokens": 3783,
+      "model_calls": 5,
+      "model_name": "deepseek-flash",
+      "oracle": false,
+      "output_tokens": 293,
+      "patch_applied": true,
+      "patch_artifact_id": "00000000-0000-0000-0000-0000000186a3",
+      "provider_name": "openai-compatible",
+      "status": "COMPLETED",
+      "task_id": "null-guard",
+      "test_passed": true,
+      "tool_calls": 4,
+      "trace": [
+        "action:TOOL_CALL:list_files:keys=path,recursive",
+        "policy:ALLOW:list_files:ALLOW",
+        "action:TOOL_CALL:read_file:keys=path",
+        "policy:ALLOW:read_file:ALLOW",
+        "action:TOOL_CALL:apply_patch:keys=unified_diff",
+        "policy:ALLOW:apply_patch:ALLOW",
+        "action:TOOL_CALL:run_tests:keys=targets,timeout_seconds",
+        "test_targets:python,-m,pytest,-q",
+        "policy:ALLOW:run_tests:ALLOW",
+        "action:FINISH:-:keys="
+      ]
+    }
+  ],
+  "started_at": "2026-11-28T11:26:44.844879+00:00",
+  "suite": "v1",
+  "summary": {
+    "completed": 1,
+    "completion_rate": 1.0,
+    "cost_usd": null,
+    "input_tokens": 3783,
+    "output_tokens": 293,
+    "total": 1
+  }
+}

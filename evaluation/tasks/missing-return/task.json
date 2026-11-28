@@ -4,10 +4,10 @@
   ],
   "budget": {
     "max_cost_usd": "1.00",
-    "max_input_tokens": 20000,
+    "max_input_tokens": 30000,
     "max_output_tokens": 4000,
-    "max_steps": 6,
-    "max_tool_calls": 6,
+    "max_steps": 10,
+    "max_tool_calls": 10,
     "max_wall_time_seconds": 600,
     "no_progress_limit": 3
   },

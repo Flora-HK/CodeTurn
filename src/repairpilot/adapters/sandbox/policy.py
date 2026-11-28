@@ -29,6 +29,8 @@ class TestCommandPolicy:
         command = run.spec.test_command
         if not any(command[: len(prefix)] == prefix for prefix in self._prefixes):
             raise ToolDenied("test command is not allowed")
+        if targets == command:
+            targets = ()
         validated = tuple(self._validate_target(target) for target in targets)
         return (*command, *validated)
 

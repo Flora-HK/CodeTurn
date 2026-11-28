@@ -59,7 +59,7 @@ def test_unknown_and_invalid_tools_are_denied_with_stable_codes() -> None:
     registry = make_registry()
     unknown = registry.prepare(action("shell", {}), make_run())
     invalid = registry.prepare(
-        action("read_file", {"path": "src/a.py"}),
+        action("read_file", {"path": "src/a.py", "end_line": 0}),
         make_run(),
     )
     assert unknown.error_code is ErrorCode.TOOL_NOT_FOUND

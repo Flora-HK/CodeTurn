@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TASK_ROOT = ROOT / "evaluation" / "tasks"
 
 DEFAULT_BUDGET = {
-    "max_steps": 6,
-    "max_tool_calls": 6,
-    "max_input_tokens": 20_000,
+    "max_steps": 10,
+    "max_tool_calls": 10,
+    "max_input_tokens": 30_000,
     "max_output_tokens": 4_000,
     "max_cost_usd": "1.00",
     "max_wall_time_seconds": 600,
@@ -143,7 +143,7 @@ TASKS = (
         "stable-dedup",
         "LOGIC",
         "Deduplicate while preserving order.",
-        "def solve(values: list[str]) -> list[str]:\n    return list(set(values))\n",
+        "def solve(values: list[str]) -> list[str]:\n    return sorted(set(values))\n",
         "def solve(values: list[str]) -> list[str]:\n    return list(dict.fromkeys(values))\n",
         py_test("solve", '    assert solve(["b", "a", "b"]) == ["b", "a"]\n'),
     ),

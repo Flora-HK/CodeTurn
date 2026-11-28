@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     model_api_key: SecretStr | None = None
     model_name: str | None = None
     model_temperature: float = Field(default=0.0, ge=0, le=2)
+    model_thinking: Literal["enabled", "disabled"] | None = None
+    model_json_mode: bool = False
     model_timeout_seconds: float = Field(default=60.0, gt=0)
     model_input_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
     model_output_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)

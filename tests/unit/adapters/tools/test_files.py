@@ -60,6 +60,20 @@ def test_list_files_is_sorted_and_respects_entry_limit(tmp_path: Path) -> None:
     assert result.made_progress is True
 
 
+def test_list_files_root_only_returns_allowed_subtree(tmp_path: Path) -> None:
+    handlers, _, repo = handlers_for(tmp_path)
+    (repo / "src").mkdir()
+    (repo / "src" / "allowed.py").write_text("allowed\n", encoding="utf-8")
+    (repo / "outside.py").write_text("outside\n", encoding="utf-8")
+    run = make_run().model_copy(
+        update={"spec": make_run().spec.model_copy(update={"allowed_paths": ("src/",)})}
+    )
+
+    result = asyncio.run(handlers.list_files(ListFilesArguments(path=".", recursive=True), run))
+
+    assert {entry.path for entry in result.entries} == {"src", "src/allowed.py"}
+
+
 def test_list_files_hides_dot_entries_and_git_by_default(tmp_path: Path) -> None:
     handlers, run, repo = handlers_for(tmp_path)
     (repo / "visible.py").write_text("visible\n", encoding="utf-8")
@@ -133,6 +147,21 @@ def test_read_file_returns_requested_lines_and_truncation_flag(tmp_path: Path) -
     assert result.end_line == 3
     assert result.truncated is False
     assert result.made_progress is True
+
+
+def test_read_file_defaults_to_at_most_500_lines(tmp_path: Path) -> None:
+    handlers, run, repo = handlers_for(tmp_path)
+    (repo / "value.py").write_text(
+        "".join(f"line_{index} = {index}\n" for index in range(1, 502)),
+        encoding="utf-8",
+    )
+
+    result = asyncio.run(handlers.read_file(ReadFileArguments(path="value.py"), run))
+
+    assert result.start_line == 1
+    assert result.end_line == 500
+    assert "line_500" in result.content
+    assert "line_501" not in result.content
 
 
 def test_file_handlers_reject_escape_before_opening(tmp_path: Path) -> None:

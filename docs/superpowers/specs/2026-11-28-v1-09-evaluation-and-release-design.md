@@ -46,6 +46,8 @@ REPAIRPILOT_MODEL_BASE_URL
 REPAIRPILOT_MODEL_API_KEY
 REPAIRPILOT_MODEL_NAME
 REPAIRPILOT_MODEL_TEMPERATURE
+REPAIRPILOT_MODEL_THINKING
+REPAIRPILOT_MODEL_JSON_MODE
 REPAIRPILOT_MODEL_TIMEOUT_SECONDS
 REPAIRPILOT_MODEL_INPUT_COST_PER_MILLION_USD
 REPAIRPILOT_MODEL_OUTPUT_COST_PER_MILLION_USD
@@ -63,6 +65,7 @@ REPAIRPILOT_MODEL_OUTPUT_COST_PER_MILLION_USD
 
 - `POST <base_url>/chat/completions`。
 - 请求使用现有 `ModelRequest.messages`、`temperature` 和 `max_tokens`。
+- 可选的 `thinking` 开关用于兼容默认开启思考模式的服务；它与供应商绑定解耦。
 - 响应读取 `choices[0].message.content` 与 `usage.prompt_tokens/completion_tokens`。
 - 模型名来自配置或响应的 `model` 字段。
 - 错误映射到现有 `ModelProvider` 失败路径，不新增供应商 SDK 依赖。

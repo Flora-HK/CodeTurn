@@ -422,6 +422,8 @@ def provider_for_profile(settings: Settings, profile: str) -> ModelProvider:
         api_key=settings.model_api_key.get_secret_value(),
         model=settings.model_name,
         temperature=settings.model_temperature,
+        thinking=settings.model_thinking,
+        json_mode=settings.model_json_mode,
         timeout_seconds=settings.model_timeout_seconds,
         input_cost_per_million_usd=settings.model_input_cost_per_million_usd,
         output_cost_per_million_usd=settings.model_output_cost_per_million_usd,

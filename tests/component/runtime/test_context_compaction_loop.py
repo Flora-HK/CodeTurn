@@ -266,7 +266,7 @@ def test_context_over_budget_after_compaction_fails_before_provider_call() -> No
             summary_writer=writer,
             compaction_policy=compacting_policy(),
         )
-        result = await loop.run(make_run(max_input_tokens=300))
+        result = await loop.run(make_run(max_input_tokens=600))
 
         assert result.failure_code is ErrorCode.BUDGET_EXHAUSTED
         assert len(provider.requests) == 3

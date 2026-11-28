@@ -35,6 +35,8 @@ def provider(
         api_key="secret-model-key",
         model="generic-model",
         timeout_seconds=5,
+        thinking="disabled",
+        json_mode=True,
         input_cost_per_million_usd=Decimal("1.00"),
         output_cost_per_million_usd=Decimal("2.00"),
         transport=httpx.MockTransport(handler),
@@ -64,6 +66,8 @@ def test_request_and_response_mapping() -> None:
     body = cast(dict[str, Any], captured["body"])
     assert body["model"] == "generic-model"
     assert body["temperature"] == 0.2
+    assert body["thinking"] == {"type": "disabled"}
+    assert body["response_format"] == {"type": "json_object"}
     assert body["max_tokens"] == 321
     assert body["messages"][1]["content"] == "private prompt"
     assert response.content == '{"type":"FINISH"}'

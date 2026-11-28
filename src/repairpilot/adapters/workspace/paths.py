@@ -25,7 +25,7 @@ class WorkspacePathGuard:
         if not self._root.is_dir():
             raise WorkspaceEscape("workspace root is not a directory")
         self._allowed = tuple(
-            self._resolve_lexical(value, allow_dot=False) for value in allowed_paths
+            self._resolve_lexical(value.rstrip("/"), allow_dot=False) for value in allowed_paths
         )
 
     def resolve_file(self, path: str) -> Path:
@@ -35,6 +35,9 @@ class WorkspacePathGuard:
         return candidate
 
     def resolve_directory(self, path: str) -> Path:
+        if path == ".":
+            self._ensure_no_symlinks((".",))
+            return self._root
         candidate = self._resolve_existing(path, allow_dot=True)
         if not candidate.is_dir() or candidate.is_symlink():
             raise WorkspaceEscape("workspace path is not a directory")
@@ -73,6 +76,13 @@ class WorkspacePathGuard:
         resolved = path.resolve(strict=False)
         self._ensure_contained(resolved)
         return resolved.relative_to(self._root).as_posix()
+
+    def is_allowed(self, path: Path) -> bool:
+        try:
+            self._ensure_allowed(path.resolve(strict=False))
+        except WorkspaceEscape:
+            return False
+        return True
 
     def _resolve_existing(self, value: str, *, allow_dot: bool) -> Path:
         parts = self._validate_parts(value, allow_dot=allow_dot)

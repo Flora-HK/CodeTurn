@@ -19,7 +19,14 @@ from repairpilot.domain.enums import (
     RunStatus,
     TestStatus,
 )
-from repairpilot.domain.events import AgentEvent, ObservationRecordedEvent
+from repairpilot.domain.events import (
+    ActionParsedEvent,
+    AgentEvent,
+    ModelRespondedEvent,
+    ObservationRecordedEvent,
+    PolicyDecidedEvent,
+    ToolFailedEvent,
+)
 from repairpilot.domain.model import ModelMessage, ModelRequest
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.tooling import Observation
@@ -65,6 +72,8 @@ class BaselineResult:
     oracle: bool
     provider_name: str | None = None
     model_name: str | None = None
+    failure_code: str | None = None
+    trace: tuple[str, ...] = ()
 
 
 async def run_b0(workspace: EvaluationWorkspace) -> BaselineResult:
@@ -241,6 +250,16 @@ async def run_b2(
     test_exit = raw_exit_code if isinstance(raw_exit_code, int) else 1
     passed = result.status is RunStatus.COMPLETED and test_exit == 0
     changed_correct = set(changed_paths).issubset(set(workspace.fixture.task.allowed_paths))
+    model_costs = tuple(
+        event.payload.cost_usd
+        for event in event_store.events
+        if isinstance(event, ModelRespondedEvent)
+    )
+    cost_usd = (
+        sum((cost for cost in model_costs if cost is not None), Decimal("0"))
+        if model_costs and all(cost is not None for cost in model_costs)
+        else None
+    )
     return BaselineResult(
         task_id=workspace.fixture.task.id,
         baseline="b2",
@@ -260,11 +279,13 @@ async def run_b2(
         tool_calls=result.tool_call_count,
         input_tokens=result.budget_usage.input_tokens,
         output_tokens=result.budget_usage.output_tokens,
-        cost_usd=result.budget_usage.cost_usd,
+        cost_usd=cost_usd,
         duration_ms=max(int((time.monotonic() - started) * 1_000), 0),
         oracle=False,
         provider_name=_provider_value(provider, "name", "provider"),
         model_name=_provider_value(provider, "model", "unknown"),
+        failure_code=result.failure_code.value if result.failure_code else None,
+        trace=_event_trace(event_store.events),
     )
 
 
@@ -413,6 +434,29 @@ def _failure_category(code: str | None) -> str:
         "NO_PROGRESS": "NO_PROGRESS",
         "SANDBOX_UNAVAILABLE": "SANDBOX_ENVIRONMENT",
     }.get(code or "", "UNKNOWN")
+
+
+def _event_trace(events: list[AgentEvent]) -> tuple[str, ...]:
+    trace: list[str] = []
+    for event in events:
+        if isinstance(event, ActionParsedEvent):
+            action = event.payload.action
+            argument_keys = ",".join(sorted(getattr(action, "arguments", {}).keys()))
+            trace.append(
+                f"action:{action.type}:{getattr(action, 'tool_name', '-')}:keys={argument_keys}"
+            )
+            if isinstance(action, ToolCallAction) and action.tool_name == "run_tests":
+                raw_targets = action.arguments.get("targets", [])
+                if isinstance(raw_targets, list):
+                    trace.append("test_targets:" + ",".join(str(item) for item in raw_targets))
+        elif isinstance(event, PolicyDecidedEvent):
+            trace.append(
+                f"policy:{event.payload.decision.value}:"
+                f"{event.payload.tool_name}:{event.payload.reason_code}"
+            )
+        elif isinstance(event, ToolFailedEvent):
+            trace.append(f"tool_failed:{event.payload.tool_name}:{event.payload.error_code.value}")
+    return tuple(trace)
 
 
 class _MemoryEventStore:

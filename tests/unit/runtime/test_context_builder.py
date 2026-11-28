@@ -36,6 +36,11 @@ def test_context_is_stable_and_keeps_record_order() -> None:
     )
     assert request.temperature == 0.0
     assert request.max_output_tokens == 500
+    system = request.messages[0].content
+    assert "TOOL_CALL" in system
+    assert "FINISH" in system
+    assert "apply_patch" in system
+    assert "run_tests" in system
 
 
 def test_context_builder_uses_configured_temperature() -> None:

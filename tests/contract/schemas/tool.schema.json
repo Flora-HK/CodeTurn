@@ -269,9 +269,17 @@
       "additionalProperties": false,
       "properties": {
         "end_line": {
-          "minimum": 1,
-          "title": "End Line",
-          "type": "integer"
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Line"
         },
         "path": {
           "maxLength": 1024,
@@ -287,8 +295,7 @@
         }
       },
       "required": [
-        "path",
-        "end_line"
+        "path"
       ],
       "title": "ReadFileArguments",
       "type": "object"

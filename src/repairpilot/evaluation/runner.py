@@ -169,6 +169,7 @@ def _report_payload(run: EvaluationRun) -> dict[str, object]:
             "patch_applied": result.patch_applied,
             "changed_files_correct": result.changed_files_correct,
             "failure_category": result.failure_category,
+            "failure_code": result.failure_code,
             "patch_artifact_id": (
                 str(result.patch_artifact_id) if result.patch_artifact_id else None
             ),
@@ -181,6 +182,7 @@ def _report_payload(run: EvaluationRun) -> dict[str, object]:
             "oracle": result.oracle,
             "provider_name": result.provider_name,
             "model_name": result.model_name,
+            "trace": list(result.trace),
         }
         for result in run.results
     ]

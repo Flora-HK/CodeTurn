@@ -53,13 +53,13 @@ class SearchCodeResult(ToolResultBase):
 class ReadFileArguments(DomainModel):
     path: WorkspacePath
     start_line: int = Field(default=1, ge=1)
-    end_line: int = Field(ge=1)
+    end_line: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def validate_range(self) -> ReadFileArguments:
-        if self.end_line < self.start_line:
+        if self.end_line is not None and self.end_line < self.start_line:
             raise ValueError("end_line must be >= start_line")
-        if self.end_line - self.start_line + 1 > 500:
+        if self.end_line is not None and self.end_line - self.start_line + 1 > 500:
             raise ValueError("line range cannot exceed 500")
         return self
 

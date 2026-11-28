@@ -58,6 +58,8 @@ def test_openai_compatible_settings_keep_api_key_secret() -> None:
         model_api_key="secret-model-key",
         model_name="generic-model",
         model_temperature=0.2,
+        model_thinking="disabled",
+        model_json_mode=True,
         model_input_cost_per_million_usd="1.25",
         model_output_cost_per_million_usd="5.00",
     )
@@ -65,6 +67,8 @@ def test_openai_compatible_settings_keep_api_key_secret() -> None:
     assert settings.model_base_url == "https://model.example/v1"
     assert settings.model_name == "generic-model"
     assert settings.model_temperature == 0.2
+    assert settings.model_thinking == "disabled"
+    assert settings.model_json_mode is True
     assert settings.model_api_key is not None
     assert "secret-model-key" not in repr(settings)
 

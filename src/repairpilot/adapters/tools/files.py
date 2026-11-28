@@ -40,7 +40,8 @@ class WorkspaceReadHandlers:
         paths = base.rglob("*") if arguments.recursive else base.iterdir()
         entries: list[FileEntry] = []
         truncated = False
-        for path in sorted(paths, key=lambda item: guard.relative(item)):
+        allowed = (path for path in paths if guard.is_allowed(path))
+        for path in sorted(allowed, key=lambda item: guard.relative(item)):
             relative = guard.relative(path)
             parts = Path(relative).parts
             if any(part in _ALWAYS_HIDDEN for part in parts):
@@ -82,7 +83,8 @@ class WorkspaceReadHandlers:
         matches: list[CodeMatch] = []
         truncated = False
 
-        for path in sorted(base.glob(pattern), key=lambda item: guard.relative(item)):
+        allowed = (path for path in base.glob(pattern) if guard.is_allowed(path))
+        for path in sorted(allowed, key=lambda item: guard.relative(item)):
             if not path.is_file() or path.is_symlink():
                 continue
             relative = guard.relative(path)
@@ -141,7 +143,8 @@ class WorkspaceReadHandlers:
             lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
         except UnicodeDecodeError as exc:
             raise ValueError("file is not UTF-8 text") from exc
-        selected = lines[arguments.start_line - 1 : arguments.end_line]
+        end_line = arguments.end_line or min(arguments.start_line + 499, len(lines))
+        selected = lines[arguments.start_line - 1 : end_line]
         content = "".join(selected)
         truncated = len(content) > 200_000
         if truncated:
