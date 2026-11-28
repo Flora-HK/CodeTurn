@@ -91,3 +91,9 @@ class AgentArtifactRow(SQLModel, table=True):
     sha256: str = Field(sa_column=Column(String(64), nullable=False))
     storage_ref: str = Field(sa_column=Column(String(1024), nullable=False))
     created_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+
+
+AGENT_RUNS_TABLE = metadata.tables["agent_runs"]
+AGENT_EVENTS_TABLE = metadata.tables["agent_events"]
+AGENT_CHECKPOINTS_TABLE = metadata.tables["agent_checkpoints"]
+AGENT_ARTIFACTS_TABLE = metadata.tables["agent_artifacts"]

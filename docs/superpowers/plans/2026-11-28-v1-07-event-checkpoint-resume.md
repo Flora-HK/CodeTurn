@@ -170,11 +170,11 @@ migrations/
 - `test_checkpoint_versions_are_monotonic`
 
 **TDD 步骤：**
-- [ ] 使用隔离 schema 和真实 PostgreSQL 写测试；先确认 Store 类不存在。
-- [ ] 实现 Run 序列化/反序列化和乐观更新；不得用 ORM Row 泄漏到 Domain。
-- [ ] 实现 Event append/read 和 Checkpoint 验证；数据库唯一约束与业务校验同时生效。
-- [ ] 测试事务回滚后无部分 Event/Checkpoint。
-- [ ] 运行目标 DB 测试、Ruff、ty、Pyright；提交：`feat(db): 实现 Run 与 Event 持久化`
+- [x] 使用隔离 schema 和真实 PostgreSQL 写测试；先确认 Store 类不存在。
+- [x] 实现 Run 序列化/反序列化和乐观更新；不得用 ORM Row 泄漏到 Domain。
+- [x] 实现 Event append/read 和 Checkpoint 验证；数据库唯一约束与业务校验同时生效。
+- [x] 测试事务回滚后无部分 Event/Checkpoint。
+- [x] 运行目标 DB 测试、Ruff、ty、Pyright；提交：`feat(db): 实现 Run 与 Event 持久化`
 
 ### Task 4: 实现租约、Artifact 持久化与 Workspace 重连
 

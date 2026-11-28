@@ -1,26 +1,12 @@
 import asyncio
-import os
-import subprocess
 
 import pytest
 from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from tests.integration.database.conftest import DATABASE_URL
+from tests.integration.database.conftest import DATABASE_URL, alembic
 
 pytestmark = pytest.mark.integration
-
-
-def alembic(*args: str) -> None:
-    env = {**os.environ, "REPAIRPILOT_DATABASE_URL": DATABASE_URL}
-    subprocess.run(
-        ("uv", "run", "alembic", *args),
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        env=env,
-    )
 
 
 async def table_names() -> set[str]:
@@ -41,6 +27,7 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_checkpoints",
         "agent_artifacts",
     } & asyncio.run(table_names())
+    alembic("upgrade", "head")
 
     alembic("upgrade", "head")
     assert {

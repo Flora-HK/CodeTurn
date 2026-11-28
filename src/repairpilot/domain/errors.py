@@ -74,3 +74,19 @@ class ToolTimeout(DomainError):
 
 class ToolDenied(DomainError):
     code = ErrorCode.TOOL_DENIED
+
+
+class RunVersionConflict(DomainError):
+    code = ErrorCode.RUN_VERSION_CONFLICT
+
+
+class RunLeaseConflict(DomainError):
+    code = ErrorCode.RUN_LEASE_CONFLICT
+
+
+class RunNotResumable(DomainError):
+    code = ErrorCode.RUN_NOT_RESUMABLE
+
+
+class DatabaseUnavailable(DomainError):
+    code = ErrorCode.DATABASE_UNAVAILABLE
