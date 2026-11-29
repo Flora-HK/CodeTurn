@@ -38,7 +38,7 @@ describe('RunTimeline', () => {
     expect(screen.getByText('MODEL_REQUESTED')).toBeVisible()
     expect(screen.queryByText('CHECKPOINT_SAVED')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('checkbox', { name: /diagnostics/i }))
+    await user.click(screen.getByRole('checkbox', { name: /诊断事件/i }))
 
     expect(screen.getByText('CHECKPOINT_SAVED')).toBeVisible()
   })

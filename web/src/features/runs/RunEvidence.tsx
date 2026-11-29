@@ -18,13 +18,13 @@ export function RunEvidence({
   return (
     <section className="console-panel overflow-hidden">
       <div className="border-b border-slate-800 px-4 py-3">
-        <h2 className="text-sm font-semibold text-slate-200">Evidence</h2>
+        <h2 className="text-sm font-semibold text-slate-200">交付证据</h2>
         <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
-          Patch, test logs and trace artifacts
+          补丁、测试日志与轨迹产物
         </p>
       </div>
       {artifacts.length === 0 ? (
-        <p className="p-5 text-sm text-slate-500">No artifacts have been recorded yet.</p>
+        <p className="p-5 text-sm text-slate-500">尚未记录任何产物。</p>
       ) : (
         <ul className="divide-y divide-slate-800">
           {artifacts.map((artifact) => {
@@ -47,7 +47,7 @@ export function RunEvidence({
                   {artifact.media_type.startsWith('text/') || artifact.kind === 'PATCH' ? (
                     <button type="button" className="console-button console-button-small" onClick={() => setSelected(artifact)}>
                       <Eye className="size-3.5" aria-hidden="true" />
-                      Preview
+                      预览
                     </button>
                   ) : null}
                   <button
@@ -56,7 +56,7 @@ export function RunEvidence({
                     onClick={() => void downloadArtifact(runId, artifact)}
                   >
                     <Download className="size-3.5" aria-hidden="true" />
-                    Download
+                    下载
                   </button>
                 </div>
               </li>
@@ -104,21 +104,21 @@ function ArtifactPreview({
           <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-5 py-4">
             <div>
               <Dialog.Title className="text-sm font-semibold text-slate-100">
-                {artifact?.kind ?? 'Artifact'} preview
+                {artifact?.kind ?? '产物'}预览
               </Dialog.Title>
               <Dialog.Description className="mt-1 font-mono text-[10px] text-slate-500">
                 {artifact?.artifact_id}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <button type="button" className="icon-button" aria-label="Close artifact preview">
+              <button type="button" className="icon-button" aria-label="关闭产物预览">
                 <X className="size-4" aria-hidden="true" />
               </button>
             </Dialog.Close>
           </div>
           <div className="min-h-48 flex-1 overflow-auto bg-[#070d19] p-5">
             {loading ? (
-              <p className="text-sm text-slate-500">Loading artifact preview…</p>
+              <p className="text-sm text-slate-500">正在加载产物预览…</p>
             ) : (
               <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-5 text-slate-300">
                 {content}

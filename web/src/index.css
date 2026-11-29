@@ -3,7 +3,8 @@
 @import 'tailwindcss';
 
 :root {
-  font-family: 'IBM Plex Sans Variable', ui-sans-serif, sans-serif;
+  font-family: 'IBM Plex Sans Variable', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC',
+    ui-sans-serif, sans-serif;
   color: #e2e8f0;
   background: #08101f;
   font-synthesis: none;

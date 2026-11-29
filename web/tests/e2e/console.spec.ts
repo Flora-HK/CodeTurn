@@ -108,7 +108,7 @@ test.beforeEach(async ({ page }) => {
 test('operator can inspect run list and evidence timeline', async ({ page }, testInfo) => {
   await page.goto('/runs')
   await expect(
-    page.getByRole('heading', { name: /read the execution/i }),
+    page.getByRole('heading', { name: /看见执行过程/ }),
   ).toBeVisible()
   await expect(page.getByText(run.task_summary)).toBeVisible()
 
@@ -120,13 +120,13 @@ test('operator can inspect run list and evidence timeline', async ({ page }, tes
   })
 
   await page.getByText(run.task_summary).click()
-  await expect(page.getByRole('heading', { name: 'Execution timeline' }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: '执行时间线' }).first()).toBeVisible()
   await expect(page.getByText('TOOL_FINISHED').filter({ visible: true })).toBeVisible()
   if (testInfo.project.name === 'mobile') {
-    await page.getByRole('tab', { name: 'Evidence' }).click()
+    await page.getByRole('tab', { name: '证据' }).click()
   }
   await expect(
-    page.getByRole('heading', { name: 'Evidence' }).filter({ visible: true }),
+    page.getByRole('heading', { name: '交付证据' }).filter({ visible: true }),
   ).toBeVisible()
 
   const detailAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()

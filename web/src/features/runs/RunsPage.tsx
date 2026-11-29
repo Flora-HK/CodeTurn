@@ -18,11 +18,11 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime, shortId } from '../../lib/format'
 
 const filters: ReadonlyArray<{ label: string; value: RunStatus | null }> = [
-  { label: 'All runs', value: null },
-  { label: 'Running', value: 'RUNNING' },
-  { label: 'Approval', value: 'WAITING_APPROVAL' },
-  { label: 'Completed', value: 'COMPLETED' },
-  { label: 'Failed', value: 'FAILED' },
+  { label: '全部运行', value: null },
+  { label: '运行中', value: 'RUNNING' },
+  { label: '等待审批', value: 'WAITING_APPROVAL' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '失败', value: 'FAILED' },
 ]
 
 export function RunsPage() {
@@ -47,27 +47,26 @@ export function RunsPage() {
       <section className="console-panel overflow-hidden">
         <div className="grid gap-6 border-b border-slate-800 p-5 sm:p-6 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
-            <p className="eyebrow">Run observability</p>
+            <p className="eyebrow">运行可观测性</p>
             <h1 className="mt-2 max-w-2xl text-2xl font-semibold tracking-[-0.03em] text-slate-100 sm:text-3xl">
-              Read the execution, not just the final patch.
+              看见执行过程，而不只是最终补丁。
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">
-              Inspect active and completed agent runs, follow their event stream, and review the
-              evidence produced inside each isolated workspace.
+              查看进行中和已完成的 Agent 运行，跟随事件流，并审阅隔离工作区中产生的交付证据。
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <Metric label="Loaded" value={String(runs.length)} />
-            <Metric label="Active" value={String(activeRuns)} tone="text-sky-300" />
+            <Metric label="已加载" value={String(runs.length)} />
+            <Metric label="进行中" value={String(activeRuns)} tone="text-sky-300" />
             <Metric
-              label="Approval"
+              label="待审批"
               value={String(runs.filter((run) => run.status === 'WAITING_APPROVAL').length)}
               tone="text-amber-300"
             />
           </div>
         </div>
         <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2" aria-label="Filter runs by status">
+          <div className="flex flex-wrap items-center gap-2" aria-label="按状态筛选运行">
             <Filter className="mr-1 size-4 text-slate-500" aria-hidden="true" />
             {filters.map((filter) => (
               <button
@@ -89,28 +88,28 @@ export function RunsPage() {
             }}
           >
             <RefreshCw className={query.isFetching ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
-            Refresh
+            刷新
           </button>
         </div>
       </section>
 
-      {query.isPending ? <LoadingState label="Loading recent runs" /> : null}
+      {query.isPending ? <LoadingState label="正在加载最近运行" /> : null}
       {query.isError ? (
         <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
       ) : null}
       {!query.isPending && !query.isError && runs.length === 0 ? (
         <EmptyState
-          title="No runs match this view"
-          detail="Start a repair run through the CLI or API. New executions will appear here."
+          title="当前视图没有匹配的运行"
+          detail="可通过 CLI 或 API 启动修复运行，新执行会出现在这里。"
         />
       ) : null}
       {runs.length > 0 ? (
-        <section aria-label="Agent runs" className="console-panel overflow-hidden">
+        <section aria-label="Agent 运行" className="console-panel overflow-hidden">
           <div className="hidden grid-cols-[minmax(0,2fr)_9rem_8rem_8rem_3rem] gap-4 border-b border-slate-800 px-5 py-3 font-mono text-[10px] uppercase tracking-[0.15em] text-slate-500 md:grid">
-            <span>Run</span>
-            <span>Status</span>
-            <span>Progress</span>
-            <span>Updated</span>
+            <span>运行</span>
+            <span>状态</span>
+            <span>进度</span>
+            <span>更新时间</span>
             <span aria-hidden="true" />
           </div>
           <div className="divide-y divide-slate-800/90">
@@ -131,7 +130,7 @@ export function RunsPage() {
                 ) : (
                   <ClipboardList className="size-4" aria-hidden="true" />
                 )}
-                Load more runs
+                加载更多运行
               </button>
             </div>
           ) : null}
@@ -165,10 +164,10 @@ function RunRow({ run }: { run: RunResponse }) {
         <div className="flex items-center gap-2">
           <span className="font-mono text-xs text-emerald-300/80">{shortId(run.id)}</span>
           {run.pending_approval ? (
-            <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300">needs approval</span>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300">等待审批</span>
           ) : null}
         </div>
-        <p className="mt-1 truncate text-sm font-medium text-slate-200">{run.task_summary}</p>
+          <p className="mt-1 truncate text-sm font-medium text-slate-200">{run.task_summary}</p>
         <p className="mt-1 truncate font-mono text-[11px] text-slate-500">
           {run.repository_ref} · {run.provider_profile}
         </p>
@@ -180,7 +179,7 @@ function RunRow({ run }: { run: RunResponse }) {
         <Gauge className="size-3.5 text-slate-500" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="flex justify-between gap-2 font-mono text-[10px]">
-            <span>steps</span>
+            <span>步数</span>
             <span>{run.current_step}/{run.budget.max_steps}</span>
           </div>
           <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-800">
@@ -195,7 +194,7 @@ function RunRow({ run }: { run: RunResponse }) {
       <div className="flex items-center justify-between text-slate-500 md:justify-end">
         <span className="inline-flex items-center gap-1 font-mono text-[10px] md:hidden">
           <Wrench className="size-3.5" aria-hidden="true" />
-          {run.tool_call_count} calls
+          {run.tool_call_count} 次调用
         </span>
         <ArrowRight className="size-4" aria-hidden="true" />
       </div>

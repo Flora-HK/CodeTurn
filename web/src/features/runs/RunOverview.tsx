@@ -7,57 +7,57 @@ import { StatusBadge } from '../../components/StatusBadge'
 export function RunOverview({ run }: { run: RunResponse }) {
   return (
     <div className="space-y-4">
-      <Panel title="Execution" icon={Timer}>
-        <Definition label="Status">
+      <Panel title="执行状态" icon={Timer}>
+        <Definition label="状态">
           <StatusBadge status={run.status} />
         </Definition>
-        <Definition label="Step budget">
+        <Definition label="步数预算">
           <span className="font-mono text-slate-200">
             {run.current_step} / {run.budget.max_steps}
           </span>
         </Definition>
-        <Definition label="Tool calls">
+        <Definition label="工具调用">
           <span className="inline-flex items-center gap-1.5 font-mono text-slate-200">
             <Wrench className="size-3.5 text-slate-500" aria-hidden="true" />
             {run.tool_call_count} / {run.budget.max_tool_calls}
           </span>
         </Definition>
-        <Definition label="Elapsed">
+        <Definition label="已耗时">
           <span className="font-mono text-slate-200">
             {formatDuration(run.budget_usage.elapsed_seconds)}
           </span>
         </Definition>
       </Panel>
 
-      <Panel title="Context" icon={FolderGit2}>
-        <Definition label="Repository" stacked>
+      <Panel title="上下文" icon={FolderGit2}>
+        <Definition label="仓库" stacked>
           <code className="break-all text-xs text-slate-300">{run.repository_ref}</code>
         </Definition>
-        <Definition label="Base commit" stacked>
+        <Definition label="基线提交" stacked>
           <code className="break-all text-xs text-slate-400">{run.base_commit ?? 'HEAD'}</code>
         </Definition>
-        <Definition label="Test command" stacked>
+        <Definition label="测试命令" stacked>
           <code className="break-all text-xs text-slate-300">
             {run.test_command.join(' ')}
           </code>
         </Definition>
-        <Definition label="Provider">
+        <Definition label="模型 Provider">
           <span className="font-mono text-xs text-slate-300">{run.provider_profile}</span>
         </Definition>
       </Panel>
 
-      <Panel title="Budget" icon={Braces}>
+      <Panel title="预算" icon={Braces}>
         <Meter
-          label="Input tokens"
+          label="输入 Token"
           value={run.budget_usage.input_tokens}
           max={run.budget.max_input_tokens}
         />
         <Meter
-          label="Output tokens"
+          label="输出 Token"
           value={run.budget_usage.output_tokens}
           max={run.budget.max_output_tokens}
         />
-        <Definition label="Cost">
+        <Definition label="费用">
           <span className="font-mono text-xs text-slate-300">
             {run.budget_usage.cost_usd} / {run.budget.max_cost_usd} USD
           </span>
@@ -65,18 +65,18 @@ export function RunOverview({ run }: { run: RunResponse }) {
       </Panel>
 
       {run.pending_approval ? (
-        <Panel title="Pending approval" icon={ShieldCheck} tone="border-amber-400/30">
-          <Definition label="Tool">
+        <Panel title="待审批请求" icon={ShieldCheck} tone="border-amber-400/30">
+          <Definition label="工具">
             <span className="font-mono text-xs text-amber-200">{run.pending_approval.tool_name}</span>
           </Definition>
-          <Definition label="Request" stacked>
+          <Definition label="请求 ID" stacked>
             <code className="break-all text-[11px] text-slate-400">
               {run.pending_approval.approval_request_id}
             </code>
           </Definition>
           <div className="mt-3">
             <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
-              Safe argument preview
+              脱敏参数预览
             </span>
             <pre className="mt-2 max-h-52 overflow-auto border border-amber-400/15 bg-slate-950/55 p-3 text-[11px] leading-5 text-amber-100/80">
               {JSON.stringify(run.pending_approval.arguments_preview ?? {}, null, 2)}
@@ -86,7 +86,7 @@ export function RunOverview({ run }: { run: RunResponse }) {
       ) : null}
 
       <div className="px-1 font-mono text-[10px] text-slate-600">
-        Created {formatDateTime(run.created_at)}
+        创建于 {formatDateTime(run.created_at)}
       </div>
     </div>
   )

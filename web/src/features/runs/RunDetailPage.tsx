@@ -65,7 +65,7 @@ export function RunDetailPage() {
     <div className="space-y-5">
       <Link to="/runs" className="inline-flex items-center gap-2 text-xs text-slate-400 transition hover:text-slate-100">
         <ArrowLeft className="size-4" aria-hidden="true" />
-        Back to all runs
+        返回全部运行
       </Link>
 
       <header className="console-panel flex flex-col gap-5 p-5 lg:flex-row lg:items-start lg:justify-between">
@@ -74,20 +74,20 @@ export function RunDetailPage() {
             <StatusBadge status={run.status} />
             <code className="font-mono text-xs text-emerald-300/80">{shortId(run.id)}</code>
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-500">
-              version {run.version}
+              版本 {run.version}
             </span>
           </div>
           <h1 className="mt-3 max-w-4xl text-xl font-semibold tracking-[-0.025em] text-slate-100 sm:text-2xl">
             {run.task_summary}
           </h1>
-          <p className="mt-2 font-mono text-[11px] text-slate-500">
-            {run.repository_ref} · updated {formatDateTime(run.updated_at)}
+        <p className="mt-2 font-mono text-[11px] text-slate-500">
+            {run.repository_ref} · 更新于 {formatDateTime(run.updated_at)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-9 items-center gap-2 border border-slate-800 bg-slate-950/35 px-3 font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
             <CircleDot className="size-3 text-emerald-400" aria-hidden="true" />
-            {streamState}
+            {streamStateLabel(streamState)}
           </span>
           <button
             type="button"
@@ -99,7 +99,7 @@ export function RunDetailPage() {
             }}
           >
             <RefreshCw className={runQuery.isFetching ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
-            Refresh
+            刷新
           </button>
         </div>
       </header>
@@ -107,14 +107,14 @@ export function RunDetailPage() {
       <div className="hidden min-h-[42rem] gap-4 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)_20rem]">
         <RunOverview run={run} />
         {eventsQuery.isPending ? (
-          <LoadingState label="Loading execution history" />
+          <LoadingState label="正在加载执行历史" />
         ) : eventsQuery.isError ? (
           <ErrorState message={eventsQuery.error.message} onRetry={() => void eventsQuery.refetch()} />
         ) : (
           <RunTimeline events={events} streamState={streamState} />
         )}
         {artifactsQuery.isPending ? (
-          <LoadingState label="Loading evidence" />
+          <LoadingState label="正在加载交付证据" />
         ) : artifactsQuery.isError ? (
           <ErrorState message={artifactsQuery.error.message} onRetry={() => void artifactsQuery.refetch()} />
         ) : (
@@ -125,11 +125,11 @@ export function RunDetailPage() {
       <Tabs.Root defaultValue="timeline" className="lg:hidden">
         <Tabs.List
           className="grid grid-cols-3 border border-slate-800 bg-slate-900/70 p-1"
-          aria-label="Run detail sections"
+          aria-label="运行详情分区"
         >
-          <DetailTab value="overview" icon={Clock3} label="Overview" />
-          <DetailTab value="timeline" icon={ListTree} label="Timeline" />
-          <DetailTab value="evidence" icon={FileCode2} label="Evidence" />
+          <DetailTab value="overview" icon={Clock3} label="概览" />
+          <DetailTab value="timeline" icon={ListTree} label="时间线" />
+          <DetailTab value="evidence" icon={FileCode2} label="证据" />
         </Tabs.List>
         <Tabs.Content value="overview" className="mt-4">
           <RunOverview run={run} />
@@ -145,8 +145,8 @@ export function RunDetailPage() {
       {run.status === 'WAITING_APPROVAL' ? (
         <div className="flex items-start gap-3 border border-amber-400/25 bg-amber-400/[0.04] p-4 text-sm text-amber-100/80">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden="true" />
-          This run is waiting for operator approval. Approval controls belong to the next V1.5
-          interaction slice; the safe request preview is available in Overview.
+          此运行正在等待操作员审批。审批操作将在下一阶段 V1.5 交互切片中提供；
+          当前可在“概览”中查看脱敏请求预览。
         </div>
       ) : null}
     </div>
@@ -170,5 +170,16 @@ function DetailTab({
       <Icon className="size-4" aria-hidden="true" />
       {label}
     </Tabs.Trigger>
+  )
+}
+
+function streamStateLabel(state: string): string {
+  return (
+    {
+      connecting: '连接中',
+      live: '实时',
+      reconnecting: '重连中',
+      closed: '已关闭',
+    }[state] ?? state
   )
 }

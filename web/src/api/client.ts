@@ -52,7 +52,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
   if (!response.ok) {
     let code = `HTTP_${response.status}`
-    let message = response.statusText || 'Request failed'
+    let message = response.statusText || '请求失败'
     try {
       const body = (await response.json()) as {
         error?: { code?: string; message?: string }
@@ -102,7 +102,7 @@ export async function fetchArtifactBlob(
     { headers },
   )
   if (!response.ok) {
-    throw new ApiError(response.status, `HTTP_${response.status}`, 'Artifact download failed')
+    throw new ApiError(response.status, `HTTP_${response.status}`, '产物下载失败')
   }
   return response.blob()
 }

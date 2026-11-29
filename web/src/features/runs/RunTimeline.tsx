@@ -35,9 +35,9 @@ export function RunTimeline({
     <section className="console-panel flex min-h-[36rem] flex-col overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
         <div>
-          <h2 className="text-sm font-semibold text-slate-200">Execution timeline</h2>
+          <h2 className="text-sm font-semibold text-slate-200">执行时间线</h2>
           <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
-            {events.length} persisted events · stream {streamState}
+            {events.length} 条持久事件 · 流状态 {streamStateLabel(streamState)}
           </p>
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400">
@@ -47,12 +47,12 @@ export function RunTimeline({
             checked={showDiagnostics}
             onChange={(event) => setShowDiagnostics(event.target.checked)}
           />
-          Diagnostics
+          诊断事件
         </label>
       </div>
       <div className="relative flex-1 overflow-auto p-4">
         {visible.length === 0 ? (
-          <p className="py-12 text-center text-sm text-slate-500">Waiting for execution events.</p>
+          <p className="py-12 text-center text-sm text-slate-500">等待执行事件。</p>
         ) : (
           <ol className="space-y-2" aria-live="polite" aria-relevant="additions">
             {visible.map((event) => (
@@ -85,7 +85,7 @@ function TimelineEvent({ event }: { event: EventResponse }) {
           {Object.keys(event.payload).length > 0 ? (
             <details className="mt-2">
               <summary className="cursor-pointer font-mono text-[10px] text-slate-500 hover:text-slate-300">
-                payload
+                详细载荷
               </summary>
               <pre className="mt-2 max-h-64 overflow-auto border border-slate-800 bg-[#070d19] p-3 text-[10px] leading-5 text-slate-400">
                 {JSON.stringify(event.payload, null, 2)}
@@ -100,30 +100,48 @@ function TimelineEvent({ event }: { event: EventResponse }) {
 
 function eventSummary(event: EventResponse): string {
   const payload = event.payload
-  if (event.type === 'MODEL_REQUESTED') return `Requested ${String(payload.provider)} / ${String(payload.model)}`
+  if (event.type === 'MODEL_REQUESTED') {
+    return `请求模型 ${String(payload.provider)} / ${String(payload.model)}`
+  }
   if (event.type === 'MODEL_RESPONDED') {
-    return `${String(payload.input_tokens)} input · ${String(payload.output_tokens)} output tokens`
+    return `${String(payload.input_tokens)} 输入 · ${String(payload.output_tokens)} 输出 Token`
   }
   if (event.type === 'ACTION_PARSED') {
     const tool = payload.tool_name ? ` · ${String(payload.tool_name)}` : ''
     return `${String(payload.action_type)}${tool}`
   }
-  if (event.type === 'POLICY_DECIDED') return `${String(payload.tool_name)} policy: ${String(payload.reason_code)}`
-  if (event.type === 'TOOL_STARTED') return `Started ${String(payload.tool_name)}`
-  if (event.type === 'TOOL_FINISHED') return `Finished ${String(payload.tool_name)}`
-  if (event.type === 'TOOL_FAILED') return `${String(payload.tool_name)} failed: ${String(payload.error_code)}`
-  if (event.type === 'APPROVAL_REQUESTED') return `${String(payload.tool_name)} requires operator review`
-  if (event.type === 'APPROVAL_GRANTED') return 'Operator approved the pending tool call'
-  if (event.type === 'APPROVAL_DENIED') return 'Operator denied the pending tool call'
-  if (event.type === 'OBSERVATION_RECORDED') return String((payload.observation as { summary?: string })?.summary ?? 'Observation recorded')
+  if (event.type === 'POLICY_DECIDED') {
+    return `${String(payload.tool_name)} 权限决策：${String(payload.reason_code)}`
+  }
+  if (event.type === 'TOOL_STARTED') return `开始执行 ${String(payload.tool_name)}`
+  if (event.type === 'TOOL_FINISHED') return `完成执行 ${String(payload.tool_name)}`
+  if (event.type === 'TOOL_FAILED') {
+    return `${String(payload.tool_name)} 执行失败：${String(payload.error_code)}`
+  }
+  if (event.type === 'APPROVAL_REQUESTED') return `${String(payload.tool_name)} 需要操作员审批`
+  if (event.type === 'APPROVAL_GRANTED') return '操作员已批准待执行工具调用'
+  if (event.type === 'APPROVAL_DENIED') return '操作员已拒绝待执行工具调用'
+  if (event.type === 'OBSERVATION_RECORDED') {
+    return String((payload.observation as { summary?: string })?.summary ?? '已记录工具结果')
+  }
   if (event.type === 'RUN_COMPLETED') return String(payload.summary)
   if (event.type === 'RUN_FAILED') return `${String(payload.error_code)} · ${String(payload.summary)}`
-  if (event.type === 'RUN_CANCELLED') return `Cancelled: ${String(payload.reason)}`
-  if (event.type === 'RUN_RESUMED') return `Resumed after sequence ${String(payload.previous_sequence)}`
-  return event.type
-    .replaceAll('_', ' ')
-    .toLowerCase()
-    .replace(/^./, (letter) => letter.toUpperCase())
+  if (event.type === 'RUN_CANCELLED') return `已取消：${String(payload.reason)}`
+  if (event.type === 'RUN_RESUMED') {
+    return `已从事件序号 ${String(payload.previous_sequence)} 后恢复`
+  }
+  return `已记录 ${event.type} 事件`
+}
+
+function streamStateLabel(state: string): string {
+  return (
+    {
+      connecting: '连接中',
+      live: '实时',
+      reconnecting: '重连中',
+      closed: '已关闭',
+    }[state] ?? state
+  )
 }
 
 function eventTone(type: string): { icon: typeof CircleDot; color: string; border: string } {

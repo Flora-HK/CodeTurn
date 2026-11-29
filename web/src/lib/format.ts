@@ -1,6 +1,6 @@
 import type { RunStatus } from '../api/types'
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
+const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium',
   timeStyle: 'medium',
 })
@@ -23,7 +23,14 @@ export function shortId(value: string): string {
 }
 
 export function statusLabel(status: RunStatus): string {
-  return status.replaceAll('_', ' ').toLowerCase()
+  return {
+    CREATED: '已创建',
+    RUNNING: '运行中',
+    WAITING_APPROVAL: '等待审批',
+    COMPLETED: '已完成',
+    FAILED: '失败',
+    CANCELLED: '已取消',
+  }[status]
 }
 
 export function testStatusLabel(status: string): string {

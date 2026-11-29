@@ -20,10 +20,10 @@ export function OperatorTokenDialog() {
         <button
           type="button"
           className="console-button console-button-quiet"
-          aria-label="Operator token"
+          aria-label="操作员令牌"
         >
           <KeyRound className="size-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Operator token</span>
+          <span className="hidden sm:inline">操作员令牌</span>
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -32,37 +32,37 @@ export function OperatorTokenDialog() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <Dialog.Title className="text-lg font-semibold text-slate-100">
-                Operator authentication
+                操作员认证
               </Dialog.Title>
               <Dialog.Description className="mt-2 text-sm leading-6 text-slate-400">
-                The token stays in this tab&apos;s session storage and is sent as a Bearer header.
+                令牌仅保存在当前标签页的会话存储中，并以 Bearer 请求头发送。
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <button type="button" className="icon-button" aria-label="Close authentication dialog">
+              <button type="button" className="icon-button" aria-label="关闭认证窗口">
                 <X className="size-4" aria-hidden="true" />
               </button>
             </Dialog.Close>
           </div>
           <label className="mt-6 block text-xs font-medium uppercase tracking-[0.12em] text-slate-400">
-            Operator token
+            操作员令牌
             <input
               className="console-input mt-2"
               type="password"
               autoComplete="off"
               value={value}
               onChange={(event) => setValue(event.target.value)}
-              placeholder="Optional for loopback development"
+              placeholder="本机回环开发可留空"
             />
           </label>
           <div className="mt-6 flex justify-end gap-3">
             <Dialog.Close asChild>
               <button type="button" className="console-button console-button-quiet">
-                Cancel
+                取消
               </button>
             </Dialog.Close>
             <button type="button" className="console-button" onClick={save}>
-              Save token
+              保存令牌
             </button>
           </div>
         </Dialog.Content>
