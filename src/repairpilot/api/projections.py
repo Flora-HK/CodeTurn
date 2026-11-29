@@ -5,6 +5,7 @@ from repairpilot.api.schemas import (
     BudgetResponse,
     BudgetUsageResponse,
     EventResponse,
+    PendingApprovalResponse,
     RunOutcomeResponse,
     RunResponse,
 )
@@ -29,6 +30,19 @@ def run_response(run: AgentRun) -> RunResponse:
         budget=BudgetResponse.model_validate(run.budget.model_dump()),
         budget_usage=BudgetUsageResponse.model_validate(run.budget_usage.model_dump()),
         workspace_state=run.workspace_ref.state,
+        pending_approval=(
+            PendingApprovalResponse(
+                approval_request_id=run.pending_approval.request_id,
+                tool_call_id=run.pending_approval.tool_call_id,
+                tool_name=run.pending_approval.tool_name,
+                arguments_digest=run.pending_approval.arguments_digest,
+                arguments_preview=run.pending_approval.arguments_preview,
+                reason=_bounded(run.pending_approval.reason, 500),
+                requested_at=run.pending_approval.requested_at,
+            )
+            if run.pending_approval is not None
+            else None
+        ),
         outcome=(
             RunOutcomeResponse.model_validate(run.outcome.model_dump(mode="json"))
             if run.outcome is not None
@@ -89,6 +103,20 @@ def _event_payload(event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         if action.get("summary") is not None:
             projected["summary"] = _bounded(str(action["summary"]), 500)
         return projected
+    if event_type == "APPROVAL_REQUESTED":
+        return {
+            "approval_request_id": payload.get("approval_request_id"),
+            "tool_call_id": payload["tool_call_id"],
+            "tool_name": payload["tool_name"],
+            "arguments_digest": payload["arguments_digest"],
+            "arguments_preview": payload.get("arguments_preview"),
+            "reason": _bounded(str(payload["reason"]), 500),
+        }
+    if event_type in {"APPROVAL_GRANTED", "APPROVAL_DENIED"}:
+        return {
+            "tool_call_id": payload["tool_call_id"],
+            "decision_reason": _bounded(str(payload["decision_reason"]), 500),
+        }
     if event_type in {"TOOL_FINISHED", "OBSERVATION_RECORDED"}:
         observation = payload.get("observation")
         if isinstance(observation, dict):

@@ -20,3 +20,7 @@ class IdempotencyKeyConflict(ApplicationError):
 
 class IdempotencyInProgress(ApplicationError):
     code = "IDEMPOTENCY_KEY_CONFLICT"
+
+
+class ApprovalNotPending(ApplicationError):
+    code = "APPROVAL_NOT_PENDING"

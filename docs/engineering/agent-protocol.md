@@ -74,6 +74,9 @@ WAITING_APPROVAL -> CANCELLED
 
 `REQUEST_APPROVAL` 只用于策略要求人工确认的操作。
 
+`REQUEST_APPROVAL` 在进入 `WAITING_APPROVAL` 前必须经过 Tool Registry 的注册、
+参数 Schema 和权限检查。未知工具或非法参数形成拒绝 Observation，不进入审批等待。
+
 ## 3. 工具调用协议
 
 完整调用链：
@@ -247,6 +250,16 @@ V1.5 异步执行约定：
 - `CREATED` 或 `WAITING_APPROVAL` 到 `FAILED` 只用于执行基础设施收口，不能用于绕过
   正常审批或取消语义。
 - SSE 使用同一公开 Event 投影，以 `sequence` 续传；终态且事件排空后关闭。
+
+V1.5 审批约定：
+
+- `ApprovalRequest` 与 `APPROVAL_REQUESTED` 保存脱敏、限长的
+  `arguments_preview`，不保存或公开完整 Patch 正文作为展示字段。
+- `APPROVAL_REQUESTED` 新事件包含 `approval_request_id`；字段可选以兼容旧事件。
+- 批准或拒绝先持久化为 `APPROVAL_GRANTED` / `APPROVAL_DENIED`，再通过
+  `WAITING_APPROVAL -> RUNNING` 和 `RUN_RESUMED` 继续。
+- 批准后使用原 `tool_call_id` 执行一次；拒绝后追加 `DENIED` Observation，不执行工具。
+- 已出现 `TOOL_STARTED` 但没有终态 Observation 时，不允许审批自动重试。
 
 ## 8. Event 契约
 

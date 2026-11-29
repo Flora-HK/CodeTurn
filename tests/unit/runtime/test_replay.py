@@ -5,16 +5,23 @@ import pytest
 
 from repairpilot.domain.actions import ToolCallAction
 from repairpilot.domain.checkpoint import Checkpoint
-from repairpilot.domain.enums import EventType, PolicyDecision, ToolCallStatus
+from repairpilot.domain.enums import (
+    ApprovalDecision,
+    EventType,
+    PolicyDecision,
+    ToolCallStatus,
+)
 from repairpilot.domain.errors import CheckpointInvalid
 from repairpilot.domain.events import (
     ActionParsedPayload,
+    ApprovalGrantedPayload,
+    ApprovalRequestedPayload,
     ObservationRecordedPayload,
     PolicyDecidedPayload,
     ToolFinishedPayload,
     ToolStartedPayload,
 )
-from repairpilot.domain.tooling import Observation
+from repairpilot.domain.tooling import Observation, arguments_digest
 from repairpilot.runtime.replay import EventReplay
 from tests.component.runtime.fakes import InMemoryEventStore
 from tests.support.factories import make_run
@@ -120,5 +127,82 @@ def test_replay_rejects_tool_started_without_terminal_event() -> None:
         checkpoint, events = await replay_events(complete=False)
         with pytest.raises(CheckpointInvalid):
             EventReplay().reconstruct(checkpoint, events, None)
+
+    asyncio.run(scenario())
+
+
+def test_replay_reconstructs_approved_tool_from_original_action() -> None:
+    import asyncio
+
+    from repairpilot.runtime.event_journal import EventJournal
+
+    async def scenario() -> None:
+        run = make_run()
+        store = InMemoryEventStore()
+        ids = iter(UUID(int=4_300 + index) for index in range(1, 20))
+        journal = EventJournal(
+            run_id=run.id,
+            event_store=store,
+            clock=lambda: NOW,
+            id_factory=lambda: next(ids),
+        )
+        original = ToolCallAction(
+            tool_name="run_tests",
+            arguments={"targets": ["tests/test_value.py"], "timeout_seconds": 120},
+            reason="verify fix",
+        )
+        await journal.append(
+            EventType.ACTION_PARSED,
+            ActionParsedPayload(step=1, action=original),
+        )
+        await journal.append(
+            EventType.POLICY_DECIDED,
+            PolicyDecidedPayload(
+                tool_call_id=CALL_ID,
+                tool_name="run_tests",
+                decision=PolicyDecision.ASK,
+                reason_code="ASK",
+            ),
+        )
+        request_id = UUID(int=4_302)
+        await journal.append(
+            EventType.APPROVAL_REQUESTED,
+            ApprovalRequestedPayload(
+                approval_request_id=request_id,
+                tool_call_id=CALL_ID,
+                tool_name="run_tests",
+                arguments_digest=arguments_digest(original.arguments),
+                arguments_preview={
+                    "targets": ["tests/test_value.py"],
+                    "timeout_seconds": 120,
+                },
+                reason="verify fix",
+            ),
+        )
+        await journal.append(
+            EventType.APPROVAL_GRANTED,
+            ApprovalGrantedPayload(
+                tool_call_id=CALL_ID,
+                decision_reason="operator approved",
+            ),
+        )
+        checkpoint = Checkpoint(
+            checkpoint_id=UUID(int=4_301),
+            run_id=run.id,
+            version=1,
+            last_event_sequence=1,
+            next_step=1,
+            workspace_ref=run.workspace_ref,
+            created_at=NOW,
+        )
+
+        state = EventReplay().reconstruct(checkpoint, await store.list_events(run.id), None)
+
+        assert state.pending_approval is not None
+        assert state.pending_approval.request_id == request_id
+        assert state.pending_approval.tool_call_id == CALL_ID
+        assert state.pending_approval.action == original
+        assert state.pending_approval.decision is ApprovalDecision.APPROVE
+        assert state.pending_approval.decision_reason == "operator approved"
 
     asyncio.run(scenario())

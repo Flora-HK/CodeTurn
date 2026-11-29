@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
+from pydantic import ValidationError
 
 from repairpilot.domain.budgets import RunBudget
 from repairpilot.domain.enums import (
@@ -149,6 +150,41 @@ def test_waiting_approval_requires_and_clears_pending_request() -> None:
         expected_version=3,
     )
     assert resumed.pending_approval is None
+
+
+def test_approval_request_round_trips_bounded_argument_preview() -> None:
+    request = ApprovalRequest(
+        request_id=UUID("00000000-0000-4000-8000-000000000016"),
+        tool_call_id=UUID("00000000-0000-4000-8000-000000000017"),
+        tool_name="apply_patch",
+        arguments_digest="2" * 64,
+        arguments_preview={
+            "changed_paths": ["src/value.py"],
+            "patch_bytes": 120,
+        },
+        reason="apply bounded patch",
+        requested_at=NOW,
+    )
+
+    restored = ApprovalRequest.model_validate_json(request.model_dump_json())
+
+    assert restored.arguments_preview == {
+        "changed_paths": ["src/value.py"],
+        "patch_bytes": 120,
+    }
+
+
+def test_approval_argument_preview_is_limited_to_eight_kibibytes() -> None:
+    with pytest.raises(ValidationError):
+        ApprovalRequest(
+            request_id=UUID("00000000-0000-4000-8000-000000000018"),
+            tool_call_id=UUID("00000000-0000-4000-8000-000000000019"),
+            tool_name="read_file",
+            arguments_digest="3" * 64,
+            arguments_preview={"preview": "x" * 8_193},
+            reason="inspect file",
+            requested_at=NOW,
+        )
 
 
 def test_progress_resets_and_no_progress_increments_streak() -> None:

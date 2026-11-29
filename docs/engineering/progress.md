@@ -1,7 +1,7 @@
 # RepairPilot 开发进度
 
 > 本文件是唯一当前进度快照，原地更新。
-> 最后更新：2026-11-28
+> 最后更新：2026-11-29
 > 当前分支：`task/root/2026-11-25-repairpilot-bootstrap`
 > V1-01 前置基线提交：`72c89e3`
 
@@ -11,7 +11,7 @@
   Domain 与协议、V1-03 Mock Agent Loop、V1-04 Tool Registry、V1-05 Workspace
   与 Sandbox、V1-06 Context Compaction、V1-07 Event/Checkpoint/Resume、
   V1-08 CLI 与基础 API、V1-09 评测与 V1 发布。
-- 当前阶段：V1 已完成；V1.5 进行中，控制面基础闭环已实现。
+- 当前阶段：V1 已完成；V1.5 进行中，控制面与审批后端闭环已实现。
 - 开发流程：已启用 L0/L1/L2 任务分级；新任务不再默认创建独立设计、计划和阶段报告，
   按风险和契约影响选择验证档位。
 - 业务代码：领域契约、状态机、完整事件联合、Checkpoint、四个 Port Protocol，
@@ -21,10 +21,10 @@
   执行租约、Workspace 重连、单 Run 恢复、共享 Run Application Service、CLI/API、
   认证、幂等、协作取消、独立持久 Artifact Root、OpenAI-compatible Provider、
   20 个确定性任务和 B0/B1/B2 评测报告；V1.5 进程内异步启动、START_RUN 幂等、
-  安全关闭和持久 Event SSE。
+  安全关闭、持久 Event SSE、审批脱敏预览、批准/拒绝及跨进程恢复。
 - 依赖环境：项目 `.venv` 已通过 uv 创建，依赖已锁定。
-- 当前验证：unit + contract + component 共 `338 passed, 1 skipped`；
-  Integration 共 `25 passed`（包含当前配置启用的真实模型验收）；
+- 当前验证：unit + contract + component 共 `360 passed, 1 skipped`；
+  Integration 共 `26 passed`（包含当前配置启用的真实模型验收）；
   Mock 评测 60/60；Ruff、ty、Pyright、import-linter 和 Alembic 通过。
 - 完成标记：轻量标签 `v1.01-foundation`、`v1.02-domain-protocols`、
   `v1.03-mock-agent-loop`、`v1.04-tool-registry` 和
@@ -54,7 +54,7 @@
 - Token 估算为供应商无关近似；摘要只保留结构化事实，不推断隐含计划。
 - 真实 Provider 只在配置完整时注册；模型服务差异仍需 Profile 配置。
 - Mock B1/B2 使用固定动作，不代表智能能力；B0 是 Oracle 管线基线。
-- 已有基础 SSE，但没有审批后继续、浏览器控制台或持久后台任务。
+- 已有 SSE 和审批恢复，但没有浏览器控制台或持久后台任务。
 - Action、Event 和 Checkpoint Schema 已锁定；字段变化必须显式更新快照并审查兼容性。
 - 取消是协作式安全点停止，不会强杀正在执行的模型或 Docker 命令。
 - 幂等强语义面向单 worker；跨进程未完成记录返回冲突，不启动第二次执行。
@@ -65,6 +65,6 @@
 
 ## 下一步
 
-1. 实现审批授予/拒绝、持久 Checkpoint 恢复和重复副作用测试。
-2. 建立 React 控制台、Run 列表、时间线和证据查看。
-3. 完成取消、恢复、重跑交互及桌面/移动端浏览器验收。
+1. 建立 React 控制台、Run 列表、时间线和证据查看。
+2. 完成审批、取消、恢复、重跑交互及桌面/移动端浏览器验收。
+3. 补齐 Playwright、axe 和 V1.5 发布门禁。

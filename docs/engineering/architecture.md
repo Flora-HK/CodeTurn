@@ -105,6 +105,10 @@ Task 执行。`api/streaming.py` 只把持久 Event 映射为 SSE，不能成为
 Process-local Task 不是持久任务队列；应用关闭后，未完成 Run 仍依赖租约、Checkpoint
 和显式恢复。
 
+审批决定也由 `application` 编排。`EventReplay` 从 Checkpoint 之后的原始 Action、
+Policy 和审批 Event 重建待执行调用；`AgentLoop` 在批准后执行一次原工具，拒绝后只写
+DENIED Observation。API 进程重启不改变该路径，Run 表不取代 Event Log 的事实源地位。
+
 ## 4. 核心不变量
 
 以下规则在所有版本中必须成立：

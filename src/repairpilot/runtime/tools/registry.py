@@ -5,13 +5,14 @@ from typing import cast
 
 from pydantic import JsonValue, ValidationError
 
-from repairpilot.domain.actions import ToolCallAction
+from repairpilot.domain.actions import RequestApprovalAction, ToolCallAction
 from repairpilot.domain.base import DomainModel
 from repairpilot.domain.enums import PolicyDecision, ToolCallStatus
 from repairpilot.domain.errors import DomainError, ErrorCode
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.tooling import Observation, arguments_digest
 from repairpilot.runtime.tooling import ToolExecutionResult
+from repairpilot.runtime.tools.approval import approval_arguments_preview
 from repairpilot.runtime.tools.catalog import DEFAULT_TOOL_DEFINITIONS, ToolDefinition
 from repairpilot.runtime.tools.policy import ToolPolicy, ToolPolicyConfig
 from repairpilot.runtime.tools.schemas import ToolResultBase
@@ -39,6 +40,7 @@ class PreparedToolCall:
     error_code: ErrorCode | None
     reason: str
     arguments_digest: str
+    arguments_preview: dict[str, JsonValue]
 
 
 class ToolRegistry:
@@ -54,7 +56,11 @@ class ToolRegistry:
         self._policy = ToolPolicy()
         self._policy_config = ToolPolicyConfig(auto_enabled_tools=auto_enabled_tools)
 
-    def prepare(self, action: ToolCallAction, run: AgentRun) -> PreparedToolCall:
+    def prepare(
+        self,
+        action: ToolCallAction | RequestApprovalAction,
+        run: AgentRun,
+    ) -> PreparedToolCall:
         _ = run
         digest = arguments_digest(action.arguments)
         definition = self._definitions.get(action.tool_name)
@@ -67,6 +73,7 @@ class ToolRegistry:
                 ErrorCode.TOOL_NOT_FOUND,
                 "tool is not registered",
                 digest,
+                {},
             )
         try:
             arguments = definition.arguments_model.model_validate(action.arguments)
@@ -79,6 +86,7 @@ class ToolRegistry:
                 ErrorCode.TOOL_ARGUMENT_INVALID,
                 "tool arguments are invalid",
                 digest,
+                {},
             )
 
         decision = self._policy.decide(definition, self._policy_config)
@@ -91,6 +99,7 @@ class ToolRegistry:
             error_code,
             "permission decided",
             digest,
+            approval_arguments_preview(definition, arguments),
         )
 
     async def execute(
@@ -98,8 +107,24 @@ class ToolRegistry:
         prepared: PreparedToolCall,
         run: AgentRun,
     ) -> ToolExecutionResult:
+        return await self._execute(prepared, run, approved=False)
+
+    async def execute_approved(
+        self,
+        prepared: PreparedToolCall,
+        run: AgentRun,
+    ) -> ToolExecutionResult:
+        return await self._execute(prepared, run, approved=True)
+
+    async def _execute(
+        self,
+        prepared: PreparedToolCall,
+        run: AgentRun,
+        *,
+        approved: bool,
+    ) -> ToolExecutionResult:
         if (
-            prepared.decision is not PolicyDecision.ALLOW
+            (not approved and prepared.decision is not PolicyDecision.ALLOW)
             or prepared.definition is None
             or prepared.arguments is None
         ):

@@ -34,6 +34,14 @@ class ResumableLoop(Protocol):
         next_checkpoint_version: int | None = None,
     ) -> AgentRun: ...
 
+    async def resume_after_approval(
+        self,
+        run: AgentRun,
+        state: LoopState,
+        *,
+        next_checkpoint_version: int | None = None,
+    ) -> AgentRun: ...
+
 
 class RunRecoveryService:
     def __init__(
@@ -135,13 +143,21 @@ class RunRecoveryService:
                     lease_lost=lease_lost,
                 )
             )
-            resume_task = asyncio.create_task(
-                self._loop.resume(
+            resume_operation = (
+                self._loop.resume_after_approval(
+                    resumed_run,
+                    state,
+                    next_checkpoint_version=checkpoint.version + 1,
+                )
+                if state.pending_approval is not None
+                and state.pending_approval.decision is not None
+                else self._loop.resume(
                     resumed_run,
                     state,
                     next_checkpoint_version=checkpoint.version + 1,
                 )
             )
+            resume_task = asyncio.create_task(resume_operation)
             lease_lost_task = asyncio.create_task(lease_lost.wait())
             done, _ = await asyncio.wait(
                 {resume_task, lease_lost_task},

@@ -13,7 +13,7 @@ from repairpilot.domain.base import DomainModel
 from repairpilot.domain.enums import AcceptanceKind, RunStatus
 from repairpilot.domain.enums import TestStatus as RunTestStatus
 from repairpilot.domain.errors import ErrorCode, WorkspaceUnavailable
-from repairpilot.domain.events import AgentEvent
+from repairpilot.domain.events import AgentEvent, ApprovalRequestedPayload
 from repairpilot.domain.model import ModelRequest, ModelResponse
 from repairpilot.domain.run import AgentRun
 from repairpilot.domain.tooling import Observation
@@ -284,7 +284,10 @@ def test_request_approval_returns_waiting_run_without_executing_tool() -> None:
                 response(
                     RequestApprovalAction(
                         tool_name="run_tests",
-                        arguments={"command": ["pytest", "-q"]},
+                        arguments={
+                            "targets": ["tests/test_value.py"],
+                            "timeout_seconds": 120,
+                        },
                         reason="run tests",
                     )
                 ),
@@ -293,7 +296,40 @@ def test_request_approval_returns_waiting_run_without_executing_tool() -> None:
         )
         assert result.status is RunStatus.WAITING_APPROVAL
         assert result.pending_approval is not None
+        assert result.pending_approval.arguments_preview == {
+            "targets": ["tests/test_value.py"],
+            "timeout_seconds": 120,
+        }
         assert events[-1].type == "APPROVAL_REQUESTED"
+        requested = events[-1].payload
+        assert isinstance(requested, ApprovalRequestedPayload)
+        assert requested.approval_request_id == result.pending_approval.request_id
+        assert requested.arguments_preview == result.pending_approval.arguments_preview
         assert executed == []
+
+    asyncio.run(scenario())
+
+
+def test_invalid_explicit_approval_request_is_denied_and_loop_continues() -> None:
+    async def scenario() -> None:
+        result, events = await run_case(
+            (
+                response(
+                    RequestApprovalAction(
+                        tool_name="shell",
+                        arguments={"command": "rm -rf /"},
+                        reason="unsafe request",
+                    )
+                ),
+                response(FinishAction(summary="tool request denied")),
+            )
+        )
+
+        assert result.status is RunStatus.COMPLETED
+        observations = [
+            event.payload.observation for event in events if event.type == "OBSERVATION_RECORDED"
+        ]
+        assert observations[0].status.value == "DENIED"
+        assert all(event.type != "APPROVAL_REQUESTED" for event in events)
 
     asyncio.run(scenario())

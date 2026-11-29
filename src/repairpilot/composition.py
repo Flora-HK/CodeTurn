@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -31,7 +31,11 @@ from repairpilot.adapters.workspace.handles import WorkspaceHandleStore
 from repairpilot.adapters.workspace.local_workspace import LocalWorkspaceProvider
 from repairpilot.api.app import ReadinessProbe, create_app
 from repairpilot.application.execution import RunExecution
-from repairpilot.application.recovery import RunRecoveryService, build_checkpoint_writer
+from repairpilot.application.recovery import (
+    ResumableLoop,
+    RunRecoveryService,
+    build_checkpoint_writer,
+)
 from repairpilot.application.runs import (
     CreateRunCommand,
     RunService,
@@ -128,7 +132,7 @@ def build_application_services(
             lease_store=lease_store,
             workspace_runtime=execution.workspace_runtime,
             artifact_store=artifact_store,
-            loop=execution.loop,
+            loop=cast(ResumableLoop, execution.loop),
             clock=clock,
             id_factory=id_factory,
         )

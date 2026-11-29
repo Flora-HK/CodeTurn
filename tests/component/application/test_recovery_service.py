@@ -5,16 +5,30 @@ from uuid import UUID
 import pytest
 
 from repairpilot.application.recovery import RunRecoveryService
+from repairpilot.domain.actions import ToolCallAction
 from repairpilot.domain.artifacts import ArtifactRef
 from repairpilot.domain.checkpoint import Checkpoint
-from repairpilot.domain.enums import ArtifactKind, RunStatus
+from repairpilot.domain.enums import (
+    ApprovalDecision,
+    ArtifactKind,
+    EventType,
+    PolicyDecision,
+    RunStatus,
+)
 from repairpilot.domain.errors import (
     RunLeaseConflict,
     RunNotResumable,
 )
-from repairpilot.domain.events import RunCreatedPayload
+from repairpilot.domain.events import (
+    ActionParsedPayload,
+    ApprovalGrantedPayload,
+    ApprovalRequestedPayload,
+    PolicyDecidedPayload,
+    RunCreatedPayload,
+)
 from repairpilot.domain.lease import RunLease
 from repairpilot.domain.run import AgentRun, transition_run
+from repairpilot.domain.tooling import arguments_digest
 from repairpilot.domain.workspace import WorkspaceRef, WorkspaceSpec
 from repairpilot.runtime.event_journal import EventJournal
 from repairpilot.runtime.loop_state import LoopState
@@ -117,6 +131,7 @@ class FakeLoop:
     def __init__(self, delay: float = 0) -> None:
         self.delay = delay
         self.states: list[tuple[AgentRun, LoopState]] = []
+        self.approval_states: list[tuple[AgentRun, LoopState]] = []
 
     async def resume(
         self,
@@ -129,6 +144,17 @@ class FakeLoop:
         self.states.append((run, state))
         if self.delay:
             await asyncio.sleep(self.delay)
+        return run
+
+    async def resume_after_approval(
+        self,
+        run: AgentRun,
+        state: LoopState,
+        *,
+        next_checkpoint_version: int | None = None,
+    ) -> AgentRun:
+        _ = next_checkpoint_version
+        self.approval_states.append((run, state))
         return run
 
 
@@ -271,6 +297,76 @@ def test_recovery_attaches_workspace_and_appends_run_resumed() -> None:
         assert events[-1].type == "RUN_RESUMED"
         assert events[-1].sequence == 3
         assert loop.states[0][0].last_event_sequence == 3
+
+    asyncio.run(scenario())
+
+
+def test_recovery_uses_approval_continuation_after_persisted_grant() -> None:
+    async def scenario() -> None:
+        running, _checkpoint, store, run_store = await recovery_fixture()
+        action = ToolCallAction(
+            tool_name="run_tests",
+            arguments={"targets": ["tests/test_value.py"]},
+            reason="verify",
+        )
+        call_id = UUID(int=5_401)
+        request_id = UUID(int=5_402)
+        ids = iter(UUID(int=5_500 + index) for index in range(20))
+        journal = EventJournal(
+            run_id=running.id,
+            event_store=store,
+            clock=lambda: NOW,
+            id_factory=lambda: next(ids),
+            start_sequence=2,
+        )
+        await journal.append(
+            EventType.ACTION_PARSED,
+            ActionParsedPayload(step=1, action=action),
+        )
+        await journal.append(
+            EventType.POLICY_DECIDED,
+            PolicyDecidedPayload(
+                tool_call_id=call_id,
+                tool_name=action.tool_name,
+                decision=PolicyDecision.ASK,
+                reason_code="ASK",
+            ),
+        )
+        await journal.append(
+            EventType.APPROVAL_REQUESTED,
+            ApprovalRequestedPayload(
+                approval_request_id=request_id,
+                tool_call_id=call_id,
+                tool_name=action.tool_name,
+                arguments_digest=arguments_digest(action.arguments),
+                reason=action.reason,
+            ),
+        )
+        await journal.append(
+            EventType.APPROVAL_GRANTED,
+            ApprovalGrantedPayload(
+                tool_call_id=call_id,
+                decision_reason="approved",
+            ),
+        )
+        running = running.model_copy(update={"last_event_sequence": journal.last_sequence})
+        run_store.run = running
+        loop = FakeLoop()
+        service = service_for(
+            run_store,
+            store,
+            FakeLeaseStore(),
+            FakeWorkspaceRuntime(),
+            loop,
+        )
+
+        await service.resume(running.id, OWNER_ID)
+
+        assert loop.states == []
+        assert len(loop.approval_states) == 1
+        pending = loop.approval_states[0][1].pending_approval
+        assert pending is not None
+        assert pending.decision is ApprovalDecision.APPROVE
 
     asyncio.run(scenario())
 

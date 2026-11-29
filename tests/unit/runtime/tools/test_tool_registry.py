@@ -6,7 +6,7 @@ from pydantic import JsonValue
 
 from repairpilot.domain.actions import ToolCallAction
 from repairpilot.domain.base import DomainModel
-from repairpilot.domain.enums import PolicyDecision
+from repairpilot.domain.enums import PolicyDecision, ToolPermissionMode
 from repairpilot.domain.errors import ErrorCode, WorkspaceUnavailable
 from repairpilot.domain.run import AgentRun
 from repairpilot.runtime.tools.catalog import DEFAULT_TOOL_DEFINITIONS
@@ -79,6 +79,55 @@ def test_ask_and_trusted_auto_decisions() -> None:
     assert tests.decision is PolicyDecision.ALLOW
 
 
+def test_apply_patch_preview_omits_patch_body_and_reports_paths() -> None:
+    async def handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
+        raise AssertionError("preview must not execute")
+
+    patch = (
+        "diff --git a/src/value.py b/src/value.py\n"
+        "--- a/src/value.py\n"
+        "+++ b/src/value.py\n"
+        "@@ -1 +1 @@\n"
+        "-secret_before = 'do-not-expose'\n"
+        "+secret_after = 'also-do-not-expose'\n"
+    )
+    registry = make_registry({"apply_patch": handler})
+
+    prepared = registry.prepare(
+        action("apply_patch", {"unified_diff": patch}),
+        make_run(),
+    )
+
+    assert prepared.arguments_preview == {
+        "changed_paths": ["src/value.py"],
+        "patch_bytes": len(patch.encode("utf-8")),
+        "paths_truncated": False,
+    }
+    assert "do-not-expose" not in str(prepared.arguments_preview)
+
+
+def test_run_tests_preview_contains_only_targets_and_timeout() -> None:
+    async def handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = arguments, run
+        raise AssertionError("preview must not execute")
+
+    registry = make_registry({"run_tests": handler})
+
+    prepared = registry.prepare(
+        action(
+            "run_tests",
+            {"targets": ["tests/test_value.py::test_value"], "timeout_seconds": 120},
+        ),
+        make_run(),
+    )
+
+    assert prepared.arguments_preview == {
+        "targets": ["tests/test_value.py::test_value"],
+        "timeout_seconds": 120,
+    }
+
+
 def test_execute_requires_allow_and_valid_result() -> None:
     async def handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
         _ = arguments, run
@@ -108,6 +157,43 @@ def test_execute_requires_allow_and_valid_result() -> None:
         result = await registry.execute(allowed, run)
         assert result.observation.status.value == "SUCCEEDED"
         assert result.made_progress is True
+
+    asyncio.run(scenario())
+
+
+def test_execute_approved_runs_ask_definition_exactly_through_handler() -> None:
+    async def handler(arguments: DomainModel, run: AgentRun) -> DomainModel:
+        _ = run
+        assert arguments.model_dump() == {"path": "src/a.py", "start_line": 1, "end_line": 2}
+        return ReadFileResult(
+            summary="read",
+            path="src/a.py",
+            start_line=1,
+            end_line=2,
+            content="ok",
+        )
+
+    definition = replace(
+        next(item for item in DEFAULT_TOOL_DEFINITIONS if item.name == "read_file"),
+        permission_mode=ToolPermissionMode.ASK,
+    )
+
+    async def scenario() -> None:
+        registry = ToolRegistry(
+            handlers={"read_file": handler},
+            definitions=(definition,),
+        )
+        run = make_run()
+        prepared = registry.prepare(
+            action("read_file", {"path": "src/a.py", "end_line": 2}),
+            run,
+        )
+        with pytest.raises(ToolExecutionFailure):
+            await registry.execute(prepared, run)
+
+        result = await registry.execute_approved(prepared, run)
+
+        assert result.observation.status.value == "SUCCEEDED"
 
     asyncio.run(scenario())
 

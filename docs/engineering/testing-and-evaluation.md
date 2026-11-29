@@ -140,6 +140,16 @@ V1.5 控制面基础门禁：
 - 使用真实 PostgreSQL 和真实 Docker Sandbox 完成 `202 -> SSE -> COMPLETED ->
   START_RUN 重放`，不能用纯 Fake 替代真实服务 Integration。
 
+V1.5 审批门禁：
+
+- `REQUEST_APPROVAL` 和 ASK Tool Call 均经过 Registry；无预览、非法参数或未知工具
+  不能进入等待。
+- 公开 Run/Event 只暴露限长脱敏预览，不泄漏 Patch 正文、Prompt 或宿主路径。
+- request ID 不匹配、版本过期、重复批准均不得产生第二次副作用。
+- 批准后原工具只执行一次；拒绝后不执行目标工具，只追加 DENIED Observation。
+- API 进程重启后可从 PostgreSQL、Event/Checkpoint 继续审批，真实 Docker 中测试通过。
+- `TOOL_STARTED` 无终态 Observation 时继续拒绝自动重试。
+
 没有最新输出，不得声称对应验证通过。业务行为、Bug 修复和易错契约优先使用测试驱动；
 纯文案、样式和无行为重构不要求机械式红绿循环。涉及公开接口或架构边界的 L2 变化必须
 先更新设计或 ADR。

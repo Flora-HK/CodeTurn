@@ -376,6 +376,72 @@
         }
       }
     },
+    "/api/v1/agent/runs/{run_id}/approval": {
+      "post": {
+        "summary": "Decide Approval",
+        "operationId": "decide_approval_api_v1_agent_runs__run_id__approval_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agent/runs/{run_id}/resume": {
       "post": {
         "summary": "Resume Run",
@@ -536,6 +602,46 @@
           "NON_TEST"
         ],
         "title": "AcceptanceKind"
+      },
+      "ApprovalDecision": {
+        "type": "string",
+        "enum": [
+          "APPROVE",
+          "DENY"
+        ],
+        "title": "ApprovalDecision"
+      },
+      "ApprovalDecisionRequest": {
+        "properties": {
+          "approval_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Approval Request Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ApprovalDecision"
+          },
+          "expected_run_version": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Run Version"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "approval_request_id",
+          "decision",
+          "expected_run_version",
+          "reason"
+        ],
+        "title": "ApprovalDecisionRequest"
       },
       "BudgetRequest": {
         "properties": {
@@ -810,6 +916,60 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "PendingApprovalResponse": {
+        "properties": {
+          "approval_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Approval Request Id"
+          },
+          "tool_call_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tool Call Id"
+          },
+          "tool_name": {
+            "type": "string",
+            "title": "Tool Name"
+          },
+          "arguments_digest": {
+            "type": "string",
+            "title": "Arguments Digest"
+          },
+          "arguments_preview": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arguments Preview"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "approval_request_id",
+          "tool_call_id",
+          "tool_name",
+          "arguments_digest",
+          "reason",
+          "requested_at"
+        ],
+        "title": "PendingApprovalResponse"
+      },
       "RepositoryKind": {
         "type": "string",
         "enum": [
@@ -984,6 +1144,16 @@
           },
           "workspace_state": {
             "$ref": "#/components/schemas/WorkspaceState"
+          },
+          "pending_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingApprovalResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "outcome": {
             "anyOf": [

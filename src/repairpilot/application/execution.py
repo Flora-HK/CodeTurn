@@ -26,6 +26,16 @@ class RunnableLoop(Protocol):
     ) -> AgentRun: ...
 
 
+class ApprovalResumableLoop(Protocol):
+    async def resume_after_approval(
+        self,
+        run: AgentRun,
+        state: LoopState,
+        *,
+        next_checkpoint_version: int | None = None,
+    ) -> AgentRun: ...
+
+
 @dataclass(frozen=True, slots=True)
 class RunExecution:
     workspace_ref: WorkspaceRef

@@ -47,6 +47,7 @@ def install_exception_handlers(app: FastAPI) -> None:
             "RUN_NOT_FOUND": 404,
             "ARTIFACT_NOT_FOUND": 404,
             "IDEMPOTENCY_KEY_CONFLICT": 409,
+            "APPROVAL_NOT_PENDING": 409,
             "VALIDATION_ERROR": 422,
         }.get(exc.code, 400)
         return _response(

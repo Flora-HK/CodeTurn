@@ -3,13 +3,32 @@ import json
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import AfterValidator, Field, JsonValue, model_validator
 
 from repairpilot.domain.base import BoundedJsonObject, DomainModel, UtcDateTime
 from repairpilot.domain.enums import ToolCallStatus
 from repairpilot.domain.errors import ErrorCode
 
 ArgumentsDigest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+MAX_APPROVAL_PREVIEW_BYTES = 8 * 1024
+
+
+def validate_approval_preview(value: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    encoded = json.dumps(
+        value,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    if len(encoded) > MAX_APPROVAL_PREVIEW_BYTES:
+        raise ValueError(f"approval argument preview exceeds {MAX_APPROVAL_PREVIEW_BYTES} bytes")
+    return dict(value)
+
+
+ApprovalArgumentsPreview = Annotated[
+    BoundedJsonObject,
+    AfterValidator(validate_approval_preview),
+]
 
 
 def arguments_digest(arguments: dict[str, JsonValue]) -> str:

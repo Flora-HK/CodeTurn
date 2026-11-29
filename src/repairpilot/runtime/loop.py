@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -8,6 +9,7 @@ from repairpilot.domain.budgets import BudgetDelta, BudgetUsage, add_budget_usag
 from repairpilot.domain.checkpoint import Checkpoint
 from repairpilot.domain.enums import (
     AcceptanceKind,
+    ApprovalDecision,
     EventType,
     PolicyDecision,
     RunStatus,
@@ -89,6 +91,17 @@ def _with_runtime_projection(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _ApprovalContinuationResult:
+    run: AgentRun
+    usage: BudgetUsage
+    observations: tuple[Observation, ...]
+    records: tuple[ContextToolRecord, ...]
+    completed_tool_call_ids: set[UUID]
+    last_test_status: TestStatus
+    terminal: AgentRun | None = None
+
+
 class AgentLoop:
     def __init__(
         self,
@@ -132,6 +145,7 @@ class AgentLoop:
         run: AgentRun,
         *,
         _resume_state: LoopState | None = None,
+        _approval_resume: bool = False,
     ) -> AgentRun:
         if _resume_state is None:
             if run.status is not RunStatus.CREATED:
@@ -194,6 +208,28 @@ class AgentLoop:
                 id_factory=self.id_factory,
                 start_sequence=run.last_event_sequence,
             )
+
+        if _approval_resume:
+            continuation = await self._continue_approval(
+                run,
+                usage,
+                journal,
+                _resume_state,
+                observations,
+                records,
+                summary_artifact_id,
+                completed_tool_call_ids,
+                last_test_status,
+                started_at,
+            )
+            if continuation.terminal is not None:
+                return continuation.terminal
+            run = continuation.run
+            usage = continuation.usage
+            observations = continuation.observations
+            records = continuation.records
+            completed_tool_call_ids = continuation.completed_tool_call_ids
+            last_test_status = continuation.last_test_status
 
         while True:
             now = self.clock()
@@ -464,60 +500,36 @@ class AgentLoop:
                     last_event_sequence=journal.last_sequence,
                 )
 
-            if isinstance(action, RequestApprovalAction):
-                tool_call_id = self.id_factory()
-                approval = ApprovalRequest(
-                    request_id=self.id_factory(),
-                    tool_call_id=tool_call_id,
-                    tool_name=action.tool_name,
-                    arguments_digest=arguments_digest(action.arguments),
-                    reason=action.reason,
-                    requested_at=self.clock(),
-                )
-                waiting = transition_run(
-                    run,
-                    RunStatus.WAITING_APPROVAL,
-                    at=self.clock(),
-                    expected_version=run.version,
-                    pending_approval=approval,
-                )
-                await journal.append(
-                    EventType.APPROVAL_REQUESTED,
-                    ApprovalRequestedPayload(
-                        tool_call_id=tool_call_id,
-                        tool_name=action.tool_name,
-                        arguments_digest=approval.arguments_digest,
-                        reason=action.reason,
-                    ),
-                )
-                return _with_runtime_projection(
-                    waiting,
-                    usage=usage,
-                    last_event_sequence=journal.last_sequence,
-                )
-
             prepared = self.tool_registry.prepare(action, run)
             tool_call_id = self.id_factory()
+            policy_decision = (
+                PolicyDecision.ASK
+                if isinstance(action, RequestApprovalAction)
+                and prepared.decision is not PolicyDecision.DENY
+                else prepared.decision
+            )
             await journal.append(
                 EventType.POLICY_DECIDED,
                 PolicyDecidedPayload(
                     tool_call_id=tool_call_id,
                     tool_name=action.tool_name,
-                    decision=prepared.decision,
+                    decision=policy_decision,
                     reason_code=(
                         prepared.error_code.value
                         if prepared.error_code is not None
-                        else prepared.decision.value
+                        else policy_decision.value
                     ),
                 ),
             )
 
-            if prepared.decision is PolicyDecision.ASK:
+            if policy_decision is PolicyDecision.ASK:
+                approval_request_id = self.id_factory()
                 approval = ApprovalRequest(
-                    request_id=self.id_factory(),
+                    request_id=approval_request_id,
                     tool_call_id=tool_call_id,
                     tool_name=action.tool_name,
                     arguments_digest=prepared.arguments_digest,
+                    arguments_preview=prepared.arguments_preview,
                     reason=action.reason,
                     requested_at=self.clock(),
                 )
@@ -531,9 +543,11 @@ class AgentLoop:
                 await journal.append(
                     EventType.APPROVAL_REQUESTED,
                     ApprovalRequestedPayload(
+                        approval_request_id=approval_request_id,
                         tool_call_id=tool_call_id,
                         tool_name=action.tool_name,
                         arguments_digest=prepared.arguments_digest,
+                        arguments_preview=prepared.arguments_preview,
                         reason=action.reason,
                     ),
                 )
@@ -543,7 +557,7 @@ class AgentLoop:
                     last_event_sequence=journal.last_sequence,
                 )
 
-            if prepared.decision is PolicyDecision.DENY:
+            if policy_decision is PolicyDecision.DENY:
                 error_code = prepared.error_code or ErrorCode.TOOL_DENIED
                 observation = Observation(
                     status=ToolCallStatus.DENIED,
@@ -745,6 +759,244 @@ class AgentLoop:
             if stop is not None:
                 return await self._fail(run, usage, journal, stop)
 
+    async def _continue_approval(
+        self,
+        run: AgentRun,
+        usage: BudgetUsage,
+        journal: EventJournal,
+        state: LoopState | None,
+        observations: tuple[Observation, ...],
+        records: tuple[ContextToolRecord, ...],
+        summary_artifact_id: UUID | None,
+        completed_tool_call_ids: set[UUID],
+        last_test_status: TestStatus,
+        started_at: datetime,
+    ) -> _ApprovalContinuationResult:
+        if state is None or state.pending_approval is None:
+            raise InvalidTransition("approval continuation is missing")
+        pending = state.pending_approval
+        tool_call_id = pending.tool_call_id
+        digest = arguments_digest(pending.action.arguments)
+        run = _with_runtime_projection(
+            run,
+            usage=usage,
+            last_event_sequence=journal.last_sequence,
+        )
+
+        if pending.decision is ApprovalDecision.DENY:
+            observation = Observation(
+                status=ToolCallStatus.DENIED,
+                summary=(
+                    "operator denied tool execution"
+                    + (f": {pending.decision_reason[:500]}" if pending.decision_reason else "")
+                ),
+                error_code=ErrorCode.TOOL_DENIED,
+            )
+            await journal.append(
+                EventType.OBSERVATION_RECORDED,
+                ObservationRecordedPayload(
+                    tool_call_id=tool_call_id,
+                    observation=observation,
+                ),
+            )
+            observations = (*observations, observation)
+            completed_tool_call_ids.add(tool_call_id)
+            records = (
+                *records,
+                ContextToolRecord(
+                    tool_call_id=tool_call_id,
+                    tool_name=pending.action.tool_name,
+                    arguments_digest=digest,
+                    observation=observation,
+                ),
+            )
+            await self._write_checkpoint(
+                run,
+                usage,
+                journal,
+                observations,
+                records,
+                summary_artifact_id,
+                completed_tool_call_ids,
+                last_test_status,
+            )
+            run = record_no_progress(
+                run,
+                at=self.clock(),
+                expected_version=run.version,
+            )
+            stop = self.stop_policy.check(
+                run=run,
+                usage=usage,
+                now=self.clock(),
+                started_at=started_at,
+            )
+            return _ApprovalContinuationResult(
+                run=run,
+                usage=usage,
+                observations=observations,
+                records=records,
+                completed_tool_call_ids=completed_tool_call_ids,
+                last_test_status=last_test_status,
+                terminal=(
+                    await self._fail(run, usage, journal, stop) if stop is not None else None
+                ),
+            )
+
+        if pending.decision is not ApprovalDecision.APPROVE:
+            raise InvalidTransition("approval decision is invalid")
+        prepared = self.tool_registry.prepare(pending.action, run)
+        if prepared.definition is None or prepared.arguments is None:
+            stop = LoopStop(
+                prepared.error_code or ErrorCode.TOOL_DENIED,
+                "approved tool is no longer valid",
+            )
+            return _ApprovalContinuationResult(
+                run=run,
+                usage=usage,
+                observations=observations,
+                records=records,
+                completed_tool_call_ids=completed_tool_call_ids,
+                last_test_status=last_test_status,
+                terminal=await self._fail(run, usage, journal, stop),
+            )
+
+        stop = self.stop_policy.check(
+            run=run,
+            usage=usage,
+            now=self.clock(),
+            started_at=started_at,
+            checking_tool=True,
+        )
+        if stop is not None:
+            return _ApprovalContinuationResult(
+                run=run,
+                usage=usage,
+                observations=observations,
+                records=records,
+                completed_tool_call_ids=completed_tool_call_ids,
+                last_test_status=last_test_status,
+                terminal=await self._fail(run, usage, journal, stop),
+            )
+
+        await journal.append(
+            EventType.TOOL_STARTED,
+            ToolStartedPayload(
+                tool_call_id=tool_call_id,
+                tool_name=pending.action.tool_name,
+                arguments_digest=digest,
+            ),
+        )
+        try:
+            result = await self.tool_registry.execute_approved(prepared, run)
+        except ToolExecutionFailure as failure:
+            observation = Observation(
+                status=ToolCallStatus.FAILED,
+                summary="approved tool execution failed",
+                error_code=failure.code,
+            )
+            await journal.append(
+                EventType.TOOL_FAILED,
+                ToolFailedPayload(
+                    tool_call_id=tool_call_id,
+                    tool_name=pending.action.tool_name,
+                    error_code=failure.code,
+                    duration_ms=0,
+                ),
+            )
+            await journal.append(
+                EventType.OBSERVATION_RECORDED,
+                ObservationRecordedPayload(
+                    tool_call_id=tool_call_id,
+                    observation=observation,
+                ),
+            )
+            stop = LoopStop(failure.code, "approved tool execution failed")
+            return _ApprovalContinuationResult(
+                run=run,
+                usage=usage,
+                observations=observations,
+                records=records,
+                completed_tool_call_ids=completed_tool_call_ids,
+                last_test_status=last_test_status,
+                terminal=await self._fail(run, usage, journal, stop),
+            )
+
+        usage = add_budget_usage(usage, BudgetDelta(tool_calls=1))
+        run = _with_runtime_projection(
+            run,
+            usage=usage,
+            last_event_sequence=journal.last_sequence,
+        )
+        observation = result.observation
+        await journal.append(
+            EventType.TOOL_FINISHED,
+            ToolFinishedPayload(
+                tool_call_id=tool_call_id,
+                tool_name=pending.action.tool_name,
+                observation=observation,
+                duration_ms=observation.duration_ms,
+            ),
+        )
+        await journal.append(
+            EventType.OBSERVATION_RECORDED,
+            ObservationRecordedPayload(
+                tool_call_id=tool_call_id,
+                observation=observation,
+            ),
+        )
+        observations = (*observations, observation)
+        completed_tool_call_ids.add(tool_call_id)
+        if pending.action.tool_name == "run_tests":
+            raw_exit_code = observation.structured_data.get("exit_code")
+            last_test_status = (
+                TestStatus.PASSED
+                if raw_exit_code == 0
+                else TestStatus.FAILED
+                if isinstance(raw_exit_code, int)
+                else TestStatus.UNKNOWN
+            )
+        records = (
+            *records,
+            ContextToolRecord(
+                tool_call_id=tool_call_id,
+                tool_name=pending.action.tool_name,
+                arguments_digest=digest,
+                observation=observation,
+            ),
+        )
+        await self._write_checkpoint(
+            run,
+            usage,
+            journal,
+            observations,
+            records,
+            summary_artifact_id,
+            completed_tool_call_ids,
+            last_test_status,
+        )
+        run = (
+            record_progress(run, at=self.clock(), expected_version=run.version)
+            if result.made_progress
+            else record_no_progress(run, at=self.clock(), expected_version=run.version)
+        )
+        stop = self.stop_policy.check(
+            run=run,
+            usage=usage,
+            now=self.clock(),
+            started_at=started_at,
+            checking_tool=True,
+        )
+        return _ApprovalContinuationResult(
+            run=run,
+            usage=usage,
+            observations=observations,
+            records=records,
+            completed_tool_call_ids=completed_tool_call_ids,
+            last_test_status=last_test_status,
+            terminal=(await self._fail(run, usage, journal, stop) if stop is not None else None),
+        )
+
     async def resume(
         self,
         run: AgentRun,
@@ -755,6 +1007,19 @@ class AgentLoop:
         if next_checkpoint_version is not None:
             self._next_checkpoint_version = next_checkpoint_version
         return await self.run(run, _resume_state=state)
+
+    async def resume_after_approval(
+        self,
+        run: AgentRun,
+        state: LoopState,
+        *,
+        next_checkpoint_version: int | None = None,
+    ) -> AgentRun:
+        if state.pending_approval is None or state.pending_approval.decision is None:
+            raise InvalidTransition("approval continuation is incomplete")
+        if next_checkpoint_version is not None:
+            self._next_checkpoint_version = next_checkpoint_version
+        return await self.run(run, _resume_state=state, _approval_resume=True)
 
     def _cancellation_requested(self) -> bool:
         return self.cancellation is not None and self.cancellation.requested

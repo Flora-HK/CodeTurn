@@ -12,6 +12,7 @@ from repairpilot.domain.enums import (
     WorkspaceState,
 )
 from repairpilot.domain.errors import ErrorCode, InvalidTransition
+from repairpilot.domain.tooling import ApprovalArgumentsPreview
 from repairpilot.domain.workspace import PathValue, WorkspaceRef
 
 CommandArgument = Annotated[str, Field(min_length=1, max_length=4_096)]
@@ -32,6 +33,7 @@ class ApprovalRequest(DomainModel):
     tool_call_id: UUID
     tool_name: str = Field(min_length=1, max_length=128)
     arguments_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    arguments_preview: ApprovalArgumentsPreview | None = None
     reason: str = Field(min_length=1, max_length=8_000)
     requested_at: UtcDateTime
 

@@ -1,5 +1,6 @@
 import json
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from repairpilot.adapters.model.mock import ScriptedModelProvider
 from repairpilot.composition import create_api_app
 from repairpilot.config.settings import Settings
-from repairpilot.domain.actions import FinishAction, ToolCallAction
+from repairpilot.domain.actions import FinishAction, RequestApprovalAction, ToolCallAction
 from repairpilot.domain.model import ModelResponse
 from tests.integration.database.conftest import DATABASE_URL
 
@@ -85,7 +86,7 @@ def provider_factory() -> Callable[[str], ScriptedModelProvider]:
     return responses
 
 
-def response(action: FinishAction | ToolCallAction) -> ModelResponse:
+def response(action: FinishAction | RequestApprovalAction | ToolCallAction) -> ModelResponse:
     return ModelResponse(
         content=action.model_dump_json(),
         input_tokens=1,
@@ -215,6 +216,127 @@ def test_async_start_streams_events_and_replays_same_run(tmp_path: Path) -> None
         assert replay.json()["id"] == run_id
         assert replay.json()["status"] == "COMPLETED"
         assert len(provider_calls) == 1
+
+
+def test_approval_resumes_after_api_restart_and_executes_once(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    make_repo(source)
+    original = (source / "calc.py").read_text(encoding="utf-8")
+    settings = settings_for(tmp_path)
+    patch = (
+        "diff --git a/calc.py b/calc.py\n"
+        "--- a/calc.py\n"
+        "+++ b/calc.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " def add(left: int, right: int) -> int:\n"
+        "-    return 4\n"
+        "+    return left + right\n"
+    )
+    first_app = create_api_app(
+        settings,
+        fixture_sources={},
+        provider_factory=lambda profile: ScriptedModelProvider(
+            (
+                response(
+                    RequestApprovalAction(
+                        tool_name="apply_patch",
+                        arguments={"unified_diff": patch},
+                        reason="apply reviewed patch",
+                    )
+                ),
+            )
+        ),
+    )
+    start_body = {
+        "task": "fix add",
+        "repository": {"kind": "LOCAL_PATH", "path": "repo"},
+        "test_command": ["python", "-m", "pytest", "-q"],
+        "budget": {
+            "max_steps": 8,
+            "max_tool_calls": 8,
+            "max_input_tokens": 20_000,
+            "max_output_tokens": 4_000,
+            "max_cost_usd": "1.00",
+            "max_wall_time_seconds": 600,
+            "no_progress_limit": 3,
+        },
+    }
+
+    with TestClient(first_app, raise_server_exceptions=False) as client:
+        started = client.post(
+            "/api/v1/agent/runs/start",
+            headers={"Idempotency-Key": "start-key-approval-0001"},
+            json=start_body,
+        )
+        assert started.status_code == 202, started.text
+        run_id = started.json()["id"]
+        deadline = time.monotonic() + 30
+        waiting = started.json()
+        while waiting["status"] != "WAITING_APPROVAL" and time.monotonic() < deadline:
+            time.sleep(0.1)
+            current = client.get(f"/api/v1/agent/runs/{run_id}")
+            assert current.status_code == 200
+            waiting = current.json()
+        assert waiting["status"] == "WAITING_APPROVAL", waiting
+        pending = waiting["pending_approval"]
+        assert pending["tool_name"] == "apply_patch"
+        assert pending["arguments_preview"] == {
+            "changed_paths": ["calc.py"],
+            "patch_bytes": len(patch.encode("utf-8")),
+            "paths_truncated": False,
+        }
+
+    second_app = create_api_app(
+        settings,
+        fixture_sources={},
+        provider_factory=lambda profile: ScriptedModelProvider(
+            (
+                response(
+                    ToolCallAction(
+                        tool_name="run_tests",
+                        arguments={},
+                        reason="verify approved patch",
+                    )
+                ),
+                response(FinishAction(summary="tests pass")),
+            )
+        ),
+    )
+    with TestClient(second_app, raise_server_exceptions=False) as client:
+        approved = client.post(
+            f"/api/v1/agent/runs/{run_id}/approval",
+            headers={"Idempotency-Key": "approval-key-integration-0001"},
+            json={
+                "approval_request_id": pending["approval_request_id"],
+                "decision": "APPROVE",
+                "expected_run_version": waiting["version"],
+                "reason": "operator approved",
+            },
+        )
+        assert approved.status_code == 202, approved.text
+
+        streamed = client.get(f"/api/v1/agent/runs/{run_id}/events/stream?after_sequence=0")
+        events = [
+            json.loads(line.removeprefix("data: "))
+            for line in streamed.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        assert any(event["type"] == "APPROVAL_GRANTED" for event in events)
+        assert (
+            sum(
+                event["type"] == "TOOL_STARTED" and event["payload"]["tool_name"] == "apply_patch"
+                for event in events
+            )
+            == 1
+        )
+        assert events[-1]["type"] == "RUN_COMPLETED"
+
+        completed = client.get(f"/api/v1/agent/runs/{run_id}")
+        assert completed.status_code == 200
+        assert completed.json()["status"] == "COMPLETED"
+        assert completed.json()["outcome"]["patch_artifact_id"] is not None
+
+    assert (source / "calc.py").read_text(encoding="utf-8") == original
 
 
 def test_ready_does_not_expose_database_failure(tmp_path: Path) -> None:

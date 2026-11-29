@@ -51,6 +51,11 @@ class PolicyDecision(StrEnum):
     DENY = "DENY"
 
 
+class ApprovalDecision(StrEnum):
+    APPROVE = "APPROVE"
+    DENY = "DENY"
+
+
 class ToolPermissionMode(StrEnum):
     READ_ONLY = "READ_ONLY"
     ASK = "ASK"

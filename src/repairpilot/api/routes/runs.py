@@ -9,6 +9,7 @@ from repairpilot.api.auth import require_operator_token
 from repairpilot.api.errors import ApiError
 from repairpilot.api.projections import event_response, run_response
 from repairpilot.api.schemas import (
+    ApprovalDecisionRequest,
     CancelRunRequest,
     CreateRunRequest,
     ResumeRunRequest,
@@ -123,6 +124,27 @@ async def cancel_run(
         idempotency_key=_idempotency_key(idempotency_key),
     )
     return run_response(result.run)
+
+
+@router.post("/{run_id}/approval", status_code=202, response_model=RunResponse)
+async def decide_approval(
+    run_id: UUID,
+    body: ApprovalDecisionRequest,
+    request: Request,
+    idempotency_key: IdempotencyHeader = None,
+):
+    result = await _service(request).decide_approval(
+        run_id,
+        approval_request_id=body.approval_request_id,
+        decision=body.decision,
+        expected_version=body.expected_run_version,
+        reason=body.reason,
+        idempotency_key=_idempotency_key(idempotency_key),
+    )
+    return JSONResponse(
+        status_code=202,
+        content=run_response(result.run).model_dump(mode="json"),
+    )
 
 
 @router.post("/{run_id}/resume")

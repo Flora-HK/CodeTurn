@@ -14,7 +14,11 @@ from repairpilot.domain.budgets import RunBudget
 from repairpilot.domain.enums import AcceptanceKind, PolicyDecision, TestStatus
 from repairpilot.domain.errors import ErrorCode
 from repairpilot.domain.run import RunSpec
-from repairpilot.domain.tooling import ArgumentsDigest, Observation
+from repairpilot.domain.tooling import (
+    ApprovalArgumentsPreview,
+    ArgumentsDigest,
+    Observation,
+)
 
 
 class EventBase(DomainModel):
@@ -100,9 +104,11 @@ class PolicyDecidedPayload(DomainModel):
 
 
 class ApprovalRequestedPayload(DomainModel):
+    approval_request_id: UUID | None = None
     tool_call_id: UUID
     tool_name: str = Field(min_length=1, max_length=128)
     arguments_digest: ArgumentsDigest
+    arguments_preview: ApprovalArgumentsPreview | None = None
     reason: str = Field(min_length=1, max_length=8_000)
 
 

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import FastAPI
 
+from repairpilot.application.errors import ApprovalNotPending
 from repairpilot.application.runs import CreateRunCommand, RunOperationResult, RunService
 from repairpilot.domain.artifacts import ArtifactRef
 from repairpilot.domain.budgets import RunBudget
@@ -17,7 +18,7 @@ from repairpilot.domain.enums import (
 )
 from repairpilot.domain.enums import TestStatus as RunTestStatus
 from repairpilot.domain.events import EmptyPayload, RunStartedEvent
-from repairpilot.domain.run import RunOutcome, RunSpec, new_run
+from repairpilot.domain.run import ApprovalRequest, RunOutcome, RunSpec, new_run
 from repairpilot.domain.workspace import WorkspaceRef
 from tests.contract.api.conftest import client_for
 
@@ -67,6 +68,52 @@ def completed_run():
     )
 
 
+def waiting_run():
+    return new_run(
+        run_id=RUN_ID,
+        spec=RunSpec(
+            task="fix the failing null check",
+            repo_ref="fixture-null-guard",
+            base_commit="abc123",
+            test_command=("pytest", "-q"),
+            provider_profile="mock",
+        ),
+        budget=RunBudget(
+            max_steps=4,
+            max_tool_calls=4,
+            max_input_tokens=10_000,
+            max_output_tokens=2_000,
+            max_cost_usd=Decimal("1.00"),
+            max_wall_time_seconds=3_600,
+            no_progress_limit=2,
+        ),
+        workspace_ref=WorkspaceRef(
+            workspace_id=UUID(int=11_002),
+            kind=WorkspaceKind.DOCKER,
+            state=WorkspaceState.READY,
+            base_commit="abc123",
+            created_at=NOW,
+        ),
+        created_at=NOW,
+    ).model_copy(
+        update={
+            "status": RunStatus.WAITING_APPROVAL,
+            "pending_approval": ApprovalRequest(
+                request_id=UUID(int=11_010),
+                tool_call_id=UUID(int=11_011),
+                tool_name="apply_patch",
+                arguments_digest="5" * 64,
+                arguments_preview={
+                    "changed_paths": ["calc.py"],
+                    "patch_bytes": 120,
+                },
+                reason="apply patch",
+                requested_at=NOW,
+            ),
+        }
+    )
+
+
 @dataclass
 class FakeRunService:
     run: Any = None
@@ -74,6 +121,7 @@ class FakeRunService:
     start_command: CreateRunCommand | None = None
     event_queries: list[tuple[int, int]] = field(default_factory=lambda: list[tuple[int, int]]())
     cancel_args: dict[str, Any] | None = None
+    approval_args: dict[str, Any] | None = None
     resume_args: dict[str, Any] | None = None
     events: tuple[RunStartedEvent, ...] = field(
         default_factory=lambda: (
@@ -134,6 +182,10 @@ class FakeRunService:
 
     async def cancel(self, run_id: UUID, **kwargs: Any) -> RunOperationResult:
         self.cancel_args = {"run_id": run_id, **kwargs}
+        return RunOperationResult(self.run, replayed=False)
+
+    async def decide_approval(self, run_id: UUID, **kwargs: Any) -> RunOperationResult:
+        self.approval_args = {"run_id": run_id, **kwargs}
         return RunOperationResult(self.run, replayed=False)
 
     async def resume(self, run_id: UUID, **kwargs: Any) -> RunOperationResult:
@@ -231,6 +283,21 @@ def test_get_run_and_events_use_public_projection() -> None:
     assert event_response.json()[0]["payload"] == {}
 
 
+def test_waiting_run_exposes_bounded_pending_approval() -> None:
+    fake = FakeRunService(run=waiting_run())
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.get(f"/api/v1/agent/runs/{RUN_ID}")
+
+    pending = response.json()["pending_approval"]
+    assert response.status_code == 200
+    assert pending["approval_request_id"] == str(UUID(int=11_010))
+    assert pending["tool_name"] == "apply_patch"
+    assert pending["arguments_preview"] == {
+        "changed_paths": ["calc.py"],
+        "patch_bytes": 120,
+    }
+
+
 def test_event_stream_replays_from_sequence_and_closes_after_terminal() -> None:
     fake = FakeRunService()
     with client_for(run_service=cast(RunService, fake)) as client:
@@ -270,6 +337,78 @@ def test_cancel_and_resume_require_expected_version() -> None:
 
     assert cancel.status_code == 422
     assert resume.status_code == 422
+
+
+def test_approval_returns_202_and_maps_decision() -> None:
+    fake = FakeRunService(run=waiting_run())
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.post(
+            f"/api/v1/agent/runs/{RUN_ID}/approval",
+            json={
+                "approval_request_id": str(UUID(int=11_010)),
+                "decision": "APPROVE",
+                "expected_run_version": 1,
+                "reason": "operator approved",
+            },
+            headers={"Idempotency-Key": "approval-key-0001"},
+        )
+
+    assert response.status_code == 202
+    assert fake.approval_args is not None
+    assert fake.approval_args["approval_request_id"] == UUID(int=11_010)
+    assert fake.approval_args["decision"].value == "APPROVE"
+    assert fake.approval_args["expected_version"] == 1
+    assert fake.approval_args["reason"] == "operator approved"
+
+
+def test_approval_requires_idempotency_key() -> None:
+    fake = FakeRunService(run=waiting_run())
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.post(
+            f"/api/v1/agent/runs/{RUN_ID}/approval",
+            json={
+                "approval_request_id": str(UUID(int=11_010)),
+                "decision": "DENY",
+                "expected_run_version": 1,
+                "reason": "operator denied",
+            },
+        )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "IDEMPOTENCY_KEY_MISSING"
+
+
+def test_approval_not_pending_maps_to_conflict() -> None:
+    fake = FakeRunService(run=waiting_run())
+
+    async def reject(run_id: UUID, **kwargs: Any) -> RunOperationResult:
+        _ = run_id, kwargs
+        raise ApprovalNotPending("approval request is not pending")
+
+    fake.decide_approval = reject  # type: ignore[method-assign]
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.post(
+            f"/api/v1/agent/runs/{RUN_ID}/approval",
+            json={
+                "approval_request_id": str(UUID(int=11_010)),
+                "decision": "APPROVE",
+                "expected_run_version": 1,
+                "reason": "operator approved",
+            },
+            headers={"Idempotency-Key": "approval-key-conflict"},
+        )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "APPROVAL_NOT_PENDING"
+
+
+def test_approval_openapi_uses_run_response() -> None:
+    client = client_for()
+    app = cast(FastAPI, client.app)
+    operation = app.openapi()["paths"]["/api/v1/agent/runs/{run_id}/approval"]["post"]
+
+    response_schema = operation["responses"]["202"]["content"]["application/json"]["schema"]
+    assert response_schema == {"$ref": "#/components/schemas/RunResponse"}
 
 
 def test_unknown_provider_profile_is_rejected_before_service_call() -> None:

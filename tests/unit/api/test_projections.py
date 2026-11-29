@@ -12,7 +12,12 @@ from repairpilot.domain.enums import (
     WorkspaceState,
 )
 from repairpilot.domain.enums import TestStatus as RunTestStatus
-from repairpilot.domain.events import ActionParsedEvent, ActionParsedPayload
+from repairpilot.domain.events import (
+    ActionParsedEvent,
+    ActionParsedPayload,
+    ApprovalRequestedEvent,
+    ApprovalRequestedPayload,
+)
 from repairpilot.domain.run import RunOutcome, RunSpec, new_run
 from repairpilot.domain.workspace import WorkspaceRef
 
@@ -98,3 +103,31 @@ def test_action_event_projection_omits_tool_arguments() -> None:
     assert projected.payload["tool_name"] == "apply_patch"
     assert "unified_diff" not in projected.payload
     assert "diff --git" not in projected.model_dump_json()
+
+
+def test_approval_event_projection_uses_only_bounded_safe_preview() -> None:
+    event = ApprovalRequestedEvent(
+        event_id=UUID(int=10_004),
+        run_id=RUN_ID,
+        sequence=2,
+        created_at=NOW,
+        payload=ApprovalRequestedPayload(
+            approval_request_id=UUID(int=10_005),
+            tool_call_id=UUID(int=10_006),
+            tool_name="apply_patch",
+            arguments_digest="a" * 64,
+            arguments_preview={
+                "changed_paths": ["src/value.py"],
+                "patch_bytes": 120,
+                "paths_truncated": False,
+            },
+            reason="r" * 700,
+        ),
+    )
+
+    projected = event_response(event)
+    dumped = projected.model_dump_json()
+
+    assert len(projected.payload["reason"]) <= 500
+    assert projected.payload["arguments_preview"]["changed_paths"] == ["src/value.py"]
+    assert "unified_diff" not in dumped

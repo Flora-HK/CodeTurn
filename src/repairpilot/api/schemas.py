@@ -14,6 +14,7 @@ from repairpilot.application.runs import (
 from repairpilot.domain.budgets import RunBudget
 from repairpilot.domain.enums import (
     AcceptanceKind,
+    ApprovalDecision,
     RunStatus,
     TestStatus,
     WorkspaceState,
@@ -52,6 +53,16 @@ class RunOutcomeResponse(ApiModel):
     error_code: ErrorCode | None = None
 
 
+class PendingApprovalResponse(ApiModel):
+    approval_request_id: UUID
+    tool_call_id: UUID
+    tool_name: str
+    arguments_digest: str
+    arguments_preview: dict[str, Any] | None = None
+    reason: str
+    requested_at: datetime
+
+
 class RunResponse(ApiModel):
     id: UUID
     status: RunStatus
@@ -67,6 +78,7 @@ class RunResponse(ApiModel):
     budget: BudgetResponse
     budget_usage: BudgetUsageResponse
     workspace_state: WorkspaceState
+    pending_approval: PendingApprovalResponse | None = None
     outcome: RunOutcomeResponse | None
     failure_code: ErrorCode | None
     created_at: datetime
@@ -164,3 +176,10 @@ class CancelRunRequest(ApiModel):
 
 class ResumeRunRequest(ApiModel):
     expected_run_version: int = Field(gt=0)
+
+
+class ApprovalDecisionRequest(ApiModel):
+    approval_request_id: UUID
+    decision: ApprovalDecision
+    expected_run_version: int = Field(gt=0)
+    reason: str = Field(min_length=1, max_length=8_000)

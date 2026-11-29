@@ -3,10 +3,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from repairpilot.application.errors import (
+    ApprovalNotPending,
     ArtifactNotFound,
     IdempotencyInProgress,
     IdempotencyKeyConflict,
@@ -16,6 +17,7 @@ from repairpilot.application.errors import (
 from repairpilot.application.execution import (
     ActiveExecution,
     ActiveRunControl,
+    ApprovalResumableLoop,
     RecoveryFactory,
     RunExecution,
     RunExecutionFactory,
@@ -24,14 +26,28 @@ from repairpilot.application.execution import (
 from repairpilot.application.idempotency import canonical_request_hash
 from repairpilot.domain.artifacts import ArtifactRef
 from repairpilot.domain.budgets import RunBudget
-from repairpilot.domain.enums import EventType, RunStatus, WorkspaceState
+from repairpilot.domain.checkpoint import validate_checkpoint_for_resume
+from repairpilot.domain.enums import (
+    ApprovalDecision,
+    ArtifactKind,
+    EventType,
+    RunStatus,
+    WorkspaceState,
+)
 from repairpilot.domain.errors import (
     ErrorCode,
     RunLeaseConflict,
     RunNotResumable,
     RunVersionConflict,
 )
-from repairpilot.domain.events import AgentEvent, RunCancelledPayload, RunFailedPayload
+from repairpilot.domain.events import (
+    AgentEvent,
+    ApprovalDeniedPayload,
+    ApprovalGrantedPayload,
+    RunCancelledPayload,
+    RunFailedPayload,
+    RunResumedPayload,
+)
 from repairpilot.domain.lease import RunLease
 from repairpilot.domain.run import (
     TERMINAL_STATUSES,
@@ -52,7 +68,10 @@ from repairpilot.ports.idempotency_store import (
 from repairpilot.ports.lease_store import LeaseStore
 from repairpilot.ports.run_store import RunStore
 from repairpilot.runtime.cancellation import CancellationSignal
+from repairpilot.runtime.context_models import ContextSummary
 from repairpilot.runtime.event_journal import EventJournal
+from repairpilot.runtime.replay import EventReplay
+from repairpilot.runtime.token_estimator import TokenEstimator
 
 
 class RepositoryKind(StrEnum):
@@ -359,6 +378,250 @@ class RunService:
             await asyncio.gather(heartbeat_task, return_exceptions=True)
             self._active_control.unregister(run.id)
 
+    async def decide_approval(
+        self,
+        run_id: UUID,
+        *,
+        approval_request_id: UUID,
+        decision: ApprovalDecision,
+        expected_version: int,
+        reason: str,
+        idempotency_key: str,
+    ) -> RunOperationResult:
+        validate_idempotency_key(idempotency_key)
+        scope = f"DECIDE_APPROVAL:{run_id}"
+        request_hash = canonical_request_hash(
+            {
+                "run_id": str(run_id),
+                "approval_request_id": str(approval_request_id),
+                "decision": decision.value,
+                "expected_version": expected_version,
+                "reason": reason,
+            }
+        )
+        claim = await self._idempotency_store.claim(
+            scope,
+            idempotency_key,
+            request_hash,
+            now=self._clock(),
+        )
+        replayed = await self._replay_start_result(claim)
+        if replayed is not None:
+            return replayed
+
+        run = await self._require_run(run_id)
+        pending = run.pending_approval
+        if run.version != expected_version:
+            await self._complete_error(
+                scope,
+                idempotency_key,
+                RunVersionConflict.code.value,
+                run_id=run.id,
+            )
+            raise RunVersionConflict("run version conflict")
+        if (
+            run.status is not RunStatus.WAITING_APPROVAL
+            or pending is None
+            or pending.request_id != approval_request_id
+        ):
+            await self._complete_error(
+                scope,
+                idempotency_key,
+                ApprovalNotPending.code,
+                run_id=run.id,
+            )
+            raise ApprovalNotPending("approval request is not pending")
+
+        cancellation = CancellationSignal()
+        execution: RunExecution | None = None
+        lease: RunLease | None = None
+        active: ActiveExecution | None = None
+        heartbeat_task: asyncio.Task[None] | None = None
+        scheduled = False
+        transitioned = False
+        try:
+            lease = await self._lease_store.acquire(
+                run.id,
+                self._id_factory(),
+                now=self._clock(),
+                ttl_seconds=self._lease_ttl_seconds,
+            )
+            if lease is None:
+                raise RunLeaseConflict("run lease is already held")
+            execution = await self._execution_factory.restore(
+                run,
+                cancellation=cancellation,
+            )
+            active = self._active_control.register(run.id, cancellation)
+            heartbeat_task = asyncio.create_task(self._renew_lease(lease, cancellation))
+            latest_sequence = await self._latest_sequence(run.id)
+            journal = EventJournal(
+                run_id=run.id,
+                event_store=self._event_store,
+                clock=self._clock,
+                id_factory=self._id_factory,
+                start_sequence=latest_sequence,
+            )
+            if decision is ApprovalDecision.APPROVE:
+                await journal.append(
+                    EventType.APPROVAL_GRANTED,
+                    ApprovalGrantedPayload(
+                        tool_call_id=pending.tool_call_id,
+                        decision_reason=reason,
+                    ),
+                )
+            else:
+                await journal.append(
+                    EventType.APPROVAL_DENIED,
+                    ApprovalDeniedPayload(
+                        tool_call_id=pending.tool_call_id,
+                        decision_reason=reason,
+                    ),
+                )
+            running = transition_run(
+                run,
+                RunStatus.RUNNING,
+                at=self._clock(),
+                expected_version=run.version,
+            ).model_copy(update={"last_event_sequence": journal.last_sequence})
+            await self._run_store.save(running, expected_version=run.version)
+            transitioned = True
+            await self._complete_run_operation(scope, idempotency_key, running)
+            self._task_manager.spawn(
+                running.id,
+                self._execute_approval(
+                    running,
+                    execution,
+                    lease,
+                    active,
+                    heartbeat_task,
+                    approval_request_id=approval_request_id,
+                    decision=decision,
+                ),
+            )
+            scheduled = True
+            return RunOperationResult(run=running, replayed=False)
+        except asyncio.CancelledError as exc:
+            if active is not None:
+                active.fail(exc)
+            await self._idempotency_store.abandon(scope, idempotency_key)
+            if transitioned and execution is not None:
+                try:
+                    failed = await self._fail_unexpected(run.id)
+                    if failed.status in TERMINAL_STATUSES:
+                        await self._cleanup_workspace(execution, failed)
+                except Exception:
+                    pass
+            raise
+        except Exception as exc:
+            if active is not None:
+                active.fail(exc)
+            await self._idempotency_store.abandon(scope, idempotency_key)
+            if transitioned and execution is not None:
+                try:
+                    failed = await self._fail_unexpected(run.id)
+                    if failed.status in TERMINAL_STATUSES:
+                        await self._cleanup_workspace(execution, failed)
+                except Exception:
+                    pass
+            raise
+        finally:
+            if not scheduled:
+                if lease is not None:
+                    await self._lease_store.release(lease)
+                if heartbeat_task is not None:
+                    heartbeat_task.cancel()
+                    await asyncio.gather(heartbeat_task, return_exceptions=True)
+                if active is not None:
+                    self._active_control.unregister(run.id)
+
+    async def _execute_approval(
+        self,
+        run: AgentRun,
+        execution: RunExecution,
+        lease: RunLease,
+        active: ActiveExecution,
+        heartbeat_task: asyncio.Task[None],
+        *,
+        approval_request_id: UUID,
+        decision: ApprovalDecision,
+    ) -> None:
+        try:
+            attached = await execution.workspace_runtime.attach(run.workspace_ref)
+            checkpoint = await self._event_store.latest_checkpoint(run.id)
+            if checkpoint is None:
+                raise RunNotResumable("run has no checkpoint")
+            events = await self._load_events(run.id)
+            latest_sequence = events[-1].sequence if events else 0
+            reconciled = run.model_copy(update={"last_event_sequence": latest_sequence})
+            validate_checkpoint_for_resume(
+                checkpoint,
+                reconciled,
+                persisted_event_sequence=latest_sequence,
+            )
+            events_after = tuple(
+                event for event in events if event.sequence > checkpoint.last_event_sequence
+            )
+            summary = await self._load_context_summary(
+                run.id,
+                checkpoint.context_summary_artifact_id,
+                source_observation_count=len(events_after),
+            )
+            state = EventReplay().reconstruct(checkpoint, events_after, summary)
+            pending = state.pending_approval
+            if (
+                pending is None
+                or pending.request_id != approval_request_id
+                or pending.decision is not decision
+            ):
+                raise ApprovalNotPending("approval state does not match decision")
+            journal = EventJournal(
+                run_id=run.id,
+                event_store=self._event_store,
+                clock=self._clock,
+                id_factory=self._id_factory,
+                start_sequence=latest_sequence,
+            )
+            await journal.append(
+                EventType.RUN_RESUMED,
+                RunResumedPayload(
+                    checkpoint_id=checkpoint.checkpoint_id,
+                    previous_sequence=latest_sequence,
+                ),
+            )
+            resumed = reconciled.model_copy(
+                update={
+                    "workspace_ref": attached,
+                    "last_event_sequence": journal.last_sequence,
+                }
+            )
+            approval_loop = cast(ApprovalResumableLoop, execution.loop)
+            result = await approval_loop.resume_after_approval(
+                resumed,
+                state,
+                next_checkpoint_version=checkpoint.version + 1,
+            )
+            result = await self._save_latest(result)
+            if result.status in TERMINAL_STATUSES:
+                result = await self._cleanup_workspace(execution, result)
+            active.complete(result)
+        except asyncio.CancelledError as exc:
+            active.fail(exc)
+            raise
+        except Exception as exc:
+            try:
+                result = await self._fail_unexpected(run.id)
+                if result.status in TERMINAL_STATUSES:
+                    result = await self._cleanup_workspace(execution, result)
+                active.complete(result)
+            except Exception:
+                active.fail(exc)
+        finally:
+            await self._lease_store.release(lease)
+            heartbeat_task.cancel()
+            await asyncio.gather(heartbeat_task, return_exceptions=True)
+            self._active_control.unregister(run.id)
+
     async def get(self, run_id: UUID) -> AgentRun:
         return await self._require_run(run_id)
 
@@ -604,6 +867,49 @@ class RunService:
             after = events[-1].sequence
             if len(events) < 100:
                 return after
+
+    async def _load_events(self, run_id: UUID) -> tuple[AgentEvent, ...]:
+        events: list[AgentEvent] = []
+        after = 0
+        while True:
+            page = await self._event_store.list_events(
+                run_id,
+                after_sequence=after,
+                limit=100,
+            )
+            if not page:
+                return tuple(events)
+            events.extend(page)
+            after = page[-1].sequence
+            if len(page) < 100:
+                return tuple(events)
+
+    async def _load_context_summary(
+        self,
+        run_id: UUID,
+        artifact_id: UUID | None,
+        *,
+        source_observation_count: int,
+    ) -> ContextSummary | None:
+        if artifact_id is None:
+            return None
+        reference = next(
+            (
+                item
+                for item in await self._artifact_store.list(run_id)
+                if item.artifact_id == artifact_id
+            ),
+            None,
+        )
+        if reference is None or reference.kind is not ArtifactKind.SUMMARY:
+            return None
+        content = await self._artifact_store.get(reference)
+        text = content.decode("utf-8")
+        return ContextSummary(
+            text=text,
+            source_observation_count=source_observation_count,
+            estimated_input_tokens=TokenEstimator().estimate_text(text),
+        )
 
     async def _complete_run_operation(
         self,
