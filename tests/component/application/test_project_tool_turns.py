@@ -1,0 +1,209 @@
+import asyncio
+import json
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import UUID
+
+from codeturn.adapters.model.mock import ScriptedModelProvider
+from codeturn.adapters.tools.files import WorkspaceFileHandlers
+from codeturn.adapters.tools.git import WorkspaceGitHandlers
+from codeturn.adapters.tools.wiring import build_workspace_tool_handlers
+from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
+from codeturn.application.event_projection import InMemorySessionRepository
+from codeturn.application.session_service import SessionService
+from codeturn.domain.artifacts import ArtifactRef
+from codeturn.domain.enums import ArtifactKind
+from codeturn.domain.model import ModelResponse
+from codeturn.runtime.tools.registry import ToolRuntime
+
+NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.value = NOW
+
+    def __call__(self) -> datetime:
+        self.value += timedelta(microseconds=1)
+        return self.value
+
+
+def ids():
+    value = 100
+
+    def next_id() -> UUID:
+        nonlocal value
+        value += 1
+        return UUID(int=value)
+
+    return next_id
+
+
+class MemoryArtifactStore:
+    def __init__(self) -> None:
+        self.items: list[tuple[ArtifactRef, bytes]] = []
+        self._ids = ids()
+        self._clock = Clock()
+
+    async def put(self, *, session_id, turn_id, kind, media_type, content):
+        artifact_id = self._ids()
+        reference = ArtifactRef(
+            artifact_id=artifact_id,
+            session_id=session_id,
+            turn_id=turn_id,
+            kind=kind,
+            media_type=media_type,
+            size_bytes=len(content),
+            sha256=__import__("hashlib").sha256(content).hexdigest(),
+            storage_ref=f"{artifact_id.hex}.bin",
+            created_at=self._clock(),
+        )
+        self.items.append((reference, content))
+        return reference
+
+    async def get(self, artifact):
+        return next(content for reference, content in self.items if reference == artifact)
+
+    async def list(self, session_id):
+        return tuple(reference for reference, _ in self.items if reference.session_id == session_id)
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ("git", "-C", str(repo), *args),
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def make_repo(root: Path) -> None:
+    repo = root / "demo"
+    repo.mkdir()
+    git(repo, "init", "-b", "main")
+    git(repo, "config", "user.name", "CodeTurn Test")
+    git(repo, "config", "user.email", "codeturn@example.invalid")
+    (repo / "example.py").write_text("def answer() -> int:\n    return 42\n", encoding="utf-8")
+    git(repo, "add", "example.py")
+    git(repo, "commit", "-m", "initial")
+
+
+def tool_call(name: str, arguments: dict) -> ModelResponse:
+    return ModelResponse(
+        content=json.dumps(
+            {
+                "type": "CALL_TOOL",
+                "schema_version": "codeturn-v1",
+                "tool_name": name,
+                "arguments": arguments,
+                "reason": f"Inspect with {name}",
+            },
+            ensure_ascii=False,
+        ),
+        input_tokens=3,
+        output_tokens=2,
+    )
+
+
+def respond(content: str) -> ModelResponse:
+    return ModelResponse(
+        content=json.dumps(
+            {
+                "type": "RESPOND",
+                "schema_version": "codeturn-v1",
+                "content": content,
+            },
+            ensure_ascii=False,
+        ),
+        input_tokens=3,
+        output_tokens=2,
+    )
+
+
+def test_project_turn_uses_read_only_tools_and_reuses_evidence(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        sources = tmp_path / "sources"
+        sources.mkdir()
+        make_repo(sources)
+        clock = Clock()
+        workspace_runtime = LocalWorkspaceRuntime(
+            allowed_root=sources,
+            workspace_root=tmp_path / "workspaces",
+            clock=clock,
+            id_factory=ids(),
+        )
+        artifacts = MemoryArtifactStore()
+        tools = ToolRuntime(
+            handlers=build_workspace_tool_handlers(
+                files=WorkspaceFileHandlers(workspace_runtime.handles),
+                git=WorkspaceGitHandlers(
+                    handles=workspace_runtime.handles,
+                    artifacts=artifacts,
+                ),
+            )
+        )
+        provider = ScriptedModelProvider(
+            (
+                tool_call("list_files", {"path": ".", "recursive": True}),
+                tool_call(
+                    "search_code",
+                    {"query": "return 42", "path": ".", "glob": "**/*.py"},
+                ),
+                tool_call("read_file", {"path": "example.py"}),
+                tool_call("git_diff", {}),
+                respond("The repository contains example.py with an answer function."),
+                respond("The answer function returns 42."),
+            )
+        )
+        service = SessionService(
+            repository=InMemorySessionRepository(),
+            provider=provider,
+            clock=clock,
+            id_factory=ids(),
+            workspace_runtime=workspace_runtime,
+            tool_runtime=tools,
+            artifact_store=artifacts,
+            run_scheduled_turns=True,
+        )
+        session = await service.create_session(
+            mode="PROJECT",
+            title="Analyze demo",
+            repository_ref="local:demo",
+            test_command=("python", "-m", "pytest", "-q"),
+            idempotency_key="create-project-tools-0001",
+        )
+        await service.send_message(
+            session.id,
+            content="Analyze this repository",
+            expected_session_version=session.version,
+            idempotency_key="send-project-tools-0001",
+        )
+        await service.wait_for_idle()
+        current = await service.get_session(session.id)
+        await service.send_message(
+            session.id,
+            content="What does answer return?",
+            expected_session_version=current.version,
+            idempotency_key="send-project-tools-0002",
+        )
+        await service.wait_for_idle()
+
+        events = await service.list_events(session.id)
+        messages = await service.list_messages(session.id)
+        stored_artifacts = await service.list_artifacts(session.id)
+        assert sum(event.type.value == "TOOL_FINISHED" for event in events) == 4
+        assert sum(event.type.value == "OBSERVATION_RECORDED" for event in events) == 4
+        assert messages[-1].content == "The answer function returns 42."
+        assert len(stored_artifacts) == 1
+        assert stored_artifacts[0].kind is ArtifactKind.DIFF
+        second_request = provider.requests[-1]
+        assert any(
+            message.role.value == "tool" and "search_code" in message.content
+            for message in second_request.messages
+        )
+
+    asyncio.run(scenario())

@@ -494,10 +494,38 @@
     "ApprovalRequestedPayload": {
       "additionalProperties": false,
       "properties": {
+        "approval_request_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Request Id"
+        },
         "arguments_digest": {
           "pattern": "^[0-9a-f]{64}$",
           "title": "Arguments Digest",
           "type": "string"
+        },
+        "arguments_preview": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arguments Preview"
         },
         "reason": {
           "maxLength": 8000,

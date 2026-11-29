@@ -22,27 +22,29 @@ async def table_names() -> set[str]:
 def test_initial_migration_upgrades_and_downgrades() -> None:
     alembic("downgrade", "base")
     assert not {
-        "agent_runs",
-        "agent_events",
+        "agent_sessions",
+        "agent_turns",
+        "agent_messages",
         "agent_checkpoints",
+        "agent_events",
         "agent_artifacts",
-        "agent_idempotency_keys",
     } & asyncio.run(table_names())
     alembic("upgrade", "head")
     assert {
-        "agent_runs",
-        "agent_events",
+        "agent_sessions",
+        "agent_turns",
+        "agent_messages",
         "agent_checkpoints",
+        "agent_events",
         "agent_artifacts",
-        "agent_idempotency_keys",
     } <= asyncio.run(table_names())
 
     alembic("downgrade", "base")
     assert not {
-        "agent_runs",
+        "agent_sessions",
+        "agent_turns",
+        "agent_messages",
         "agent_events",
-        "agent_checkpoints",
         "agent_artifacts",
-        "agent_idempotency_keys",
     } & asyncio.run(table_names())
     alembic("upgrade", "head")

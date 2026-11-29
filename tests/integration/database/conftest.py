@@ -9,13 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 DATABASE_URL = os.environ.get(
-    "REPAIRPILOT_DATABASE_URL",
-    "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test",
+    "CODETURN_DATABASE_URL",
+    os.environ.get(
+        "REPAIRPILOT_DATABASE_URL",
+        "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test",
+    ),
 )
 
 
 def alembic(*args: str) -> None:
-    env = {**os.environ, "REPAIRPILOT_DATABASE_URL": DATABASE_URL}
+    env = {**os.environ, "CODETURN_DATABASE_URL": DATABASE_URL}
     subprocess.run(
         ("uv", "run", "alembic", *args),
         check=True,
@@ -47,12 +50,16 @@ def clean_database() -> None:
         engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
         try:
             async with engine.begin() as connection:
-                await connection.execute(
-                    text(
-                        "TRUNCATE agent_events, agent_checkpoints, agent_artifacts, "
-                        "agent_idempotency_keys, agent_runs CASCADE"
-                    )
+                session_exists = await connection.scalar(
+                    text("SELECT to_regclass('public.agent_sessions')")
                 )
+                if session_exists is not None:
+                    await connection.execute(
+                        text(
+                            "TRUNCATE agent_checkpoints, agent_artifacts, agent_events, "
+                            "agent_messages, agent_turns, agent_sessions CASCADE"
+                        )
+                    )
         finally:
             await engine.dispose()
 

@@ -23,7 +23,7 @@ V1 采用单一操作员令牌：
 Authorization: Bearer <REPAIRPILOT_API_TOKEN>
 ```
 
-- `/health/live` 和 `/health/ready` 不要求认证。
+- `/api/v1/health/live` 和 `/api/v1/health/ready` 不要求认证。
 - 其他端点要求认证。
 - 开发模式允许回环地址不配置 Token。
 - 非回环地址缺少 Token 时服务启动失败。
@@ -232,8 +232,8 @@ POST /agent/runs/{run_id}/resume
 ## 10. 健康检查
 
 ```text
-GET /health/live
-GET /health/ready
+GET /api/v1/health/live
+GET /api/v1/health/ready
 ```
 
 - `live` 只检查进程，返回 200。

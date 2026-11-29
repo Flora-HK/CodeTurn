@@ -1,0 +1,152 @@
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from codeturn.domain.budgets import BudgetUsage, TurnBudget
+from codeturn.domain.enums import (
+    ApprovalDecision,
+    ArtifactKind,
+    EventType,
+    MessageRole,
+    SessionMode,
+    SessionStatus,
+    TurnStatus,
+    WorkspaceState,
+)
+
+
+class ApiModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class CreateSessionRequest(ApiModel):
+    mode: SessionMode
+    title: str = Field(min_length=1, max_length=200)
+    repository_path: str | None = Field(default=None, max_length=1024)
+    base_commit: str | None = Field(default=None, max_length=128)
+    allowed_paths: tuple[str, ...] = Field(default=(), max_length=1000)
+    test_command: tuple[str, ...] = Field(default=(), max_length=64)
+    provider_profile: str = Field(default="default", min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def validate_mode_options(self) -> CreateSessionRequest:
+        if self.mode is SessionMode.PROJECT and not self.repository_path:
+            raise ValueError("project session requires repository_path")
+        if self.mode is SessionMode.CHAT and (
+            self.repository_path or self.base_commit or self.allowed_paths or self.test_command
+        ):
+            raise ValueError("chat session cannot include project options")
+        return self
+
+
+class SendMessageRequest(ApiModel):
+    content: str = Field(min_length=1, max_length=200_000)
+    expected_session_version: int = Field(gt=0)
+
+
+class ExpectedVersionRequest(ApiModel):
+    expected_session_version: int = Field(gt=0)
+
+
+class CancelTurnRequest(ApiModel):
+    expected_turn_version: int = Field(gt=0)
+    reason: str = Field(default="operator_cancelled", min_length=1, max_length=8000)
+
+
+class ApprovalDecisionRequest(ApiModel):
+    decision: ApprovalDecision
+    expected_turn_version: int = Field(gt=0)
+    reason: str = Field(min_length=1, max_length=8000)
+
+
+class SessionResponse(ApiModel):
+    id: UUID
+    mode: SessionMode
+    title: str
+    repository_ref: str | None
+    base_commit: str | None
+    workspace_state: WorkspaceState | None
+    status: SessionStatus
+    active_turn_id: UUID | None
+    session_context_artifact_id: UUID | None
+    last_event_sequence: int
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class TurnResponse(ApiModel):
+    id: UUID
+    session_id: UUID
+    user_message_id: UUID
+    status: TurnStatus
+    base_commit: str | None
+    result_commit: str | None
+    current_step: int
+    tool_call_count: int
+    last_event_sequence: int
+    budget: TurnBudget
+    budget_usage: BudgetUsage
+    pending_approval: dict[str, Any] | None
+    outcome: dict[str, Any] | None
+    failure_code: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class MessageResponse(ApiModel):
+    message_id: UUID
+    session_id: UUID
+    turn_id: UUID
+    role: MessageRole
+    content: str
+    event_sequence: int
+    created_at: datetime
+
+
+class SessionDetailResponse(SessionResponse):
+    latest_turn: TurnResponse | None
+    messages: tuple[MessageResponse, ...]
+
+
+class SendMessageResponse(ApiModel):
+    session: SessionResponse
+    turn: TurnResponse
+
+
+class EventResponse(ApiModel):
+    event_id: UUID
+    session_id: UUID
+    turn_id: UUID | None
+    step_id: UUID | None
+    sequence: int
+    type: EventType
+    schema_version: str
+    created_at: datetime
+    payload: dict[str, Any]
+    causation_id: UUID | None
+    correlation_id: UUID | None
+
+
+class ArtifactResponse(ApiModel):
+    artifact_id: UUID
+    session_id: UUID
+    turn_id: UUID | None
+    kind: ArtifactKind
+    media_type: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+
+
+class ErrorDetail(ApiModel):
+    code: str
+    message: str
+
+
+class ErrorResponse(ApiModel):
+    error: ErrorDetail

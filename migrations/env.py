@@ -5,8 +5,8 @@ from alembic import context
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlalchemy.pool import NullPool
 
-from repairpilot.adapters.database.tables import metadata
-from repairpilot.config.settings import Settings
+from codeturn.adapters.database.tables import metadata
+from codeturn.config.settings import Settings
 
 config = context.config
 if config.config_file_name is not None:
@@ -15,13 +15,28 @@ if config.config_file_name is not None:
 target_metadata = metadata
 
 
+def include_object(
+    object_: object,
+    name: str | None,
+    type_: str,
+    reflected: bool,
+    compare_to: object | None,
+) -> bool:
+    _ = object_, reflected, compare_to
+    return not (
+        type_ == "table"
+        and name is not None
+        and name.startswith("legacy_repairpilot_")
+    )
+
+
 def _database_url() -> str:
-    settings = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    settings = Settings()
     if settings.database_url is None:
-        raise RuntimeError("REPAIRPILOT_DATABASE_URL is required")
+        raise RuntimeError("CODETURN_DATABASE_URL is required")
     value = settings.database_url.get_secret_value()
     if not value.startswith("postgresql+asyncpg://"):
-        raise RuntimeError("REPAIRPILOT_DATABASE_URL must use asyncpg")
+        raise RuntimeError("CODETURN_DATABASE_URL must use asyncpg")
     return value
 
 
@@ -32,6 +47,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -42,6 +58,7 @@ def do_run_migrations(connection: object) -> None:
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()

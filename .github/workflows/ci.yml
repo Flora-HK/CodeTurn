@@ -89,3 +89,48 @@ jobs:
         env:
           REPAIRPILOT_SANDBOX_IMAGE: repairpilot-sandbox:py314-v1
         run: uv run pytest tests/integration -q -m integration
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check OpenAPI type generation
+        run: |
+          pnpm types:api
+          git -C .. diff --exit-code -- web/src/api/schema.d.ts
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Component tests
+        run: pnpm test
+
+      - name: Production build
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Browser tests and accessibility
+        run: pnpm test:e2e

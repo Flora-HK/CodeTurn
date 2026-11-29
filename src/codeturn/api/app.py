@@ -1,0 +1,56 @@
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from codeturn.api.routes import artifacts, health, sessions
+from codeturn.application.session_service import SessionService
+from codeturn.config.settings import Settings, get_settings
+from codeturn.domain.errors import DomainError
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    session_service: SessionService | None = None,
+    lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
+) -> FastAPI:
+    app_settings = settings or get_settings()
+    app = FastAPI(title=app_settings.app_name, lifespan=lifespan)
+    app.state.settings = app_settings
+    app.state.session_service = session_service
+    app.include_router(sessions.router, prefix=app_settings.api_prefix)
+    app.include_router(artifacts.router, prefix=app_settings.api_prefix)
+    app.include_router(health.router, prefix=app_settings.api_prefix)
+
+    @app.exception_handler(DomainError)
+    async def domain_error_handler(
+        request: Request,
+        error: DomainError,
+    ) -> JSONResponse:
+        _ = request
+        status = (
+            401
+            if error.code.value == "UNAUTHORIZED"
+            else 404
+            if error.code.value.endswith("NOT_FOUND")
+            else 409
+        )
+        return JSONResponse(
+            status_code=status,
+            content={"error": {"code": error.code.value, "message": str(error)}},
+        )
+
+    @app.exception_handler(ValueError)
+    async def validation_error_handler(
+        request: Request,
+        error: ValueError,
+    ) -> JSONResponse:
+        _ = request
+        return JSONResponse(
+            status_code=400,
+            content={"error": {"code": "VALIDATION_ERROR", "message": str(error)}},
+        )
+
+    return app

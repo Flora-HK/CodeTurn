@@ -18,12 +18,16 @@ def clean_api_database() -> None:
         engine = create_async_engine(DATABASE_URL)
         try:
             async with engine.begin() as connection:
-                await connection.execute(
-                    text(
-                        "TRUNCATE agent_events, agent_checkpoints, agent_artifacts, "
-                        "agent_idempotency_keys, agent_runs CASCADE"
-                    )
+                session_exists = await connection.scalar(
+                    text("SELECT to_regclass('public.agent_sessions')")
                 )
+                if session_exists is not None:
+                    await connection.execute(
+                        text(
+                            "TRUNCATE agent_checkpoints, agent_artifacts, agent_events, "
+                            "agent_messages, agent_turns, agent_sessions CASCADE"
+                        )
+                    )
         finally:
             await engine.dispose()
 

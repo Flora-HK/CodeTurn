@@ -1,7 +1,7 @@
 [project]
-name = "repairpilot"
-version = "0.1.0"
-description = "A recoverable and auditable coding-agent harness for Python repositories."
+name = "codeturn"
+version = "0.2.0"
+description = "A session-first, traceable coding agent runtime."
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-repairpilot = "repairpilot.cli.main:app"
+codeturn = "codeturn.cli.main:app"
 
 [build-system]
 requires = ["hatchling"]
@@ -53,55 +53,55 @@ markers = [
 error-on-warning = true
 
 [tool.importlinter]
-root_package = "repairpilot"
+root_package = "codeturn"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Domain cannot depend on infrastructure"
 type = "forbidden"
-source_modules = ["repairpilot.domain"]
+source_modules = ["codeturn.domain"]
 forbidden_modules = ["fastapi", "sqlalchemy", "sqlmodel", "httpx", "docker"]
 
 [[tool.importlinter.contracts]]
 name = "API cannot import adapters"
 type = "forbidden"
-source_modules = ["repairpilot.api"]
-forbidden_modules = ["repairpilot.adapters"]
+source_modules = ["codeturn.api"]
+forbidden_modules = ["codeturn.adapters"]
 
 [[tool.importlinter.contracts]]
 name = "Domain cannot depend on ports or outer layers"
 type = "forbidden"
-source_modules = ["repairpilot.domain"]
+source_modules = ["codeturn.domain"]
 forbidden_modules = [
-  "repairpilot.ports",
-  "repairpilot.runtime",
-  "repairpilot.application",
-  "repairpilot.api",
-  "repairpilot.adapters",
+  "codeturn.ports",
+  "codeturn.runtime",
+  "codeturn.application",
+  "codeturn.api",
+  "codeturn.adapters",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Ports cannot depend on outer layers"
 type = "forbidden"
-source_modules = ["repairpilot.ports"]
+source_modules = ["codeturn.ports"]
 forbidden_modules = [
-  "repairpilot.runtime",
-  "repairpilot.application",
-  "repairpilot.api",
-  "repairpilot.adapters",
+  "codeturn.runtime",
+  "codeturn.application",
+  "codeturn.api",
+  "codeturn.adapters",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Runtime cannot depend on infrastructure or outer layers"
 type = "forbidden"
-source_modules = ["repairpilot.runtime"]
+source_modules = ["codeturn.runtime"]
 forbidden_modules = [
   "fastapi",
   "sqlalchemy",
   "sqlmodel",
   "httpx",
   "docker",
-  "repairpilot.application",
-  "repairpilot.api",
-  "repairpilot.adapters",
+  "codeturn.application",
+  "codeturn.api",
+  "codeturn.adapters",
 ]

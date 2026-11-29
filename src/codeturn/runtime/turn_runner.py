@@ -1,0 +1,959 @@
+from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import ValidationError
+
+from codeturn.domain.checkpoint import TurnCheckpoint
+from codeturn.domain.context import ContextSummary
+from codeturn.domain.decision import CallToolDecision, RespondDecision, parse_decision
+from codeturn.domain.enums import (
+    ApprovalDecision,
+    EventType,
+    PolicyDecision,
+    SessionMode,
+    ToolCallStatus,
+    TurnStatus,
+)
+from codeturn.domain.errors import SessionNotFound
+from codeturn.domain.event import SessionEvent
+from codeturn.domain.message import AssistantMessage, Message
+from codeturn.domain.session import AgentSession
+from codeturn.domain.tooling import (
+    Observation,
+    ToolEvidence,
+    ToolExecutionScope,
+)
+from codeturn.domain.turn import (
+    AgentTurn,
+    PendingApproval,
+    TurnOutcome,
+    transition_turn,
+)
+from codeturn.ports.checkpoint_store import CheckpointStore
+from codeturn.ports.model_provider import ModelProvider
+from codeturn.ports.session_store import SessionRepository
+from codeturn.runtime.context_pipeline import ContextPipeline
+from codeturn.runtime.session_compactor import (
+    ContextBudgetExhausted,
+    SessionContextCompactor,
+)
+from codeturn.runtime.tools.registry import ToolRuntime
+
+
+class TurnRunner:
+    def __init__(
+        self,
+        *,
+        repository: SessionRepository,
+        provider: ModelProvider,
+        clock: Callable[[], datetime],
+        id_factory: Callable[[], UUID],
+        tool_runtime: ToolRuntime | None = None,
+        context_pipeline: ContextPipeline | None = None,
+        is_cancelled: Callable[[UUID], bool] | None = None,
+        checkpoint_store: CheckpointStore | None = None,
+        context_compactor: SessionContextCompactor | None = None,
+    ) -> None:
+        self._repository = repository
+        self._provider = provider
+        self._clock = clock
+        self._id_factory = id_factory
+        self._tool_runtime = tool_runtime
+        self._context_pipeline = context_pipeline or ContextPipeline()
+        self._is_cancelled: Callable[[UUID], bool] = (
+            is_cancelled if is_cancelled is not None else _never_cancelled
+        )
+        self._checkpoint_store = checkpoint_store
+        self._context_compactor = context_compactor
+
+    async def run(self, session: AgentSession, turn: AgentTurn) -> AgentTurn:
+        messages = await self._repository.list_messages(session.id)
+        events = await self._repository.list_events(session.id)
+        evidence = _evidence_from_events(events)
+        summary = (
+            await self._context_compactor.load(session)
+            if self._context_compactor is not None
+            else None
+        )
+        return await self._run_loop(session, turn, messages, evidence, summary)
+
+    async def resume_after_approval(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        *,
+        decision: ApprovalDecision,
+        reason: str,
+    ) -> AgentTurn:
+        pending = turn.pending_approval
+        if turn.status is not TurnStatus.WAITING_APPROVAL or pending is None:
+            raise ValueError("turn is not waiting for approval")
+        events = await self._repository.list_events(session.id)
+        matching = _approval_decision(events, pending.tool_call_id)
+        if matching is None:
+            return await self._fail(
+                session,
+                turn,
+                "APPROVAL_NOT_PENDING",
+                "approval decision facts are unavailable",
+            )
+        if _tool_was_started(events, pending.tool_call_id):
+            return await self._fail(
+                session,
+                turn,
+                "TOOL_RESULT_UNCERTAIN",
+                "approved tool has an uncertain previous execution",
+            )
+        messages = await self._repository.list_messages(session.id)
+        evidence = _evidence_from_events(events)
+        summary = (
+            await self._context_compactor.load(session)
+            if self._context_compactor is not None
+            else None
+        )
+        running = transition_turn(
+            turn,
+            TurnStatus.RUNNING,
+            at=self._clock(),
+            expected_version=turn.version,
+        )
+        running = await self._record(
+            session,
+            running,
+            (
+                EventType.APPROVAL_GRANTED
+                if decision is ApprovalDecision.APPROVE
+                else EventType.APPROVAL_DENIED
+            ),
+            {
+                "tool_call_id": str(pending.tool_call_id),
+                "decision_reason": reason,
+            },
+        )
+        if decision is ApprovalDecision.DENY:
+            observation = Observation(
+                status=ToolCallStatus.DENIED,
+                summary=f"operator denied tool execution: {reason[:500]}",
+            )
+            running = await self._record_observation(
+                session,
+                running,
+                pending.tool_call_id,
+                pending.tool_name,
+                pending.arguments_digest,
+                observation,
+                self._id_factory(),
+            )
+            evidence = (
+                *evidence,
+                ToolEvidence(
+                    tool_call_id=pending.tool_call_id,
+                    tool_name=pending.tool_name,
+                    arguments_digest=pending.arguments_digest,
+                    observation=observation,
+                    recorded_at=self._clock(),
+                ),
+            )
+            return await self._run_loop(session, running, messages, evidence, summary)
+
+        if self._tool_runtime is None:
+            return await self._fail(
+                session,
+                running,
+                "TOOL_DENIED",
+                "tool runtime is unavailable",
+            )
+        try:
+            call = CallToolDecision(
+                tool_name=str(matching.payload["tool_name"]),
+                arguments=dict(matching.payload["arguments"]),
+                reason=str(matching.payload["reason"]),
+            )
+        except KeyError, TypeError, ValueError, ValidationError:
+            return await self._fail(
+                session,
+                running,
+                "ACTION_INVALID",
+                "approved tool decision is invalid",
+            )
+        scope = ToolExecutionScope(
+            session_id=session.id,
+            turn_id=turn.id,
+            tool_call_id=pending.tool_call_id,
+            workspace_ref=session.workspace_ref,
+            allowed_paths=session.allowed_paths,
+            test_command=session.test_command,
+        )
+        prepared = self._tool_runtime.prepare(call, scope)
+        if prepared.arguments_digest != pending.arguments_digest:
+            return await self._fail(
+                session,
+                running,
+                "TOOL_ARGUMENT_INVALID",
+                "approved tool arguments changed",
+            )
+        running = await self._record(
+            session,
+            running,
+            EventType.TOOL_STARTED,
+            {
+                "tool_call_id": str(pending.tool_call_id),
+                "tool_name": pending.tool_name,
+                "arguments_digest": pending.arguments_digest,
+            },
+        )
+        observation = await self._tool_runtime.execute(prepared, scope, approved=True)
+        running = await self._record_tool_result(
+            session,
+            running,
+            pending.tool_call_id,
+            pending.tool_name,
+            pending.arguments_digest,
+            observation,
+            self._id_factory(),
+        )
+        evidence = (
+            *evidence,
+            ToolEvidence(
+                tool_call_id=pending.tool_call_id,
+                tool_name=pending.tool_name,
+                arguments_digest=pending.arguments_digest,
+                observation=observation,
+                recorded_at=self._clock(),
+            ),
+        )
+        return await self._run_loop(session, running, messages, evidence, summary)
+
+    async def _run_loop(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        messages: tuple[Message, ...],
+        evidence: tuple[ToolEvidence, ...],
+        summary: ContextSummary | None,
+    ) -> AgentTurn:
+        tools = (
+            self._tool_runtime.definitions
+            if self._tool_runtime is not None and session.mode is SessionMode.PROJECT
+            else ()
+        )
+        while turn.current_step < turn.budget.max_steps:
+            if self._is_cancelled(turn.id):
+                return await self._cancel(session, turn, "operator_cancelled")
+            events = await self._repository.list_events(session.id)
+            if self._context_compactor is not None:
+                if self._context_compactor.should_compact(
+                    messages,
+                    evidence,
+                    summary,
+                ):
+                    turn = await self._record(
+                        session,
+                        turn,
+                        EventType.CONTEXT_COMPACTION_STARTED,
+                        {
+                            "reason": "context_budget",
+                            "evidence_count": len(evidence),
+                        },
+                    )
+                    try:
+                        summary = await self._context_compactor.compact(
+                            session,
+                            events,
+                            evidence,
+                            messages=messages,
+                        )
+                    except Exception:
+                        return await self._fail(
+                            session,
+                            turn,
+                            "CONTEXT_COMPACTION_FAILED",
+                            "context compaction failed",
+                        )
+                    evidence = evidence[-self._context_compactor.config.keep_recent_evidence :]
+                    turn = await self._record(
+                        session,
+                        turn,
+                        EventType.CONTEXT_COMPACTED,
+                        {
+                            "summary_artifact_id": str(summary.summary_artifact_id),
+                            "source_event_range": list(summary.source_event_range),
+                        },
+                        session_updates={
+                            "session_context_artifact_id": (summary.summary_artifact_id)
+                        },
+                    )
+                    if self._checkpoint_store is not None:
+                        checkpoint = TurnCheckpoint(
+                            checkpoint_id=self._id_factory(),
+                            session_id=session.id,
+                            turn_id=turn.id,
+                            version=turn.last_event_sequence,
+                            last_event_sequence=turn.last_event_sequence,
+                            next_step=turn.current_step,
+                            completed_tool_call_ids=tuple(item.tool_call_id for item in evidence),
+                            workspace_ref=session.workspace_ref,
+                            context_summary_artifact_id=summary.summary_artifact_id,
+                            created_at=self._clock(),
+                        )
+                        await self._checkpoint_store.save(checkpoint)
+                        turn = await self._record(
+                            session,
+                            turn,
+                            EventType.CHECKPOINT_SAVED,
+                            {
+                                "checkpoint_id": str(checkpoint.checkpoint_id),
+                                "last_event_sequence": checkpoint.last_event_sequence,
+                            },
+                        )
+            request = self._context_pipeline.build(
+                session,
+                messages,
+                evidence,
+                tools,
+                summary=summary,
+                max_output_tokens=turn.budget.max_output_tokens,
+            )
+            if self._context_compactor is not None:
+                remaining_input = turn.budget.max_input_tokens - turn.budget_usage.input_tokens
+                try:
+                    self._context_compactor.ensure_request_fits(
+                        request,
+                        remaining_input,
+                    )
+                except ContextBudgetExhausted:
+                    return await self._fail(
+                        session,
+                        turn,
+                        "BUDGET_EXHAUSTED",
+                        "context exceeds input token budget",
+                    )
+            turn = await self._record(
+                session,
+                turn,
+                EventType.MODEL_REQUESTED,
+                {
+                    "step": turn.current_step,
+                    "provider": self._provider.name,
+                    "model": self._provider.model,
+                },
+            )
+            if self._is_cancelled(turn.id):
+                return await self._cancel(session, turn, "operator_cancelled")
+            try:
+                response = await self._provider.decide(request)
+            except Exception:
+                return await self._fail(
+                    session,
+                    turn,
+                    "MODEL_ERROR",
+                    "model provider failed",
+                )
+            if self._is_cancelled(turn.id):
+                return await self._cancel(session, turn, "operator_cancelled")
+            turn = turn.model_copy(
+                update={
+                    "budget_usage": turn.budget_usage.record_model(
+                        input_tokens=response.input_tokens,
+                        output_tokens=response.output_tokens,
+                        cost=response.cost_usd or Decimal("0"),
+                    ),
+                    "current_step": turn.current_step + 1,
+                    "updated_at": self._clock(),
+                }
+            )
+            turn = await self._record(
+                session,
+                turn,
+                EventType.MODEL_RESPONDED,
+                {
+                    "step": turn.current_step,
+                    "input_tokens": response.input_tokens,
+                    "output_tokens": response.output_tokens,
+                    "cost_usd": (str(response.cost_usd) if response.cost_usd is not None else None),
+                },
+            )
+            try:
+                decision = parse_decision(response.content)
+            except ValidationError, ValueError:
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.DECISION_REJECTED,
+                    {
+                        "error_code": "ACTION_INVALID",
+                        "message": "model output is not a valid decision",
+                    },
+                )
+                return await self._fail(
+                    session,
+                    turn,
+                    "ACTION_INVALID",
+                    "invalid model decision",
+                )
+
+            if isinstance(decision, RespondDecision):
+                return await self._respond(session, turn, decision)
+
+            if self._is_cancelled(turn.id):
+                return await self._cancel(session, turn, "operator_cancelled")
+            turn, evidence, waiting = await self._call_tool(
+                session,
+                turn,
+                decision,
+                evidence,
+            )
+            if waiting:
+                return turn
+        return await self._fail(
+            session,
+            turn,
+            "BUDGET_EXHAUSTED",
+            "maximum steps reached",
+        )
+
+    async def _call_tool(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        decision: CallToolDecision,
+        evidence: tuple[ToolEvidence, ...],
+    ) -> tuple[AgentTurn, tuple[ToolEvidence, ...], bool]:
+        if self._tool_runtime is None or session.mode is not SessionMode.PROJECT:
+            turn = await self._record(
+                session,
+                turn,
+                EventType.DECISION_REJECTED,
+                {
+                    "error_code": "TOOL_DENIED",
+                    "tool_name": decision.tool_name,
+                    "message": "chat sessions cannot use repository tools",
+                },
+            )
+            return turn, evidence, False
+        tool_call_id = self._id_factory()
+        step_id = self._id_factory()
+        scope = ToolExecutionScope(
+            session_id=session.id,
+            turn_id=turn.id,
+            tool_call_id=tool_call_id,
+            workspace_ref=session.workspace_ref,
+            allowed_paths=session.allowed_paths,
+            test_command=session.test_command,
+        )
+        prepared = self._tool_runtime.prepare(decision, scope)
+        turn = await self._record(
+            session,
+            turn,
+            EventType.DECISION_RECORDED,
+            {
+                "decision_type": decision.type,
+                "tool_call_id": str(tool_call_id),
+                "tool_name": decision.tool_name,
+                "arguments_digest": prepared.arguments_digest,
+                "arguments": decision.arguments,
+                "arguments_preview": prepared.arguments_preview,
+                "reason": decision.reason,
+            },
+            step_id=step_id,
+        )
+        turn = await self._record(
+            session,
+            turn,
+            EventType.POLICY_DECIDED,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": decision.tool_name,
+                "decision": prepared.decision.value,
+                "reason_code": (
+                    prepared.error_code.value
+                    if prepared.error_code is not None
+                    else prepared.decision.value
+                ),
+            },
+            step_id=step_id,
+        )
+        if prepared.decision is not PolicyDecision.ALLOW:
+            if prepared.decision is PolicyDecision.ASK:
+                approval_id = self._id_factory()
+                pending = PendingApproval(
+                    approval_id=approval_id,
+                    tool_call_id=tool_call_id,
+                    tool_name=decision.tool_name,
+                    arguments_digest=prepared.arguments_digest,
+                    arguments_preview=prepared.arguments_preview,
+                    reason=decision.reason,
+                    requested_at=self._clock(),
+                )
+                waiting = transition_turn(
+                    turn,
+                    TurnStatus.WAITING_APPROVAL,
+                    at=self._clock(),
+                    expected_version=turn.version,
+                    pending_approval=pending,
+                )
+                waiting = await self._record(
+                    session,
+                    waiting,
+                    EventType.APPROVAL_REQUESTED,
+                    {
+                        "approval_request_id": str(approval_id),
+                        "tool_call_id": str(tool_call_id),
+                        "tool_name": decision.tool_name,
+                        "arguments_digest": prepared.arguments_digest,
+                        "arguments_preview": prepared.arguments_preview,
+                        "reason": decision.reason,
+                    },
+                    step_id=step_id,
+                )
+                if self._checkpoint_store is not None:
+                    checkpoint = TurnCheckpoint(
+                        checkpoint_id=self._id_factory(),
+                        session_id=session.id,
+                        turn_id=turn.id,
+                        version=waiting.last_event_sequence,
+                        last_event_sequence=waiting.last_event_sequence,
+                        next_step=waiting.current_step,
+                        completed_tool_call_ids=tuple(item.tool_call_id for item in evidence),
+                        workspace_ref=session.workspace_ref,
+                        pending_approval=pending,
+                        created_at=self._clock(),
+                    )
+                    await self._checkpoint_store.save(checkpoint)
+                    waiting = await self._record(
+                        session,
+                        waiting,
+                        EventType.CHECKPOINT_SAVED,
+                        {
+                            "checkpoint_id": str(checkpoint.checkpoint_id),
+                            "last_event_sequence": checkpoint.last_event_sequence,
+                        },
+                        step_id=step_id,
+                    )
+                return waiting, evidence, True
+            observation = Observation(
+                status=ToolCallStatus.DENIED,
+                summary=prepared.reason,
+                error_code=prepared.error_code,
+            )
+            turn = await self._record_observation(
+                session,
+                turn,
+                tool_call_id,
+                decision.tool_name,
+                prepared.arguments_digest,
+                observation,
+                step_id,
+            )
+            return (
+                turn,
+                (
+                    *evidence,
+                    ToolEvidence(
+                        tool_call_id=tool_call_id,
+                        tool_name=decision.tool_name,
+                        arguments_digest=prepared.arguments_digest,
+                        observation=observation,
+                        recorded_at=self._clock(),
+                    ),
+                ),
+                False,
+            )
+
+        turn = await self._record(
+            session,
+            turn,
+            EventType.TOOL_STARTED,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": decision.tool_name,
+                "arguments_digest": prepared.arguments_digest,
+            },
+            step_id=step_id,
+        )
+        observation = await self._tool_runtime.execute(prepared, scope)
+        terminal_type = (
+            EventType.TOOL_FINISHED
+            if observation.status is ToolCallStatus.SUCCEEDED
+            else EventType.TOOL_FAILED
+        )
+        turn = await self._record_tool_result(
+            session,
+            turn,
+            tool_call_id,
+            decision.tool_name,
+            prepared.arguments_digest,
+            observation,
+            step_id,
+            terminal_type=terminal_type,
+        )
+        item = ToolEvidence(
+            tool_call_id=tool_call_id,
+            tool_name=decision.tool_name,
+            arguments_digest=prepared.arguments_digest,
+            observation=observation,
+            recorded_at=self._clock(),
+        )
+        return turn, (*evidence, item), False
+
+    async def _respond(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        decision: RespondDecision,
+    ) -> AgentTurn:
+        turn = await self._record(
+            session,
+            turn,
+            EventType.DECISION_RECORDED,
+            {"decision_type": decision.type},
+        )
+        assistant = AssistantMessage(
+            message_id=self._id_factory(),
+            session_id=session.id,
+            turn_id=turn.id,
+            content=decision.content,
+            event_sequence=await self._next_sequence(session.id),
+            created_at=self._clock(),
+        )
+        turn = await self._record(
+            session,
+            turn,
+            EventType.ASSISTANT_MESSAGE_RECORDED,
+            {
+                "message_id": str(assistant.message_id),
+                "content": assistant.content,
+            },
+            message=assistant,
+        )
+        completed_at = self._clock()
+        completed = transition_turn(
+            turn,
+            TurnStatus.COMPLETED,
+            at=completed_at,
+            expected_version=turn.version,
+            outcome=TurnOutcome(summary=decision.content),
+        )
+        completed = completed.model_copy(
+            update={"last_event_sequence": await self._next_sequence(session.id)}
+        )
+        current_session = await self._require_session(session.id)
+        updated_session = current_session.model_copy(
+            update={
+                "active_turn_id": None,
+                "last_event_sequence": completed.last_event_sequence,
+                "updated_at": completed_at,
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session.id,
+            turn_id=turn.id,
+            sequence=completed.last_event_sequence,
+            type=EventType.TURN_COMPLETED,
+            created_at=completed_at,
+            payload={
+                "summary": decision.content,
+                "test_status": "UNKNOWN",
+            },
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=current_session.last_event_sequence,
+            session=updated_session,
+            turn=completed,
+        )
+        return completed
+
+    async def _record_observation(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        tool_call_id: UUID,
+        tool_name: str,
+        digest: str,
+        observation: Observation,
+        step_id: UUID,
+    ) -> AgentTurn:
+        turn = turn.model_copy(
+            update={
+                "tool_call_count": turn.tool_call_count + 1,
+                "budget_usage": turn.budget_usage.model_copy(
+                    update={"tool_calls_completed": (turn.budget_usage.tool_calls_completed + 1)}
+                ),
+            }
+        )
+        return await self._record(
+            session,
+            turn,
+            EventType.OBSERVATION_RECORDED,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": tool_name,
+                "arguments_digest": digest,
+                "observation": observation.model_dump(mode="json"),
+            },
+            step_id=step_id,
+        )
+
+    async def _record_tool_result(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        tool_call_id: UUID,
+        tool_name: str,
+        digest: str,
+        observation: Observation,
+        step_id: UUID,
+        *,
+        terminal_type: EventType | None = None,
+    ) -> AgentTurn:
+        selected_type = terminal_type or (
+            EventType.TOOL_FINISHED
+            if observation.status is ToolCallStatus.SUCCEEDED
+            else EventType.TOOL_FAILED
+        )
+        turn = await self._record(
+            session,
+            turn,
+            selected_type,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": tool_name,
+                "observation": observation.model_dump(mode="json"),
+                "duration_ms": observation.duration_ms,
+            },
+            step_id=step_id,
+        )
+        turn = await self._record_observation(
+            session,
+            turn,
+            tool_call_id,
+            tool_name,
+            digest,
+            observation,
+            step_id,
+        )
+        if self._checkpoint_store is not None:
+            checkpoint = TurnCheckpoint(
+                checkpoint_id=self._id_factory(),
+                session_id=session.id,
+                turn_id=turn.id,
+                version=turn.last_event_sequence,
+                last_event_sequence=turn.last_event_sequence,
+                next_step=turn.current_step,
+                completed_tool_call_ids=(tool_call_id,),
+                workspace_ref=session.workspace_ref,
+                created_at=self._clock(),
+            )
+            await self._checkpoint_store.save(checkpoint)
+            turn = await self._record(
+                session,
+                turn,
+                EventType.CHECKPOINT_SAVED,
+                {
+                    "checkpoint_id": str(checkpoint.checkpoint_id),
+                    "last_event_sequence": checkpoint.last_event_sequence,
+                },
+                step_id=step_id,
+            )
+        return turn
+
+    async def _record(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        event_type: EventType,
+        payload: dict[str, object],
+        *,
+        message: AssistantMessage | None = None,
+        step_id: UUID | None = None,
+        session_updates: dict[str, object] | None = None,
+    ) -> AgentTurn:
+        current_session = await self._require_session(session.id)
+        now = self._clock()
+        sequence = current_session.last_event_sequence + 1
+        updated_session = current_session.model_copy(
+            update={
+                "last_event_sequence": sequence,
+                "updated_at": now,
+                **(session_updates or {}),
+            }
+        )
+        updated_turn = turn.model_copy(
+            update={
+                "last_event_sequence": sequence,
+                "updated_at": now,
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session.id,
+            turn_id=turn.id,
+            step_id=step_id,
+            sequence=sequence,
+            type=event_type,
+            created_at=now,
+            payload=payload,
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=current_session.last_event_sequence,
+            session=updated_session,
+            turn=updated_turn,
+            message=message,
+        )
+        return updated_turn
+
+    async def _fail(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        failure_code: str,
+        summary: str,
+    ) -> AgentTurn:
+        current_session = await self._require_session(session.id)
+        now = self._clock()
+        failed = transition_turn(
+            turn,
+            TurnStatus.FAILED,
+            at=now,
+            expected_version=turn.version,
+            failure_code=failure_code,
+        )
+        sequence = current_session.last_event_sequence + 1
+        failed = failed.model_copy(update={"last_event_sequence": sequence})
+        updated_session = current_session.model_copy(
+            update={
+                "active_turn_id": None,
+                "last_event_sequence": sequence,
+                "updated_at": now,
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session.id,
+            turn_id=turn.id,
+            sequence=sequence,
+            type=EventType.TURN_FAILED,
+            created_at=now,
+            payload={"error_code": failure_code, "summary": summary},
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=current_session.last_event_sequence,
+            session=updated_session,
+            turn=failed,
+        )
+        return failed
+
+    async def _cancel(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        reason: str,
+    ) -> AgentTurn:
+        current_session = await self._require_session(session.id)
+        now = self._clock()
+        cancelled = transition_turn(
+            turn,
+            TurnStatus.CANCELLED,
+            at=now,
+            expected_version=turn.version,
+        )
+        sequence = current_session.last_event_sequence + 1
+        cancelled = cancelled.model_copy(update={"last_event_sequence": sequence})
+        updated_session = current_session.model_copy(
+            update={
+                "active_turn_id": None,
+                "last_event_sequence": sequence,
+                "updated_at": now,
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session.id,
+            turn_id=turn.id,
+            sequence=sequence,
+            type=EventType.TURN_CANCELLED,
+            created_at=now,
+            payload={"reason": reason, "cancelled_by": "operator"},
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=current_session.last_event_sequence,
+            session=updated_session,
+            turn=cancelled,
+        )
+        return cancelled
+
+    async def _next_sequence(self, session_id: UUID) -> int:
+        session = await self._require_session(session_id)
+        return session.last_event_sequence + 1
+
+    async def _require_session(self, session_id: UUID) -> AgentSession:
+        session = await self._repository.get_session(session_id)
+        if session is None:
+            raise SessionNotFound("session was not found")
+        return session
+
+
+def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidence, ...]:
+    evidence: list[ToolEvidence] = []
+    for event in events:
+        if event.type is not EventType.OBSERVATION_RECORDED:
+            continue
+        payload = event.payload
+        try:
+            observation = Observation.model_validate(payload["observation"])
+            evidence.append(
+                ToolEvidence(
+                    tool_call_id=UUID(str(payload["tool_call_id"])),
+                    tool_name=str(payload["tool_name"]),
+                    arguments_digest=str(payload["arguments_digest"]),
+                    observation=observation,
+                    recorded_at=event.created_at,
+                )
+            )
+        except KeyError, ValueError, ValidationError:
+            continue
+    return tuple(evidence)
+
+
+def _approval_decision(
+    events: tuple[SessionEvent, ...],
+    tool_call_id: UUID,
+) -> SessionEvent | None:
+    return next(
+        (
+            event
+            for event in reversed(events)
+            if event.type is EventType.DECISION_RECORDED
+            and event.payload.get("tool_call_id") == str(tool_call_id)
+        ),
+        None,
+    )
+
+
+def _tool_was_started(events: tuple[SessionEvent, ...], tool_call_id: UUID) -> bool:
+    terminal = False
+    started = False
+    for event in events:
+        if event.payload.get("tool_call_id") != str(tool_call_id):
+            continue
+        if event.type is EventType.TOOL_STARTED:
+            started = True
+        if event.type in {
+            EventType.TOOL_FINISHED,
+            EventType.TOOL_FAILED,
+            EventType.OBSERVATION_RECORDED,
+        }:
+            terminal = True
+    return started and not terminal
+
+
+def _never_cancelled(turn_id: UUID) -> bool:
+    _ = turn_id
+    return False
