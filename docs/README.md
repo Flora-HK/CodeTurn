@@ -30,6 +30,7 @@
 - [ADR-0002：专用持久化 Port 支持 Run 恢复](adr/0002-persistent-run-recovery.md)
 - [ADR-0003：Artifact 内容独立于 Workspace 生命周期](adr/0003-persistent-artifact-root.md)
 - [ADR-0004：进程内异步 Run 生命周期与持久 Event SSE](adr/0004-process-local-run-lifecycle-and-sse.md)
+- [ADR-0005：持久审批决策与安全检查点恢复](adr/0005-persistent-approval-resume.md)
 
 ## 版本设计与历史记录
 
