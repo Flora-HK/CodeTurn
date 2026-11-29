@@ -129,6 +129,17 @@ V1-09 发布门禁：
 - Provider 请求不记录 Key、Prompt 或完整响应。
 - 报告包含模型、温度、状态、Token、成本或 `null`、延迟、失败码和受控 trace。
 
+V1.5 控制面基础门禁：
+
+- `POST /agent/runs/start` 先持久化 Run 并获得租约，再返回 `202`。
+- 同一 `START_RUN` 幂等键只启动一个执行所有者，并返回同一 Run 的最新投影。
+- 后台 Task 异常以 `INTERNAL_ERROR` 进入 `FAILED`，不能永久停留在非终态。
+- 关闭时先发协作取消；宽限期后取消 Task，但保留 Workspace 和未完成 Run。
+- SSE 与 REST 使用同一公开 Event 投影，按 `sequence` 不重复、不跳序地续传。
+- SSE heartbeat、终态最终排空和 OpenAPI `text/event-stream` 契约有自动化测试。
+- 使用真实 PostgreSQL 和真实 Docker Sandbox 完成 `202 -> SSE -> COMPLETED ->
+  START_RUN 重放`，不能用纯 Fake 替代真实服务 Integration。
+
 没有最新输出，不得声称对应验证通过。业务行为、Bug 修复和易错契约优先使用测试驱动；
 纯文案、样式和无行为重构不要求机械式红绿循环。涉及公开接口或架构边界的 L2 变化必须
 先更新设计或 ADR。

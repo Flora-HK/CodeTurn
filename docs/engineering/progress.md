@@ -11,7 +11,7 @@
   Domain 与协议、V1-03 Mock Agent Loop、V1-04 Tool Registry、V1-05 Workspace
   与 Sandbox、V1-06 Context Compaction、V1-07 Event/Checkpoint/Resume、
   V1-08 CLI 与基础 API、V1-09 评测与 V1 发布。
-- 当前阶段：V1 已完成，等待用户确认后进入 V1.5。
+- 当前阶段：V1 已完成；V1.5 进行中，控制面基础闭环已实现。
 - 开发流程：已启用 L0/L1/L2 任务分级；新任务不再默认创建独立设计、计划和阶段报告，
   按风险和契约影响选择验证档位。
 - 业务代码：领域契约、状态机、完整事件联合、Checkpoint、四个 Port Protocol，
@@ -20,10 +20,12 @@
   Docker Sandbox、路径策略、Artifact、Context Compaction、PostgreSQL 持久化、
   执行租约、Workspace 重连、单 Run 恢复、共享 Run Application Service、CLI/API、
   认证、幂等、协作取消、独立持久 Artifact Root、OpenAI-compatible Provider、
-  20 个确定性任务和 B0/B1/B2 评测报告。
+  20 个确定性任务和 B0/B1/B2 评测报告；V1.5 进程内异步启动、START_RUN 幂等、
+  安全关闭和持久 Event SSE。
 - 依赖环境：项目 `.venv` 已通过 uv 创建，依赖已锁定。
-- 测试基线：unit + contract + component 共 `321 passed, 1 skipped`；
-  Integration 共 `24 passed`；Mock 评测 60/60；真实模型 1/1；完整质量门禁通过。
+- 当前验证：unit + contract + component 共 `338 passed, 1 skipped`；
+  Integration 共 `25 passed`（包含当前配置启用的真实模型验收）；
+  Mock 评测 60/60；Ruff、ty、Pyright、import-linter 和 Alembic 通过。
 - 完成标记：轻量标签 `v1.01-foundation`、`v1.02-domain-protocols`、
   `v1.03-mock-agent-loop`、`v1.04-tool-registry` 和
   `v1.05-workspace-sandbox`、`v1.06-context-compaction`、
@@ -52,17 +54,17 @@
 - Token 估算为供应商无关近似；摘要只保留结构化事实，不推断隐含计划。
 - 真实 Provider 只在配置完整时注册；模型服务差异仍需 Profile 配置。
 - Mock B1/B2 使用固定动作，不代表智能能力；B0 是 Oracle 管线基线。
-- 没有审批后继续、SSE、浏览器控制台或后台任务。
+- 已有基础 SSE，但没有审批后继续、浏览器控制台或持久后台任务。
 - Action、Event 和 Checkpoint Schema 已锁定；字段变化必须显式更新快照并审查兼容性。
 - 取消是协作式安全点停止，不会强杀正在执行的模型或 Docker 命令。
 - 幂等强语义面向单 worker；跨进程未完成记录返回冲突，不启动第二次执行。
-- 同步 HTTP 请求不具备 V1.5 的后台作业体验。
+- 异步启动仍是进程内 Task；服务异常退出后不会自动接管，需等待租约过期并显式恢复。
 - JSON 日志格式与脱敏函数已建立，但请求生命周期日志尚未接入。
 - PostgreSQL 本地环境通过 `compose.yaml` 提供。
 - 第三方直接复用尚未发生；如发生必须先更新 `THIRD_PARTY_NOTICES.md`。
 
 ## 下一步
 
-1. 用户确认 V1.5 控制面范围与设计。
-2. 增加 SSE、审批、浏览器时间线和后台运行交互。
-3. 保持 V1 CLI/API 在关闭控制面时的独立可用性。
+1. 实现审批授予/拒绝、持久 Checkpoint 恢复和重复副作用测试。
+2. 建立 React 控制台、Run 列表、时间线和证据查看。
+3. 完成取消、恢复、重跑交互及桌面/移动端浏览器验收。

@@ -4,11 +4,11 @@ RepairPilot 是一个面向小型 Python 仓库的可恢复、可审计 Coding A
 它让模型在隔离 Workspace 内检索代码、应用补丁、运行测试，并根据真实反馈继续修复，
 最终产出可追溯的 Patch、测试证据和运行记录。
 
-> 当前版本：**V1 Core Harness 已完成**
+> 当前版本：**V1.5 控制面基础开发中**
 >
 > 基线标签：`v1.09-v1-release`
 >
-> 项目状态：本地开发与学习用途；V1.5 可操作控制面尚未启动
+> 项目状态：本地开发与学习用途；V1.5 已完成异步启动与 Event SSE 基础闭环
 
 ## 它解决什么问题
 
@@ -45,6 +45,16 @@ RepairPilot 是一个面向小型 Python 仓库的可恢复、可审计 Coding A
 - **模型与评测**：提供确定性 Mock Provider、OpenAI-compatible Provider、20 个
   Python 修复任务，以及 B0/B1/B2 基线。
 - **工程质量门禁**：Ruff、ty、Pyright、import-linter、pytest 和 Alembic。
+
+## V1.5 当前切片
+
+- **异步 Run 启动**：`POST /api/v1/agent/runs/start` 持久化 Run 后返回 `202`，
+  执行由受控进程内 Task 托管。
+- **持久 Event SSE**：`GET /api/v1/agent/runs/{run_id}/events/stream` 支持从
+  `after_sequence` 续传，使用与 REST 相同的公开 Event 投影。
+- **安全关闭**：先协作取消；宽限期后取消 Task，但保留 Workspace 和未完成 Run，
+  依赖租约过期与现有恢复流程继续。
+- 浏览器控制台、人工审批交互和重跑仍属于后续 V1.5 切片。
 
 ## 技术栈
 
@@ -166,6 +176,9 @@ V1 发布时通过以下门禁：
 | DeepSeek Flash 真实模型验收 | `1/1 COMPLETED` |
 | Ruff、ty、Pyright、import-linter、Alembic | 全部通过 |
 
+当前 V1.5 控制面基础切片复验：Unit/Contract/Component `338 passed, 1 skipped`，
+真实 PostgreSQL + Docker Integration `25 passed`，Mock Evaluation `60/60 COMPLETED`。
+
 Windows 当前用户无法创建符号链接，因此相关测试在本机跳过，Linux CI 会执行。
 复现命令和评测报告见 [测试与评测](docs/engineering/testing-and-evaluation.md) 与
 [V1 发布报告](docs/evaluation/v1-release-report.md)。
@@ -176,7 +189,7 @@ Windows 当前用户无法创建符号链接，因此相关测试在本机跳过
 - Agent 只能操作隔离 Workspace，不允许路径越界、符号链接逃逸或宿主机命令执行。
 - 工具调用必须经过注册表、参数 Schema 和权限策略。
 - Docker Sandbox 默认禁网、非 root、丢弃 Capability，并设置资源上限。
-- V1 使用同步 CLI/API，没有后台任务、SSE 或浏览器控制台。
+- V1.5 新增进程内异步启动和 SSE，但没有持久任务队列、浏览器控制台或审批后继续。
 - V1 不包含多 Agent、MCP、Hooks、Skills、远程执行器、自动创建 PR 或直接提交用户仓库。
 
 完整权限与沙箱说明见 [工具与沙箱](docs/engineering/tools-and-sandbox.md)。

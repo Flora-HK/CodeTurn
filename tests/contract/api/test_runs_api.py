@@ -1,8 +1,10 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
+
+from fastapi import FastAPI
 
 from repairpilot.application.runs import CreateRunCommand, RunOperationResult, RunService
 from repairpilot.domain.artifacts import ArtifactRef
@@ -69,8 +71,21 @@ def completed_run():
 class FakeRunService:
     run: Any = None
     command: CreateRunCommand | None = None
+    start_command: CreateRunCommand | None = None
+    event_queries: list[tuple[int, int]] = field(default_factory=lambda: list[tuple[int, int]]())
     cancel_args: dict[str, Any] | None = None
     resume_args: dict[str, Any] | None = None
+    events: tuple[RunStartedEvent, ...] = field(
+        default_factory=lambda: (
+            RunStartedEvent(
+                event_id=UUID(int=11_003),
+                run_id=RUN_ID,
+                sequence=2,
+                created_at=NOW,
+                payload=EmptyPayload(),
+            ),
+        )
+    )
 
     def __post_init__(self) -> None:
         if self.run is None:
@@ -86,21 +101,25 @@ class FakeRunService:
         self.command = command
         return RunOperationResult(self.run, replayed=False)
 
+    async def start(
+        self,
+        command: CreateRunCommand,
+        *,
+        idempotency_key: str,
+    ) -> RunOperationResult:
+        _ = idempotency_key
+        self.start_command = command
+        running = self.run.model_copy(update={"status": RunStatus.RUNNING})
+        return RunOperationResult(running, replayed=False)
+
     async def get(self, run_id: UUID):
         _ = run_id
         return self.run
 
     async def list_events(self, run_id: UUID, *, after_sequence: int, limit: int):
-        _ = run_id, after_sequence, limit
-        return (
-            RunStartedEvent(
-                event_id=UUID(int=11_003),
-                run_id=RUN_ID,
-                sequence=2,
-                created_at=NOW,
-                payload=EmptyPayload(),
-            ),
-        )
+        _ = run_id
+        self.event_queries.append((after_sequence, limit))
+        return tuple(event for event in self.events if event.sequence > after_sequence)[:limit]
 
     async def list_artifacts(self, run_id: UUID) -> tuple[ArtifactRef, ...]:
         _ = run_id
@@ -164,6 +183,41 @@ def test_create_maps_repository_budget_and_provider_profile() -> None:
     assert fake.command.provider_profile == "mock"
 
 
+def test_start_returns_202_and_maps_create_request() -> None:
+    fake = FakeRunService()
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.post(
+            "/api/v1/agent/runs/start",
+            json=request_body(),
+            headers={"Idempotency-Key": "start-key-00001"},
+        )
+
+    assert response.status_code == 202
+    assert response.json()["id"] == str(RUN_ID)
+    assert response.json()["status"] == "RUNNING"
+    assert fake.start_command is not None
+    assert fake.start_command.repository.fixture_id == "fixture-null-guard"
+    assert fake.start_command.test_command == ("pytest", "-q")
+
+
+def test_start_requires_idempotency_key() -> None:
+    fake = FakeRunService()
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.post("/api/v1/agent/runs/start", json=request_body())
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "IDEMPOTENCY_KEY_MISSING"
+
+
+def test_start_openapi_declares_run_response_schema() -> None:
+    client = client_for()
+    app = cast(FastAPI, client.app)
+    operation = app.openapi()["paths"]["/api/v1/agent/runs/start"]["post"]
+
+    response_schema = operation["responses"]["202"]["content"]["application/json"]["schema"]
+    assert response_schema == {"$ref": "#/components/schemas/RunResponse"}
+
+
 def test_get_run_and_events_use_public_projection() -> None:
     fake = FakeRunService()
     with client_for(run_service=cast(RunService, fake)) as client:
@@ -175,6 +229,29 @@ def test_get_run_and_events_use_public_projection() -> None:
     assert "workspace_id" not in run_response.json()
     assert event_response.status_code == 200
     assert event_response.json()[0]["payload"] == {}
+
+
+def test_event_stream_replays_from_sequence_and_closes_after_terminal() -> None:
+    fake = FakeRunService()
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.get(
+            f"/api/v1/agent/runs/{RUN_ID}/events/stream?after_sequence=1",
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert "id: 2\n" in response.text
+    assert "event: RUN_STARTED\n" in response.text
+    assert '"sequence":2' in response.text
+    assert fake.event_queries[0] == (1, 100)
+
+
+def test_stream_openapi_declares_event_stream_content() -> None:
+    client = client_for()
+    app = cast(FastAPI, client.app)
+    operation = app.openapi()["paths"]["/api/v1/agent/runs/{run_id}/events/stream"]["get"]
+
+    assert "text/event-stream" in operation["responses"]["200"]["content"]
 
 
 def test_cancel_and_resume_require_expected_version() -> None:

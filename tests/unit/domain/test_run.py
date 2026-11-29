@@ -175,6 +175,43 @@ def test_failed_run_requires_stable_error_code() -> None:
     assert failed.failure_code is ErrorCode.CHECKPOINT_INVALID
 
 
+def test_nonterminal_run_can_fail_with_executor_error() -> None:
+    created = make_run()
+    request = ApprovalRequest(
+        request_id=UUID("00000000-0000-4000-8000-000000000014"),
+        tool_call_id=UUID("00000000-0000-4000-8000-000000000015"),
+        tool_name="apply_patch",
+        arguments_digest="1" * 64,
+        reason="approval required",
+        requested_at=NOW,
+    )
+    running = transition_run(
+        created,
+        RunStatus.RUNNING,
+        at=NOW,
+        expected_version=created.version,
+    )
+    waiting = transition_run(
+        running,
+        RunStatus.WAITING_APPROVAL,
+        at=NOW,
+        expected_version=running.version,
+        pending_approval=request,
+    )
+
+    for run in (created, running, waiting):
+        failed = transition_run(
+            run,
+            RunStatus.FAILED,
+            at=NOW + timedelta(seconds=1),
+            expected_version=run.version,
+            failure_code=ErrorCode.INTERNAL_ERROR,
+        )
+        assert failed.status is RunStatus.FAILED
+        assert failed.failure_code is ErrorCode.INTERNAL_ERROR
+        assert failed.pending_approval is None
+
+
 def test_terminal_run_records_workspace_cleanup_projection() -> None:
     running = transition_run(
         make_run(),

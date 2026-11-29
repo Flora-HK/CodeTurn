@@ -12,6 +12,7 @@ from repairpilot.application.errors import (
     IdempotencyKeyConflict,
     RunNotFound,
 )
+from repairpilot.application.execution import ActiveRunControl, RunTaskManager
 from repairpilot.application.runs import (
     CreateRunCommand,
     RepositoryKind,
@@ -30,6 +31,7 @@ from repairpilot.domain.enums import (
     WorkspaceState,
 )
 from repairpilot.domain.enums import TestStatus as RunTestStatus
+from repairpilot.domain.errors import ErrorCode
 from repairpilot.domain.events import AgentEvent
 from repairpilot.domain.lease import RunLease
 from repairpilot.domain.run import AgentRun, ApprovalRequest, RunOutcome, transition_run
@@ -154,6 +156,26 @@ class WaitingLoop(CompletingLoop):
             expected_version=running.version,
             pending_approval=approval,
         )
+
+
+class FailingLoop(CompletingLoop):
+    async def run(self, run: AgentRun) -> AgentRun:
+        _ = run
+        self.calls += 1
+        raise RuntimeError("background execution failed")
+
+
+class BlockingLoop(CompletingLoop):
+    def __init__(self, runtime: FakeWorkspaceRuntime) -> None:
+        super().__init__(runtime)
+        self.started = asyncio.Event()
+
+    async def run(self, run: AgentRun) -> AgentRun:
+        _ = run
+        self.calls += 1
+        self.started.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
 
 
 class FakeExecutionFactory:
@@ -316,10 +338,12 @@ def workspace() -> WorkspaceRef:
 def service_for(
     *,
     recovery_factory: Any = None,
+    shutdown_grace_seconds: float = 5.0,
 ) -> tuple[RunService, FakeRunStore, FakeExecutionFactory, FakeLeaseStore]:
     run_store = FakeRunStore()
     factory = FakeExecutionFactory()
     leases = FakeLeaseStore()
+    active_control = ActiveRunControl()
     service = RunService(
         run_store=run_store,
         event_store=FakeInMemoryEventStore(),
@@ -328,8 +352,21 @@ def service_for(
         idempotency_store=FakeIdempotencyStore(),
         execution_factory=factory,
         recovery_factory=recovery_factory,
+        active_control=active_control,
+        task_manager=RunTaskManager(
+            active_control=active_control,
+            shutdown_grace_seconds=shutdown_grace_seconds,
+        ),
         clock=lambda: NOW,
-        id_factory=iter((RUN_ID, OWNER_ID)).__next__,
+        id_factory=iter(
+            (
+                RUN_ID,
+                OWNER_ID,
+                UUID(int=8_004),
+                UUID(int=8_005),
+                UUID(int=8_006),
+            )
+        ).__next__,
     )
     return service, run_store, factory, leases
 
@@ -347,6 +384,126 @@ def test_create_executes_synchronously_and_cleans_workspace() -> None:
         assert factory.loop.calls == 1
         assert factory.runtime.destroyed
         assert leases.released[0].run_id == result.run.id
+
+    asyncio.run(scenario())
+
+
+def test_start_returns_persisted_created_run_before_loop_execution() -> None:
+    async def scenario() -> None:
+        service, run_store, factory, _ = service_for()
+
+        started = await service.start(command(), idempotency_key="start-key-000001")
+
+        assert started.replayed is False
+        assert started.run.status is RunStatus.CREATED
+        assert run_store.run == started.run
+        assert factory.loop.calls == 0
+
+        await service.shutdown()
+
+        assert factory.loop.calls == 1
+        assert run_store.run is not None
+        assert run_store.run.status is RunStatus.COMPLETED
+
+    asyncio.run(scenario())
+
+
+def test_same_start_key_replays_current_run_without_second_execution() -> None:
+    async def scenario() -> None:
+        service, _, factory, _ = service_for()
+
+        first = await service.start(command(), idempotency_key="start-key-replay")
+        replay = await service.start(command(), idempotency_key="start-key-replay")
+
+        assert replay.replayed is True
+        assert replay.run.id == first.run.id
+        assert factory.start_calls == 1
+
+        await service.shutdown()
+
+    asyncio.run(scenario())
+
+
+def test_start_maps_background_exception_to_failed_run() -> None:
+    async def scenario() -> None:
+        service, run_store, factory, _ = service_for()
+        factory.loop = FailingLoop(factory.runtime)
+
+        started = await service.start(command(), idempotency_key="start-key-failure")
+        await asyncio.sleep(0)
+        assert factory.loop.calls == 1
+        await service.shutdown()
+
+        assert run_store.run is not None
+        assert run_store.run.id == started.run.id
+        assert run_store.run.status is RunStatus.FAILED
+        assert run_store.run.failure_code is ErrorCode.INTERNAL_ERROR
+        assert factory.runtime.destroyed
+
+    asyncio.run(scenario())
+
+
+def test_forced_shutdown_preserves_workspace_and_nonterminal_run() -> None:
+    async def scenario() -> None:
+        service, run_store, factory, leases = service_for(shutdown_grace_seconds=0.01)
+        blocking_loop = BlockingLoop(factory.runtime)
+        factory.loop = blocking_loop
+
+        started = await service.start(command(), idempotency_key="start-key-shutdown")
+        await blocking_loop.started.wait()
+        await service.shutdown()
+
+        assert run_store.run is not None
+        assert run_store.run.id == started.run.id
+        assert run_store.run.status is RunStatus.CREATED
+        assert run_store.run.workspace_ref.state is WorkspaceState.READY
+        assert factory.runtime.destroyed == []
+        assert leases.released[0].run_id == started.run.id
+
+    asyncio.run(scenario())
+
+
+def test_start_task_registration_failure_cleans_workspace_once() -> None:
+    async def scenario() -> None:
+        service, run_store, factory, leases = service_for()
+        await service.shutdown()
+
+        with pytest.raises(RuntimeError, match="shutting down"):
+            await service.start(command(), idempotency_key="start-key-registration")
+
+        assert run_store.run is not None
+        assert run_store.run.status is RunStatus.FAILED
+        assert len(factory.runtime.destroyed) == 1
+        assert leases.released[0].run_id == run_store.run.id
+
+    asyncio.run(scenario())
+
+
+def test_cancelled_start_abandons_in_progress_idempotency_claim() -> None:
+    async def scenario() -> None:
+        service, _, factory, _ = service_for()
+        preparation_started = asyncio.Event()
+
+        async def blocked_start(
+            command: CreateRunCommand,
+            *,
+            cancellation: CancellationSignal,
+        ) -> RunExecution:
+            _ = command, cancellation
+            preparation_started.set()
+            await asyncio.Event().wait()
+            raise AssertionError("unreachable")
+
+        factory.start = blocked_start  # type: ignore[method-assign]
+        task = asyncio.create_task(service.start(command(), idempotency_key="start-key-cancelled"))
+        await preparation_started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        store = service._idempotency_store  # pyright: ignore[reportPrivateUsage]
+        assert isinstance(store, FakeIdempotencyStore)
+        assert ("START_RUN", "start-key-cancelled") not in store.rows
 
     asyncio.run(scenario())
 

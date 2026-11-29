@@ -100,6 +100,11 @@ src/repairpilot/
 - `adapters` 负责外部系统错误映射。
 - `api` 保持薄层，不复制业务规则。
 
+V1.5 的异步启动仍由 `application` 编排：Run 先持久化并取得租约，再交给受控进程内
+Task 执行。`api/streaming.py` 只把持久 Event 映射为 SSE，不能成为第二事实源。
+Process-local Task 不是持久任务队列；应用关闭后，未完成 Run 仍依赖租约、Checkpoint
+和显式恢复。
+
 ## 4. 核心不变量
 
 以下规则在所有版本中必须成立：

@@ -19,12 +19,14 @@ CANCELLED
 
 ```text
 CREATED -> RUNNING
+CREATED -> FAILED
 CREATED -> CANCELLED
 RUNNING -> WAITING_APPROVAL
 RUNNING -> COMPLETED
 RUNNING -> FAILED
 RUNNING -> CANCELLED
 WAITING_APPROVAL -> RUNNING
+WAITING_APPROVAL -> FAILED
 WAITING_APPROVAL -> CANCELLED
 ```
 
@@ -236,6 +238,15 @@ V1-08 取消约定：
   `RUN_CANCELLED`。
 - 无活动执行的 RUNNING Run 必须先取得执行租约才能取消。
 - 终态 Run 再次取消返回当前状态，不产生第二个终态 Event。
+
+V1.5 异步执行约定：
+
+- `POST /agent/runs/start` 在 Run 已持久化并取得租约后返回 `202`。
+- 正常执行继续使用原 Agent Loop 和 Event 契约；进程内 Task 不是状态事实源。
+- 执行协调器的未处理异常追加 `RUN_FAILED(INTERNAL_ERROR)`。
+- `CREATED` 或 `WAITING_APPROVAL` 到 `FAILED` 只用于执行基础设施收口，不能用于绕过
+  正常审批或取消语义。
+- SSE 使用同一公开 Event 投影，以 `sequence` 续传；终态且事件排空后关闭。
 
 ## 8. Event 契约
 

@@ -1,3 +1,4 @@
+import json
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -147,6 +148,73 @@ def test_api_repair_loop_survives_workspace_cleanup(tmp_path: Path) -> None:
         assert b"return left + right" in downloaded.content
 
     assert (source / "calc.py").read_text(encoding="utf-8") == original
+
+
+def test_async_start_streams_events_and_replays_same_run(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    make_repo(source)
+    settings = settings_for(tmp_path)
+    provider_calls: list[str] = []
+
+    def factory(profile: str) -> ScriptedModelProvider:
+        provider_calls.append(profile)
+        return provider_factory()(profile)
+
+    app = create_api_app(
+        settings,
+        fixture_sources={},
+        provider_factory=factory,
+    )
+    idempotency_key = "start-key-integration-0001"
+    body = {
+        "task": "fix add",
+        "repository": {"kind": "LOCAL_PATH", "path": "repo"},
+        "test_command": ["python", "-m", "pytest", "-q"],
+        "budget": {
+            "max_steps": 8,
+            "max_tool_calls": 8,
+            "max_input_tokens": 20_000,
+            "max_output_tokens": 4_000,
+            "max_cost_usd": "1.00",
+            "max_wall_time_seconds": 600,
+            "no_progress_limit": 3,
+        },
+    }
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        started = client.post(
+            "/api/v1/agent/runs/start",
+            headers={"Idempotency-Key": idempotency_key},
+            json=body,
+        )
+        assert started.status_code == 202, started.text
+        run_id = started.json()["id"]
+
+        streamed = client.get(f"/api/v1/agent/runs/{run_id}/events/stream?after_sequence=0")
+        assert streamed.status_code == 200, streamed.text
+        events = [
+            json.loads(line.removeprefix("data: "))
+            for line in streamed.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        sequences = [event["sequence"] for event in events]
+        assert sequences == sorted(set(sequences))
+        assert events[0]["type"] == "RUN_CREATED"
+        assert events[-1]["type"] == "RUN_COMPLETED"
+
+        completed = client.get(f"/api/v1/agent/runs/{run_id}")
+        assert completed.status_code == 200
+        assert completed.json()["status"] == "COMPLETED"
+
+        replay = client.post(
+            "/api/v1/agent/runs/start",
+            headers={"Idempotency-Key": idempotency_key},
+            json=body,
+        )
+        assert replay.status_code == 202
+        assert replay.json()["id"] == run_id
+        assert replay.json()["status"] == "COMPLETED"
+        assert len(provider_calls) == 1
 
 
 def test_ready_does_not_expose_database_failure(tmp_path: Path) -> None:

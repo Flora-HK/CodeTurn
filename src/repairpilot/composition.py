@@ -77,7 +77,10 @@ async def application_services(
     try:
         yield services
     finally:
-        await services.dispose()
+        try:
+            await services.run_service.shutdown()
+        finally:
+            await services.dispose()
 
 
 def build_application_services(

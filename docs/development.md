@@ -7,7 +7,7 @@
 >
 > 发布标签：`v1.09-v1-release`
 >
-> 后续版本：V1.5 可操作控制面尚未启动
+> 后续版本：V1.5 控制面基础已实现，完整控制台与审批仍在开发
 
 ## 1. 环境要求
 
@@ -213,7 +213,20 @@ GET http://127.0.0.1:8000/api/v1/health/ready
 遵循 Bearer Token、`Idempotency-Key`、乐观版本和稳定错误信封。
 
 API 契约以代码生成的 OpenAPI 和 `tests/contract/api/openapi-v1.json` 为最终事实源。
-V1 不提供 SSE、浏览器控制台或后台任务。
+
+V1.5 提供进程内异步启动和持久 Event SSE：
+
+```text
+POST /api/v1/agent/runs/start
+GET  /api/v1/agent/runs/{run_id}/events/stream?after_sequence=N
+```
+
+启动接口在 Run 已持久化并取得租约后返回 `202`。SSE 从 PostgreSQL Event 读取公开
+投影，使用 Event `sequence` 作为 `id`；Run 终态且事件排空后连接关闭。浏览器后续
+应使用带 `Authorization` header 的 `fetch()` 流读取，不把 Token 放入 URL。
+
+没有持久任务队列、浏览器控制台或审批后继续。服务关闭时先请求协作取消；超过宽限期
+后取消进程内 Task，但保留 Workspace 和未完成 Run，依赖租约过期与显式恢复。
 
 ## 8. 评测
 
@@ -295,12 +308,13 @@ uv run repairpilot eval --suite v1 --provider-profile mock
 测试分层、真实服务要求、评测指标和完成标准见
 [测试与评测](engineering/testing-and-evaluation.md)。
 
-## 10. V1 当前边界
+## 10. 当前边界
 
 - V1 只面向 Python 小型仓库，不提供多语言执行。
 - 不提供多 Agent、MCP、Hooks、Skills 或远程执行器。
 - Sandbox 不自动安装 Workspace 第三方依赖。
-- CLI/API 为同步执行，没有 SSE、浏览器控制台或后台任务。
+- V1.5 异步启动仍是进程内 Task，没有 V3 持久后台任务或并发调度。
+- 已有 Event SSE，但尚没有浏览器控制台。
 - 审批后继续尚未实现；`WAITING_APPROVAL` 只保留协议语义。
 - Artifact 内容与数据库元数据不在同一事务中。
 - 真实模型只完成一个验收任务，不能外推普遍修复能力。

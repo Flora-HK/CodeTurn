@@ -1,6 +1,6 @@
 # RepairPilot 路线图
 
-> 状态：V1 已完成，等待 V1.5 启动确认
+> 状态：V1 已完成；V1.5 进行中
 > 原则：长期扩展，单阶段收束
 
 ## 当前状态
@@ -10,6 +10,10 @@ Patch/Git、隔离 Workspace、Docker Sandbox、确定性 Context Compaction 以
 PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
 认证、幂等、协作取消、独立 Artifact Root、通用 OpenAI-compatible Provider、
 20 个确定性任务和 B0/B1/B2 基线评测。V1 Core Harness 已完成。
+
+V1.5 已完成“异步启动 + 持久 Event SSE”基础闭环：新增 `202` 启动入口、受控进程内
+Task、公开 Event 流、断点续传和安全关闭策略。浏览器控制台、人工审批和交互式重跑
+仍待完成。
 
 完整版本架构见 [分版本迭代架构设计](../superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)。
 
@@ -62,7 +66,7 @@ PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
 
 包含：
 
-- SSE 事件流。
+- SSE 事件流（基础链路已完成）。
 - Web 控制台。
 - Run 时间线。
 - Tool Trace。
@@ -71,6 +75,9 @@ PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
 - 审批与取消/恢复的交互控制面。
 - SSE 断线后的完整状态恢复。
 - 桌面与移动端基础布局。
+
+尚未完成：审批授予/拒绝及审批后恢复、浏览器控制台、Run 列表与时间线、交互式重跑、
+桌面与移动端布局。
 
 ## V2：可扩展 Harness
 

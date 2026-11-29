@@ -5,6 +5,7 @@ import pytest
 
 from repairpilot.adapters.model.mock import ScriptedModelProvider
 from repairpilot.adapters.model.openai_compatible import OpenAICompatibleProvider
+from repairpilot.application.runs import RunService
 from repairpilot.composition import (
     application_services,
     configured_provider_profiles,
@@ -53,6 +54,39 @@ def test_composition_api_factory_builds_app(tmp_path: Path) -> None:
     )
 
     assert "/api/v1/agent/runs" in app.openapi()["paths"]
+
+
+def test_application_services_shutdown_run_tasks_on_exit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+        environment="test",
+        database_url="postgresql+asyncpg://user:pass@127.0.0.1:5433/test",
+        workspace_root=tmp_path / "workspaces",
+        artifact_root=tmp_path / "artifacts",
+    )
+
+    async def scenario() -> None:
+        shutdown_called = asyncio.Event()
+        original_shutdown = RunService.shutdown
+
+        async def tracked_shutdown(self: RunService) -> None:
+            shutdown_called.set()
+            await original_shutdown(self)
+
+        monkeypatch.setattr(RunService, "shutdown", tracked_shutdown)
+        async with application_services(
+            settings,
+            fixture_sources={},
+            provider_factory=lambda profile: ScriptedModelProvider(()),
+        ):
+            assert not shutdown_called.is_set()
+
+        assert shutdown_called.is_set()
+
+    asyncio.run(scenario())
 
 
 def test_provider_profiles_depend_on_complete_configuration(tmp_path: Path) -> None:

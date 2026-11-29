@@ -19,17 +19,19 @@ from repairpilot.application.execution import (
     RecoveryFactory,
     RunExecution,
     RunExecutionFactory,
+    RunTaskManager,
 )
 from repairpilot.application.idempotency import canonical_request_hash
 from repairpilot.domain.artifacts import ArtifactRef
 from repairpilot.domain.budgets import RunBudget
 from repairpilot.domain.enums import EventType, RunStatus, WorkspaceState
 from repairpilot.domain.errors import (
+    ErrorCode,
     RunLeaseConflict,
     RunNotResumable,
     RunVersionConflict,
 )
-from repairpilot.domain.events import AgentEvent, RunCancelledPayload
+from repairpilot.domain.events import AgentEvent, RunCancelledPayload, RunFailedPayload
 from repairpilot.domain.lease import RunLease
 from repairpilot.domain.run import (
     TERMINAL_STATUSES,
@@ -94,6 +96,7 @@ class RunService:
         execution_factory: RunExecutionFactory,
         recovery_factory: RecoveryFactory | None = None,
         active_control: ActiveRunControl | None = None,
+        task_manager: RunTaskManager | None = None,
         clock: Callable[[], datetime],
         id_factory: Callable[[], UUID],
         lease_ttl_seconds: int = 60,
@@ -107,10 +110,16 @@ class RunService:
         self._execution_factory = execution_factory
         self._recovery_factory = recovery_factory
         self._active_control = active_control or ActiveRunControl()
+        self._task_manager = task_manager or RunTaskManager(
+            active_control=self._active_control,
+        )
         self._clock = clock
         self._id_factory = id_factory
         self._lease_ttl_seconds = lease_ttl_seconds
         self._heartbeat_interval_seconds = heartbeat_interval_seconds
+
+    async def shutdown(self) -> None:
+        await self._task_manager.shutdown()
 
     async def create(
         self,
@@ -208,6 +217,147 @@ class RunService:
                 await asyncio.gather(heartbeat_task, return_exceptions=True)
             if active is not None and run is not None:
                 self._active_control.unregister(run.id)
+
+    async def start(
+        self,
+        command: CreateRunCommand,
+        *,
+        idempotency_key: str,
+    ) -> RunOperationResult:
+        validate_idempotency_key(idempotency_key)
+        scope = "START_RUN"
+        request_hash = canonical_request_hash(_command_payload(command))
+        claim = await self._idempotency_store.claim(
+            scope,
+            idempotency_key,
+            request_hash,
+            now=self._clock(),
+        )
+        replayed = await self._replay_start_result(claim)
+        if replayed is not None:
+            return replayed
+
+        cancellation = CancellationSignal()
+        execution: RunExecution | None = None
+        lease: RunLease | None = None
+        run: AgentRun | None = None
+        active: ActiveExecution | None = None
+        heartbeat_task: asyncio.Task[None] | None = None
+        scheduled = False
+        workspace_cleaned = False
+        try:
+            execution = await self._execution_factory.start(
+                command,
+                cancellation=cancellation,
+            )
+            run = new_run(
+                run_id=self._id_factory(),
+                spec=RunSpec(
+                    task=command.task,
+                    repo_ref=repository_ref_for(command.repository),
+                    base_commit=command.base_commit,
+                    test_command=command.test_command,
+                    allowed_paths=command.allowed_paths,
+                    provider_profile=command.provider_profile,
+                ),
+                budget=command.budget,
+                workspace_ref=execution.workspace_ref,
+                created_at=self._clock(),
+            )
+            await self._run_store.save(run, expected_version=None)
+            lease = await self._lease_store.acquire(
+                run.id,
+                self._id_factory(),
+                now=self._clock(),
+                ttl_seconds=self._lease_ttl_seconds,
+            )
+            if lease is None:
+                raise RunLeaseConflict("run lease is already held")
+
+            active = self._active_control.register(run.id, cancellation)
+            heartbeat_task = asyncio.create_task(self._renew_lease(lease, cancellation))
+            await self._complete_run_operation(scope, idempotency_key, run)
+            self._task_manager.spawn(
+                run.id,
+                self._execute_started(
+                    run,
+                    execution,
+                    lease,
+                    active,
+                    heartbeat_task,
+                ),
+            )
+            scheduled = True
+            return RunOperationResult(run=run, replayed=False)
+        except asyncio.CancelledError as exc:
+            if active is not None:
+                active.fail(exc)
+            await self._idempotency_store.abandon(scope, idempotency_key)
+            if run is not None and execution is not None:
+                try:
+                    failed = await self._fail_unexpected(run.id)
+                    if failed.status in TERMINAL_STATUSES:
+                        await self._cleanup_workspace(execution, failed)
+                        workspace_cleaned = True
+                except Exception:
+                    pass
+            raise
+        except Exception as exc:
+            if active is not None:
+                active.fail(exc)
+            if run is not None and execution is not None:
+                try:
+                    failed = await self._fail_unexpected(run.id)
+                    if failed.status in TERMINAL_STATUSES:
+                        await self._cleanup_workspace(execution, failed)
+                        workspace_cleaned = True
+                except Exception:
+                    pass
+            if run is None:
+                await self._idempotency_store.abandon(scope, idempotency_key)
+            raise
+        finally:
+            if not scheduled:
+                if execution is not None and not workspace_cleaned:
+                    await execution.workspace_runtime.destroy(execution.workspace_ref)
+                if lease is not None:
+                    await self._lease_store.release(lease)
+                if heartbeat_task is not None:
+                    heartbeat_task.cancel()
+                    await asyncio.gather(heartbeat_task, return_exceptions=True)
+                if active is not None and run is not None:
+                    self._active_control.unregister(run.id)
+
+    async def _execute_started(
+        self,
+        run: AgentRun,
+        execution: RunExecution,
+        lease: RunLease,
+        active: ActiveExecution,
+        heartbeat_task: asyncio.Task[None],
+    ) -> None:
+        try:
+            result = await execution.loop.run(run)
+            result = await self._save_latest(result)
+            if result.status in TERMINAL_STATUSES:
+                result = await self._cleanup_workspace(execution, result)
+            active.complete(result)
+        except asyncio.CancelledError as exc:
+            active.fail(exc)
+            raise
+        except Exception as exc:
+            try:
+                result = await self._fail_unexpected(run.id)
+                if result.status in TERMINAL_STATUSES:
+                    result = await self._cleanup_workspace(execution, result)
+                active.complete(result)
+            except Exception:
+                active.fail(exc)
+        finally:
+            await self._lease_store.release(lease)
+            heartbeat_task.cancel()
+            await asyncio.gather(heartbeat_task, return_exceptions=True)
+            self._active_control.unregister(run.id)
 
     async def get(self, run_id: UUID) -> AgentRun:
         return await self._require_run(run_id)
@@ -509,6 +659,25 @@ class RunService:
             raise RunNotFound("run was not found")
         return run
 
+    async def _replay_start_result(
+        self,
+        claim: IdempotencyClaim,
+    ) -> RunOperationResult | None:
+        if claim.decision is IdempotencyDecision.CONFLICT:
+            raise IdempotencyKeyConflict("idempotency key conflicts with an earlier request")
+        if claim.decision is IdempotencyDecision.IN_PROGRESS:
+            raise IdempotencyInProgress("idempotency operation is still in progress")
+        if claim.decision is not IdempotencyDecision.REPLAY:
+            return None
+        if claim.result_json is None:
+            if claim.error_code is not None:
+                raise IdempotencyKeyConflict(claim.error_code)
+            raise IdempotencyInProgress("idempotency operation has no result")
+
+        initial = AgentRun.model_validate(claim.result_json)
+        current = await self._run_store.get(initial.id)
+        return RunOperationResult(run=current or initial, replayed=True)
+
     def _replay_result(self, claim: IdempotencyClaim) -> RunOperationResult | None:
         if claim.decision is IdempotencyDecision.CONFLICT:
             raise IdempotencyKeyConflict("idempotency key conflicts with an earlier request")
@@ -524,6 +693,36 @@ class RunService:
                 replayed=True,
             )
         return None
+
+    async def _fail_unexpected(self, run_id: UUID) -> AgentRun:
+        current = await self._require_run(run_id)
+        if current.status in TERMINAL_STATUSES:
+            return current
+        latest_sequence = await self._latest_sequence(run_id)
+        journal = EventJournal(
+            run_id=run_id,
+            event_store=self._event_store,
+            clock=self._clock,
+            id_factory=self._id_factory,
+            start_sequence=latest_sequence,
+        )
+        failed = transition_run(
+            current,
+            RunStatus.FAILED,
+            at=self._clock(),
+            expected_version=current.version,
+            failure_code=ErrorCode.INTERNAL_ERROR,
+        )
+        await journal.append(
+            EventType.RUN_FAILED,
+            RunFailedPayload(
+                error_code=ErrorCode.INTERNAL_ERROR,
+                summary="background execution failed",
+            ),
+        )
+        failed = failed.model_copy(update={"last_event_sequence": journal.last_sequence})
+        await self._run_store.save(failed, expected_version=current.version)
+        return failed
 
     async def _save_latest(self, run: AgentRun) -> AgentRun:
         current = await self._run_store.get(run.id)

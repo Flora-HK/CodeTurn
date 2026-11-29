@@ -1,6 +1,7 @@
 import asyncio
+from collections.abc import Coroutine
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID
 
 from repairpilot.domain.run import AgentRun
@@ -96,3 +97,56 @@ class ActiveRunControl:
 
     def unregister(self, run_id: UUID) -> None:
         self._active.pop(run_id, None)
+
+
+class RunTaskManager:
+    def __init__(
+        self,
+        *,
+        active_control: ActiveRunControl,
+        shutdown_grace_seconds: float = 5.0,
+    ) -> None:
+        if shutdown_grace_seconds < 0:
+            raise ValueError("shutdown_grace_seconds cannot be negative")
+        self._active_control = active_control
+        self._shutdown_grace_seconds = shutdown_grace_seconds
+        self._tasks: dict[UUID, asyncio.Task[Any]] = {}
+        self._closing = False
+
+    @property
+    def active_count(self) -> int:
+        return len(self._tasks)
+
+    def spawn(
+        self,
+        run_id: UUID,
+        operation: Coroutine[Any, Any, None],
+    ) -> None:
+        if self._closing:
+            operation.close()
+            raise RuntimeError("run task manager is shutting down")
+        task = asyncio.create_task(operation, name=f"repairpilot-run-{run_id}")
+        self._tasks[run_id] = task
+        task.add_done_callback(lambda completed: self._task_done(run_id, completed))
+
+    async def shutdown(self) -> None:
+        self._closing = True
+        tasks = tuple(self._tasks.items())
+        for run_id, _ in tasks:
+            self._active_control.request_cancel(run_id, "server_shutdown")
+        if not tasks:
+            return
+
+        _, pending = await asyncio.wait(
+            (task for _, task in tasks),
+            timeout=self._shutdown_grace_seconds,
+        )
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
+
+    def _task_done(self, run_id: UUID, task: asyncio.Task[Any]) -> None:
+        if self._tasks.get(run_id) is task:
+            self._tasks.pop(run_id, None)
+        if not task.cancelled():
+            task.exception()

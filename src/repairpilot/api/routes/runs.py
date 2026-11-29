@@ -3,12 +3,18 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from repairpilot.api.auth import require_operator_token
 from repairpilot.api.errors import ApiError
 from repairpilot.api.projections import event_response, run_response
-from repairpilot.api.schemas import CancelRunRequest, CreateRunRequest, ResumeRunRequest
+from repairpilot.api.schemas import (
+    CancelRunRequest,
+    CreateRunRequest,
+    ResumeRunRequest,
+    RunResponse,
+)
+from repairpilot.api.streaming import PublicEventStreamer
 from repairpilot.application.runs import RunService
 
 router = APIRouter(
@@ -35,6 +41,23 @@ async def create_run(
     )
 
 
+@router.post("/start", status_code=202, response_model=RunResponse)
+async def start_run(
+    body: CreateRunRequest,
+    request: Request,
+    idempotency_key: IdempotencyHeader = None,
+) -> JSONResponse:
+    key = _idempotency_key(idempotency_key)
+    service = _service(request)
+    _provider_profile(request, body.provider_profile)
+    local_path = _local_path(request, body)
+    result = await service.start(body.to_command(local_path=local_path), idempotency_key=key)
+    return JSONResponse(
+        status_code=202,
+        content=run_response(result.run).model_dump(mode="json"),
+    )
+
+
 @router.get("/{run_id}")
 async def get_run(run_id: UUID, request: Request):
     return run_response(await _service(request).get(run_id))
@@ -53,6 +76,37 @@ async def list_events(
         limit=limit,
     )
     return [event_response(event) for event in events]
+
+
+@router.get(
+    "/{run_id}/events/stream",
+    responses={
+        200: {
+            "content": {
+                "text/event-stream": {
+                    "schema": {"type": "string"},
+                }
+            },
+            "description": "Server-sent public event stream",
+        }
+    },
+)
+async def stream_events(
+    run_id: UUID,
+    request: Request,
+    after_sequence: Annotated[int, Query(ge=0)] = 0,
+) -> StreamingResponse:
+    service = _service(request)
+    await service.get(run_id)
+    streamer = PublicEventStreamer(service)
+    return StreamingResponse(
+        streamer.stream(run_id, after_sequence=after_sequence),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post("/{run_id}/cancel")
