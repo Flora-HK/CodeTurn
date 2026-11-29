@@ -171,7 +171,7 @@ class TurnRunner:
                 arguments=dict(matching.payload["arguments"]),
                 reason=str(matching.payload["reason"]),
             )
-        except (KeyError, TypeError, ValueError, ValidationError):
+        except KeyError, TypeError, ValueError, ValidationError:
             return await self._fail(
                 session,
                 running,
@@ -272,25 +272,17 @@ class TurnRunner:
                             "CONTEXT_COMPACTION_FAILED",
                             "context compaction failed",
                         )
-                    evidence = evidence[
-                        -self._context_compactor.config.keep_recent_evidence :
-                    ]
+                    evidence = evidence[-self._context_compactor.config.keep_recent_evidence :]
                     turn = await self._record(
                         session,
                         turn,
                         EventType.CONTEXT_COMPACTED,
                         {
-                            "summary_artifact_id": str(
-                                summary.summary_artifact_id
-                            ),
-                            "source_event_range": list(
-                                summary.source_event_range
-                            ),
+                            "summary_artifact_id": str(summary.summary_artifact_id),
+                            "source_event_range": list(summary.source_event_range),
                         },
                         session_updates={
-                            "session_context_artifact_id": (
-                                summary.summary_artifact_id
-                            )
+                            "session_context_artifact_id": (summary.summary_artifact_id)
                         },
                     )
                     if self._checkpoint_store is not None:
@@ -301,9 +293,7 @@ class TurnRunner:
                             version=turn.last_event_sequence,
                             last_event_sequence=turn.last_event_sequence,
                             next_step=turn.current_step,
-                            completed_tool_call_ids=tuple(
-                                item.tool_call_id for item in evidence
-                            ),
+                            completed_tool_call_ids=tuple(item.tool_call_id for item in evidence),
                             workspace_ref=session.workspace_ref,
                             context_summary_artifact_id=summary.summary_artifact_id,
                             created_at=self._clock(),
@@ -327,9 +317,7 @@ class TurnRunner:
                 max_output_tokens=turn.budget.max_output_tokens,
             )
             if self._context_compactor is not None:
-                remaining_input = (
-                    turn.budget.max_input_tokens - turn.budget_usage.input_tokens
-                )
+                remaining_input = turn.budget.max_input_tokens - turn.budget_usage.input_tokens
                 try:
                     self._context_compactor.ensure_request_fits(
                         request,
@@ -384,16 +372,12 @@ class TurnRunner:
                     "step": turn.current_step,
                     "input_tokens": response.input_tokens,
                     "output_tokens": response.output_tokens,
-                    "cost_usd": (
-                        str(response.cost_usd)
-                        if response.cost_usd is not None
-                        else None
-                    ),
+                    "cost_usd": (str(response.cost_usd) if response.cost_usd is not None else None),
                 },
             )
             try:
                 decision = parse_decision(response.content)
-            except (ValidationError, ValueError):
+            except ValidationError, ValueError:
                 turn = await self._record(
                     session,
                     turn,
@@ -532,9 +516,7 @@ class TurnRunner:
                         version=waiting.last_event_sequence,
                         last_event_sequence=waiting.last_event_sequence,
                         next_step=waiting.current_step,
-                        completed_tool_call_ids=tuple(
-                            item.tool_call_id for item in evidence
-                        ),
+                        completed_tool_call_ids=tuple(item.tool_call_id for item in evidence),
                         workspace_ref=session.workspace_ref,
                         pending_approval=pending,
                         created_at=self._clock(),
@@ -699,11 +681,7 @@ class TurnRunner:
             update={
                 "tool_call_count": turn.tool_call_count + 1,
                 "budget_usage": turn.budget_usage.model_copy(
-                    update={
-                        "tool_calls_completed": (
-                            turn.budget_usage.tool_calls_completed + 1
-                        )
-                    }
+                    update={"tool_calls_completed": (turn.budget_usage.tool_calls_completed + 1)}
                 ),
             }
         )
@@ -939,7 +917,7 @@ def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidenc
                     recorded_at=event.created_at,
                 )
             )
-        except (KeyError, ValueError, ValidationError):
+        except KeyError, ValueError, ValidationError:
             continue
     return tuple(evidence)
 

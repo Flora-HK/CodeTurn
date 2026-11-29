@@ -193,9 +193,7 @@ def test_compaction_preserves_events_and_rebuilds_context_within_budget() -> Non
             messages=messages,
         )
         restored = await compactor.load(
-            session.model_copy(
-                update={"session_context_artifact_id": summary.summary_artifact_id}
-            )
+            session.model_copy(update={"session_context_artifact_id": summary.summary_artifact_id})
         )
         assert restored is not None
         request = ContextPipeline().build(
@@ -211,9 +209,7 @@ def test_compaction_preserves_events_and_rebuilds_context_within_budget() -> Non
         assert restored.modified_files == ("src/value.py",)
         assert restored.confirmed_decisions == ("Use the existing public API",)
         assert restored.open_questions == ("Why does the fixture fail?",)
-        assert any(
-            "Keep the parser contract" in message.content for message in request.messages
-        )
+        assert any("Keep the parser contract" in message.content for message in request.messages)
         assert compactor.estimate_request(request) <= 3000
         assert artifacts.items[0][0].kind is ArtifactKind.SUMMARY
 

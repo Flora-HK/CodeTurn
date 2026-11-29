@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from codeturn.application.errors import IdempotencyKeyInvalid
 from codeturn.domain.artifacts import ArtifactRef
+from codeturn.domain.budgets import TurnBudget
 from codeturn.domain.checkpoint import TurnCheckpoint
 from codeturn.domain.enums import (
     ApprovalDecision,
@@ -185,12 +186,14 @@ class SessionService:
         content: str,
         expected_session_version: int,
         idempotency_key: str,
+        budget: TurnBudget | None = None,
     ) -> SendMessageResult:
         request_hash = self._request_hash(
             {
                 "session_id": str(session_id),
                 "content": content,
                 "expected_session_version": expected_session_version,
+                "budget": budget.model_dump(mode="json") if budget else None,
             }
         )
         cached = self._replay("SEND_MESSAGE", idempotency_key, request_hash)
@@ -211,6 +214,7 @@ class SessionService:
             user_message_id=message_id,
             created_at=now,
             base_commit=session.base_commit,
+            budget=budget,
         )
         user_message = UserMessage(
             message_id=message_id,
@@ -380,33 +384,39 @@ class SessionService:
             at=self._clock(),
             expected_version=turn.version,
         )
-        sequence = session.last_event_sequence + 1
-        cancelled = cancelled.model_copy(update={"last_event_sequence": sequence})
-        active_turn_id = (
-            None if session.active_turn_id == turn.id else session.active_turn_id
-        )
-        updated_session = session.model_copy(
-            update={
-                "active_turn_id": active_turn_id,
-                "last_event_sequence": sequence,
-                "updated_at": self._clock(),
-            }
-        )
-        event = SessionEvent(
-            event_id=self._id_factory(),
-            session_id=session_id,
-            turn_id=turn.id,
-            sequence=sequence,
-            type=EventType.TURN_CANCELLED,
-            created_at=self._clock(),
-            payload={"reason": reason, "cancelled_by": "operator"},
-        )
-        await self._repository.apply_event(
-            event,
-            expected_sequence=session.last_event_sequence,
-            session=updated_session,
-            turn=cancelled,
-        )
+        for attempt in range(4):
+            session = await self.get_session(session_id)
+            sequence = session.last_event_sequence + 1
+            projected = cancelled.model_copy(update={"last_event_sequence": sequence})
+            active_turn_id = None if session.active_turn_id == turn.id else session.active_turn_id
+            updated_session = session.model_copy(
+                update={
+                    "active_turn_id": active_turn_id,
+                    "last_event_sequence": sequence,
+                    "updated_at": self._clock(),
+                }
+            )
+            event = SessionEvent(
+                event_id=self._id_factory(),
+                session_id=session_id,
+                turn_id=turn.id,
+                sequence=sequence,
+                type=EventType.TURN_CANCELLED,
+                created_at=self._clock(),
+                payload={"reason": reason, "cancelled_by": "operator"},
+            )
+            try:
+                await self._repository.apply_event(
+                    event,
+                    expected_sequence=session.last_event_sequence,
+                    session=updated_session,
+                    turn=projected,
+                )
+                cancelled = projected
+                break
+            except VersionConflict:
+                if attempt == 3:
+                    raise
         self._remember("CANCEL_TURN", idempotency_key, request_hash, cancelled)
         return cancelled
 
@@ -473,11 +483,7 @@ class SessionService:
             event_id=self._id_factory(),
             session_id=session_id,
             sequence=sequence,
-            type=(
-                EventType.SESSION_ARCHIVED
-                if archived
-                else EventType.SESSION_UNARCHIVED
-            ),
+            type=(EventType.SESSION_ARCHIVED if archived else EventType.SESSION_UNARCHIVED),
             created_at=now,
             payload={"status": target.value},
         )
@@ -684,8 +690,7 @@ class SessionService:
             session.mode is not SessionMode.PROJECT
             or session.workspace_ref is None
             or self._workspace_runtime is None
-            or turn.status
-            not in {TurnStatus.COMPLETED, TurnStatus.FAILED, TurnStatus.CANCELLED}
+            or turn.status not in {TurnStatus.COMPLETED, TurnStatus.FAILED, TurnStatus.CANCELLED}
         ):
             return
         result_commit = await self._workspace_runtime.commit(session.workspace_ref)
@@ -737,9 +742,7 @@ class SessionService:
             payload={
                 "turn_id": str(turn.id),
                 "result_commit": result_commit,
-                "checkpoint_id": (
-                    str(checkpoint_id) if checkpoint_id is not None else None
-                ),
+                "checkpoint_id": (str(checkpoint_id) if checkpoint_id is not None else None),
             },
         )
         await self._repository.apply_event(
@@ -772,9 +775,7 @@ class SessionService:
                         self._recover_running_turn(session, active)
                     )
                 continue
-            if active is None and any(
-                turn.status is TurnStatus.QUEUED for turn in turns
-            ):
+            if active is None and any(turn.status is TurnStatus.QUEUED for turn in turns):
                 self._schedule(session.id)
 
     async def _recover_running_turn(

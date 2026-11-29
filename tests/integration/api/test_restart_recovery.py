@@ -169,11 +169,14 @@ def test_waiting_approval_survives_api_restart_and_executes_once(
             require_result_commit=True,
         )
         events = client.get(f"/api/v1/sessions/{created['id']}/events").json()
-        assert sum(
-            event["type"] == "TOOL_STARTED"
-            and event["payload"].get("tool_name") == "apply_patch"
-            for event in events
-        ) == 1
+        assert (
+            sum(
+                event["type"] == "TOOL_STARTED"
+                and event["payload"].get("tool_name") == "apply_patch"
+                for event in events
+            )
+            == 1
+        )
         assert completed["latest_turn"]["result_commit"]
         assert events[-1]["turn_id"] == turn_id or events[-1]["type"] == "CHECKPOINT_SAVED"
 
@@ -235,9 +238,7 @@ def test_interrupted_running_turn_fails_without_reexecution(
         assert latest["latest_turn"]["status"] == "FAILED"
         assert latest["latest_turn"]["failure_code"] == "CHECKPOINT_INVALID"
         events = client.get(f"/api/v1/sessions/{created['id']}/events").json()
-        assert not any(
-            event["type"] == "ASSISTANT_MESSAGE_RECORDED" for event in events
-        )
+        assert not any(event["type"] == "ASSISTANT_MESSAGE_RECORDED" for event in events)
 
 
 def test_waiting_turn_can_be_cancelled_after_api_restart(tmp_path: Path) -> None:

@@ -25,8 +25,6 @@ def test_call_tool_decision_has_strict_arguments() -> None:
 
 def test_decision_rejects_unknown_type_and_free_text() -> None:
     with pytest.raises(ValidationError):
-        parse_decision(
-            '{"type":"FINISH","schema_version":"codeturn-v1","summary":"done"}'
-        )
+        parse_decision('{"type":"FINISH","schema_version":"codeturn-v1","summary":"done"}')
     with pytest.raises(ValidationError):
         parse_decision("I finished the task.")

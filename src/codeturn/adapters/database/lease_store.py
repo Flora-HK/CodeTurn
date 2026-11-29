@@ -26,9 +26,7 @@ class PostgresLeaseStore:
                 update(agent_turns)
                 .where(
                     agent_turns.c.id == turn_id,
-                    agent_turns.c.status.in_(
-                        ["QUEUED", "RUNNING", "WAITING_APPROVAL"]
-                    ),
+                    agent_turns.c.status.in_(["QUEUED", "RUNNING", "WAITING_APPROVAL"]),
                     or_(
                         agent_turns.c.lease_owner.is_(None),
                         agent_turns.c.lease_expires_at <= now,

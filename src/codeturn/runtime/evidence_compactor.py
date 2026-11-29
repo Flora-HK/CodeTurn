@@ -23,23 +23,15 @@ class TurnEvidenceCompactor:
                 if fact not in repository_facts:
                     repository_facts.append(fact)
             if item.tool_name == "list_files" and isinstance(data.get("entries"), list):
-                repository_facts.append(
-                    f"listed {len(data['entries'])} repository entries"
-                )
+                repository_facts.append(f"listed {len(data['entries'])} repository entries")
             if item.tool_name == "run_tests" and isinstance(data.get("exit_code"), int):
                 last_test_status = (
-                    TestStatus.PASSED
-                    if data["exit_code"] == 0
-                    else TestStatus.FAILED
+                    TestStatus.PASSED if data["exit_code"] == 0 else TestStatus.FAILED
                 )
             if item.observation.status.value in {"FAILED", "DENIED"}:
-                failed_attempts.append(
-                    f"{item.tool_name}: {item.observation.summary}"
-                )
+                failed_attempts.append(f"{item.tool_name}: {item.observation.summary}")
             elif item.tool_name == "run_tests" and last_test_status is TestStatus.FAILED:
-                failed_attempts.append(
-                    f"run_tests: {item.observation.summary}"
-                )
+                failed_attempts.append(f"run_tests: {item.observation.summary}")
 
         return EvidenceFacts(
             tool_calls=tuple(tool_calls[-100:]),

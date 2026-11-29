@@ -12,6 +12,9 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime, shortId } from '../../lib/format'
 import { SessionChanges } from './SessionChanges'
 import { TestsPanel } from './TestsPanel'
+import { ArtifactPanel } from './ArtifactPanel'
+import { BudgetPanel } from './BudgetPanel'
+import { TracePanel } from './TracePanel'
 import { ToolTrace } from './ToolTrace'
 
 export function EvidencePanel({
@@ -91,6 +94,16 @@ export function EvidencePanel({
 
       <section className="border-b border-[#31414b]/70 p-4">
         <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
+          <CircleGauge className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
+          Budget
+        </h3>
+        <div className="mt-3">
+          <BudgetPanel turn={turn} />
+        </div>
+      </section>
+
+      <section className="border-b border-[#31414b]/70 p-4">
+        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
           <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
           Session 绑定
         </h3>
@@ -100,6 +113,14 @@ export function EvidencePanel({
           <Fact label="Event 序号" value={String(session.last_event_sequence)} mono />
           <Fact label="更新时间" value={formatDateTime(session.updated_at)} />
         </dl>
+      </section>
+
+      <section className="border-b border-[#31414b]/70 p-4">
+        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
+          <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
+          Artifacts
+        </h3>
+        <ArtifactPanel sessionId={session.id} />
       </section>
 
       <section className="border-b border-[#31414b]/70 p-4">
@@ -129,19 +150,9 @@ export function EvidencePanel({
       <section className="p-4">
         <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
           <History className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          最近事件
+          Trace
         </h3>
-        <ol className="mt-3 space-y-2">
-          {events.slice(-8).map((event) => (
-            <li key={event.event_id} className="flex items-start gap-2 text-[11px]">
-              <span className="mt-1 size-1.5 shrink-0 bg-[#52636d]" />
-              <div className="min-w-0">
-                <p className="truncate font-mono text-[#aab7bf]">{event.type}</p>
-                <p className="mt-0.5 text-[#93a6af]">#{event.sequence}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <TracePanel events={events} />
       </section>
     </aside>
   )

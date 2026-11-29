@@ -27,9 +27,7 @@ def event(sequence: int, event_type: EventType, payload: dict | None = None) -> 
 
 
 def test_tool_started_without_terminal_observation_is_uncertain() -> None:
-    events = (
-        event(1, EventType.TOOL_STARTED, {"tool_call_id": str(TOOL_CALL_ID)}),
-    )
+    events = (event(1, EventType.TOOL_STARTED, {"tool_call_id": str(TOOL_CALL_ID)}),)
     assert _tool_result_is_uncertain(events, TURN_ID)
 
 

@@ -8,9 +8,7 @@ from codeturn.domain.budgets import BudgetUsage, TurnBudget
 from codeturn.domain.enums import TestStatus, TurnStatus
 from codeturn.domain.errors import InvalidTransition
 
-TERMINAL_TURN_STATUSES = frozenset(
-    {TurnStatus.COMPLETED, TurnStatus.FAILED, TurnStatus.CANCELLED}
-)
+TERMINAL_TURN_STATUSES = frozenset({TurnStatus.COMPLETED, TurnStatus.FAILED, TurnStatus.CANCELLED})
 
 
 class TurnOutcome(DomainModel):

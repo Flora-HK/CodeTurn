@@ -180,7 +180,6 @@ def provider_from_settings(settings: Settings) -> ModelProvider:
 def mock_provider_with_responses(*responses: str) -> ScriptedModelProvider:
     return ScriptedModelProvider(
         tuple(
-            ModelResponse(content=content, input_tokens=1, output_tokens=1)
-            for content in responses
+            ModelResponse(content=content, input_tokens=1, output_tokens=1) for content in responses
         )
     )

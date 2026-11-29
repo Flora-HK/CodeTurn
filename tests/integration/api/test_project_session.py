@@ -128,9 +128,7 @@ def test_project_session_api_analyzes_workspace_and_persists_diff_artifact(
         artifacts = client.get(f"/api/v1/sessions/{session['id']}/artifacts")
         assert artifacts.status_code == 200, artifacts.text
         diff = next(item for item in artifacts.json() if item["kind"] == "DIFF")
-        downloaded = client.get(
-            f"/api/v1/sessions/{session['id']}/artifacts/{diff['artifact_id']}"
-        )
+        downloaded = client.get(f"/api/v1/sessions/{session['id']}/artifacts/{diff['artifact_id']}")
         assert downloaded.status_code == 200
         assert downloaded.content == b""
 

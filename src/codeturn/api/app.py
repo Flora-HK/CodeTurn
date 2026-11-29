@@ -4,7 +4,7 @@ from contextlib import AbstractAsyncContextManager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from codeturn.api.routes import artifacts, sessions
+from codeturn.api.routes import artifacts, health, sessions
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.errors import DomainError
@@ -22,6 +22,7 @@ def create_app(
     app.state.session_service = session_service
     app.include_router(sessions.router, prefix=app_settings.api_prefix)
     app.include_router(artifacts.router, prefix=app_settings.api_prefix)
+    app.include_router(health.router, prefix=app_settings.api_prefix)
 
     @app.exception_handler(DomainError)
     async def domain_error_handler(
@@ -29,7 +30,13 @@ def create_app(
         error: DomainError,
     ) -> JSONResponse:
         _ = request
-        status = 404 if error.code.value.endswith("NOT_FOUND") else 409
+        status = (
+            401
+            if error.code.value == "UNAUTHORIZED"
+            else 404
+            if error.code.value.endswith("NOT_FOUND")
+            else 409
+        )
         return JSONResponse(
             status_code=status,
             content={"error": {"code": error.code.value, "message": str(error)}},

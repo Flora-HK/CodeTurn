@@ -61,12 +61,16 @@ class PostgresArtifactStore:
     async def list(self, session_id: UUID) -> tuple[ArtifactRef, ...]:
         async with self._session_factory() as db:
             rows = (
-                await db.execute(
-                    select(agent_artifacts)
-                    .where(agent_artifacts.c.session_id == session_id)
-                    .order_by(agent_artifacts.c.created_at)
+                (
+                    await db.execute(
+                        select(agent_artifacts)
+                        .where(agent_artifacts.c.session_id == session_id)
+                        .order_by(agent_artifacts.c.created_at)
+                    )
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
         return tuple(
             ArtifactRef(
                 artifact_id=row["artifact_id"],

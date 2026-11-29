@@ -111,9 +111,7 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
         stored = await service.get_session(session.id)
         events = await service.list_events(session.id)
         types = [event.type.value for event in events]
-        assert types.index("CONTEXT_COMPACTION_STARTED") < types.index(
-            "CONTEXT_COMPACTED"
-        )
+        assert types.index("CONTEXT_COMPACTION_STARTED") < types.index("CONTEXT_COMPACTED")
         assert types.index("CONTEXT_COMPACTED") < types.index("CHECKPOINT_SAVED")
         assert stored.session_context_artifact_id is not None
         summary = next(
@@ -124,8 +122,6 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
         content = json.loads((await artifacts.get(summary)).decode("utf-8"))
         assert content["goal"]
         assert content["source_event_range"][0] >= 1
-        assert content["source_event_range"][1] <= events[
-            types.index("CONTEXT_COMPACTED")
-        ].sequence
+        assert content["source_event_range"][1] <= events[types.index("CONTEXT_COMPACTED")].sequence
 
     asyncio.run(scenario())

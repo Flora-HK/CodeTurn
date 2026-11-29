@@ -32,22 +32,26 @@ class PostgresSessionRepository:
     async def get_session(self, session_id: UUID) -> AgentSession | None:
         async with self._session_factory() as db:
             row = (
-                await db.execute(
-                    select(agent_sessions).where(agent_sessions.c.id == session_id)
-                )
-            ).mappings().one_or_none()
+                (await db.execute(select(agent_sessions).where(agent_sessions.c.id == session_id)))
+                .mappings()
+                .one_or_none()
+            )
         return self._session_from_row(row) if row is not None else None
 
     async def list_sessions(self) -> tuple[AgentSession, ...]:
         async with self._session_factory() as db:
             rows = (
-                await db.execute(
-                    select(agent_sessions).order_by(
-                        agent_sessions.c.updated_at.desc(),
-                        agent_sessions.c.id.desc(),
+                (
+                    await db.execute(
+                        select(agent_sessions).order_by(
+                            agent_sessions.c.updated_at.desc(),
+                            agent_sessions.c.id.desc(),
+                        )
                     )
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
         return tuple(self._session_from_row(row) for row in rows)
 
     async def enqueue_turn(
@@ -113,30 +117,40 @@ class PostgresSessionRepository:
     async def get_turn(self, turn_id: UUID) -> AgentTurn | None:
         async with self._session_factory() as db:
             row = (
-                await db.execute(select(agent_turns).where(agent_turns.c.id == turn_id))
-            ).mappings().one_or_none()
+                (await db.execute(select(agent_turns).where(agent_turns.c.id == turn_id)))
+                .mappings()
+                .one_or_none()
+            )
         return self._turn_from_row(row) if row is not None else None
 
     async def list_turns(self, session_id: UUID) -> tuple[AgentTurn, ...]:
         async with self._session_factory() as db:
             rows = (
-                await db.execute(
-                    select(agent_turns)
-                    .where(agent_turns.c.session_id == session_id)
-                    .order_by(agent_turns.c.created_at, agent_turns.c.id)
+                (
+                    await db.execute(
+                        select(agent_turns)
+                        .where(agent_turns.c.session_id == session_id)
+                        .order_by(agent_turns.c.created_at, agent_turns.c.id)
+                    )
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
         return tuple(self._turn_from_row(row) for row in rows)
 
     async def list_messages(self, session_id: UUID) -> tuple[Message, ...]:
         async with self._session_factory() as db:
             rows = (
-                await db.execute(
-                    select(agent_messages)
-                    .where(agent_messages.c.session_id == session_id)
-                    .order_by(agent_messages.c.event_sequence)
+                (
+                    await db.execute(
+                        select(agent_messages)
+                        .where(agent_messages.c.session_id == session_id)
+                        .order_by(agent_messages.c.event_sequence)
+                    )
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
         return tuple(self._message_from_row(row) for row in rows)
 
     async def list_events(
@@ -153,16 +167,20 @@ class PostgresSessionRepository:
             if session_exists is None:
                 raise SessionNotFound("session was not found")
             rows = (
-                await db.execute(
-                    select(agent_events)
-                    .where(
-                        agent_events.c.session_id == session_id,
-                        agent_events.c.sequence > after_sequence,
+                (
+                    await db.execute(
+                        select(agent_events)
+                        .where(
+                            agent_events.c.session_id == session_id,
+                            agent_events.c.sequence > after_sequence,
+                        )
+                        .order_by(agent_events.c.sequence)
+                        .limit(limit)
                     )
-                    .order_by(agent_events.c.sequence)
-                    .limit(limit)
                 )
-            ).mappings().all()
+                .mappings()
+                .all()
+            )
         return tuple(self._event_from_row(row) for row in rows)
 
     def _session_values(self, session: AgentSession) -> dict[str, Any]:
@@ -207,11 +225,7 @@ class PostgresSessionRepository:
                 if turn.pending_approval is not None
                 else None
             ),
-            "outcome": (
-                turn.outcome.model_dump(mode="json")
-                if turn.outcome is not None
-                else None
-            ),
+            "outcome": (turn.outcome.model_dump(mode="json") if turn.outcome is not None else None),
             "failure_code": turn.failure_code,
             "version": turn.version,
             "created_at": turn.created_at,

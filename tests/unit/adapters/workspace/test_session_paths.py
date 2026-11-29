@@ -30,7 +30,7 @@ def test_rejects_symlink_escape(tmp_path: Path) -> None:
     link = root / "escape.py"
     try:
         os.symlink(target, link)
-    except (OSError, NotImplementedError):
+    except OSError, NotImplementedError:
         pytest.skip("symbolic links are unavailable")
 
     guard = WorkspacePathGuard(root)

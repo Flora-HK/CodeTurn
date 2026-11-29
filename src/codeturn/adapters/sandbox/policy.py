@@ -26,9 +26,7 @@ class TestCommandPolicy:
         targets: tuple[str, ...],
     ) -> tuple[str, ...]:
         command = scope.test_command
-        if not command or not any(
-            command[: len(prefix)] == prefix for prefix in self._prefixes
-        ):
+        if not command or not any(command[: len(prefix)] == prefix for prefix in self._prefixes):
             raise ToolDenied("test command is not allowed")
         validated = tuple(self._validate_target(target) for target in targets)
         return (*command, *validated)

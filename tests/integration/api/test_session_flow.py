@@ -56,9 +56,7 @@ def test_session_api_persists_chat_across_turns(tmp_path: Path) -> None:
 
         assert len(detail["messages"]) == 4
         events = client.get(f"/api/v1/sessions/{session['id']}/events").json()
-        assert [event["sequence"] for event in events] == list(
-            range(1, len(events) + 1)
-        )
+        assert [event["sequence"] for event in events] == list(range(1, len(events) + 1))
         assert sum(event["type"] == "TURN_COMPLETED" for event in events) == 2
 
 

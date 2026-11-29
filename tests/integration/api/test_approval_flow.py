@@ -164,9 +164,7 @@ def test_approval_patch_docker_tests_and_workspace_commit(tmp_path: Path) -> Non
         assert completed["messages"][-1]["content"] == "Value is fixed and tests pass."
         events = client.get(f"/api/v1/sessions/{session['id']}/events").json()
         tool_starts = [
-            event["payload"].get("tool_name")
-            for event in events
-            if event["type"] == "TOOL_STARTED"
+            event["payload"].get("tool_name") for event in events if event["type"] == "TOOL_STARTED"
         ]
         assert tool_starts == ["apply_patch", "run_tests"]
         assert all(
@@ -309,9 +307,7 @@ def checkpoint_count() -> int:
         engine = create_async_engine(DATABASE_URL)
         try:
             async with engine.connect() as connection:
-                value = await connection.scalar(
-                    text("SELECT COUNT(*) FROM agent_checkpoints")
-                )
+                value = await connection.scalar(text("SELECT COUNT(*) FROM agent_checkpoints"))
                 return int(value or 0)
         finally:
             await engine.dispose()

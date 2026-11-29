@@ -26,10 +26,7 @@ class WorkspaceTestHandlers:
         arguments: DomainModel,
         scope: ToolExecutionScope,
     ) -> RunTestsResult:
-        if (
-            not isinstance(arguments, RunTestsArguments)
-            or scope.workspace_ref is None
-        ):
+        if not isinstance(arguments, RunTestsArguments) or scope.workspace_ref is None:
             raise TypeError("run_tests arguments are invalid")
         command = self._policy.resolve(scope, arguments.targets)
         result = await self._sandbox.execute(

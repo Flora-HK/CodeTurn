@@ -102,6 +102,5 @@ class OpenAICompatibleProvider:
         if self._input_rate is None or self._output_rate is None:
             return None
         return (
-            Decimal(input_tokens) * self._input_rate
-            + Decimal(output_tokens) * self._output_rate
+            Decimal(input_tokens) * self._input_rate + Decimal(output_tokens) * self._output_rate
         ) / Decimal(1_000_000)

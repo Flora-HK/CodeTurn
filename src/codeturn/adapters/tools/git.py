@@ -166,15 +166,14 @@ class WorkspaceGitHandlers:
             path = guard.resolve_file(candidate)
             try:
                 lines = path.read_text(encoding="utf-8").splitlines()
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 continue
             blocks.append(
                 f"diff --git a/{candidate} b/{candidate}\n"
                 f"new file mode 100644\n"
                 f"--- /dev/null\n"
                 f"+++ b/{candidate}\n"
-                f"@@ -0,0 +1,{max(len(lines), 1)} @@\n"
-                + "".join(f"+{line}\n" for line in lines)
+                f"@@ -0,0 +1,{max(len(lines), 1)} @@\n" + "".join(f"+{line}\n" for line in lines)
             )
         return "".join(blocks)
 

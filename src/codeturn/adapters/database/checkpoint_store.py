@@ -43,13 +43,17 @@ class PostgresCheckpointStore:
     async def latest(self, turn_id: UUID) -> TurnCheckpoint | None:
         async with self._session_factory() as db:
             row = (
-                await db.execute(
-                    select(agent_checkpoints)
-                    .where(agent_checkpoints.c.turn_id == turn_id)
-                    .order_by(agent_checkpoints.c.version.desc())
-                    .limit(1)
+                (
+                    await db.execute(
+                        select(agent_checkpoints)
+                        .where(agent_checkpoints.c.turn_id == turn_id)
+                        .order_by(agent_checkpoints.c.version.desc())
+                        .limit(1)
+                    )
                 )
-            ).mappings().one_or_none()
+                .mappings()
+                .one_or_none()
+            )
         if row is None:
             return None
         return TurnCheckpoint(
@@ -59,9 +63,7 @@ class PostgresCheckpointStore:
             version=row["version"],
             last_event_sequence=row["last_event_sequence"],
             next_step=row["next_step"],
-            completed_tool_call_ids=tuple(
-                UUID(value) for value in row["completed_tool_call_ids"]
-            ),
+            completed_tool_call_ids=tuple(UUID(value) for value in row["completed_tool_call_ids"]),
             workspace_ref=(
                 WorkspaceRef.model_validate(row["workspace_ref"])
                 if row["workspace_ref"] is not None

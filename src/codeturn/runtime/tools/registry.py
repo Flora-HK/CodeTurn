@@ -169,9 +169,7 @@ class ToolRuntime:
             arguments_preview=_approval_preview(definition, arguments),
             reason=decision.reason,
             error_code=(
-                ErrorCode.TOOL_DENIED
-                if definition.decision is PolicyDecision.DENY
-                else None
+                ErrorCode.TOOL_DENIED if definition.decision is PolicyDecision.DENY else None
             ),
         )
 

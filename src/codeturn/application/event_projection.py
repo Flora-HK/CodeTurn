@@ -112,11 +112,7 @@ class InMemorySessionRepository:
         async with self._lock:
             return tuple(
                 sorted(
-                    (
-                        turn
-                        for turn in self._turns.values()
-                        if turn.session_id == session_id
-                    ),
+                    (turn for turn in self._turns.values() if turn.session_id == session_id),
                     key=lambda item: (item.created_at, str(item.id)),
                 )
             )
@@ -145,9 +141,7 @@ class InMemorySessionRepository:
             if session_id not in self._sessions:
                 raise SessionNotFound("session was not found")
             return tuple(
-                event
-                for event in self._events[session_id]
-                if event.sequence > after_sequence
+                event for event in self._events[session_id] if event.sequence > after_sequence
             )[:limit]
 
     def _validate_event_chain(

@@ -70,12 +70,12 @@ def test_patch_and_tests_require_approval() -> None:
 
     assert patch.decision is PolicyDecision.ASK
     assert tests.decision is PolicyDecision.ASK
+
+
 def test_test_policy_rejects_untrusted_command_and_injected_target() -> None:
     policy = TestCommandPolicy()
     untrusted = scope().model_copy(update={"test_command": ("bash", "-lc", "pytest")})
-    trusted = scope().model_copy(
-        update={"test_command": ("python", "-m", "pytest", "-q")}
-    )
+    trusted = scope().model_copy(update={"test_command": ("python", "-m", "pytest", "-q")})
 
     with pytest.raises(ToolDenied):
         policy.resolve(untrusted, ())

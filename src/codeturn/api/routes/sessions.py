@@ -2,9 +2,10 @@ from pathlib import PurePosixPath
 from typing import Annotated, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from codeturn.api.auth import require_operator_token
 from codeturn.api.projections import (
     event_response,
     session_detail_response,
@@ -26,7 +27,10 @@ from codeturn.api.schemas import (
 from codeturn.api.streaming import SessionEventStreamer
 from codeturn.application.session_service import SessionService
 
-router = APIRouter(prefix="/sessions")
+router = APIRouter(
+    prefix="/sessions",
+    dependencies=[Depends(require_operator_token)],
+)
 IdempotencyHeader = Annotated[str | None, Header(alias="Idempotency-Key")]
 
 

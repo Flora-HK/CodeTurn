@@ -76,17 +76,11 @@ class SessionContextCompactor:
         *,
         messages: tuple[Message, ...] = (),
     ) -> ContextSummary:
-        source_range = (
-            (events[0].sequence, events[-1].sequence) if events else (0, 0)
-        )
+        source_range = (events[0].sequence, events[-1].sequence) if events else (0, 0)
         facts = self._evidence_compactor.compact(evidence)
         message_text = tuple(message.content for message in messages)
         goal_hint = next(
-            (
-                message.content
-                for message in reversed(messages)
-                if message.role.value == "USER"
-            ),
+            (message.content for message in reversed(messages) if message.role.value == "USER"),
             "Continue the session",
         )[:800]
         semantic = await self._summarizer.summarize(
@@ -112,9 +106,7 @@ class SessionContextCompactor:
             media_type="application/json",
             content=encoded,
         )
-        summary = summary.model_copy(
-            update={"summary_artifact_id": artifact.artifact_id}
-        )
+        summary = summary.model_copy(update={"summary_artifact_id": artifact.artifact_id})
         if self.estimate_text(summary.render()) > self.config.max_estimated_tokens:
             raise ContextBudgetExhausted("compacted context exceeds token budget")
         return summary
@@ -136,9 +128,7 @@ class SessionContextCompactor:
             summary = ContextSummary.model_validate_json(
                 (await self._artifacts.get(reference)).decode("utf-8")
             )
-            return summary.model_copy(
-                update={"summary_artifact_id": reference.artifact_id}
-            )
+            return summary.model_copy(update={"summary_artifact_id": reference.artifact_id})
         except (UnicodeDecodeError, ValidationError) as exc:
             raise ContextSummaryInvalid("stored context summary is invalid") from exc
 
@@ -156,14 +146,10 @@ class SessionContextCompactor:
             )
             + (summary.render() if summary is not None else "")
         )
-        return estimated >= (
-            self.config.max_estimated_tokens * self.config.trigger_ratio
-        )
+        return estimated >= (self.config.max_estimated_tokens * self.config.trigger_ratio)
 
     def estimate_request(self, request: ModelRequest) -> int:
-        return self.estimate_text(
-            "".join(message.content for message in request.messages)
-        )
+        return self.estimate_text("".join(message.content for message in request.messages))
 
     def ensure_request_fits(self, request: ModelRequest, max_tokens: int) -> None:
         if self.estimate_request(request) > max_tokens:

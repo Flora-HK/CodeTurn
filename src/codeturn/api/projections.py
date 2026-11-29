@@ -89,11 +89,7 @@ def session_detail_response(
 def event_response(event: SessionEvent) -> EventResponse:
     payload = event.payload
     if event.type.value == "DECISION_RECORDED":
-        payload = {
-            key: value
-            for key, value in payload.items()
-            if key != "arguments"
-        }
+        payload = {key: value for key, value in payload.items() if key != "arguments"}
     return EventResponse(
         event_id=event.event_id,
         session_id=event.session_id,

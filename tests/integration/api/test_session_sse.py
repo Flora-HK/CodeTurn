@@ -51,14 +51,17 @@ def test_session_sse_resumes_after_sequence_and_survives_turn_completion(
             for line in response.iter_lines():
                 if not line.startswith("data: "):
                     continue
-                events.append(json.loads(line.removeprefix("data: ")))
-                if len(events) >= 3:
+                event = json.loads(line.removeprefix("data: "))
+                events.append(event)
+                if event["type"] == "TURN_COMPLETED":
                     break
 
         sequences = [event["sequence"] for event in events]
         assert sequences == sorted(set(sequences))
         assert sequences[0] > after
-        assert events[-1]["type"] == "TURN_COMPLETED"
+        assert any(event["type"] == "TURN_COMPLETED" for event in events)
+
+
 def wait_for_completed(client: TestClient, session_id: str) -> dict:
     deadline = time.monotonic() + 5
     latest: dict = {}

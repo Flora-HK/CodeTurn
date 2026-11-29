@@ -68,10 +68,7 @@ def test_archived_session_stream_closes_after_draining_events() -> None:
             StreamingService(archived=True, event_on_first_read=False),  # pyright: ignore[reportArgumentType]
             poll_interval_seconds=0.001,
         )
-        frames = [
-            frame
-            async for frame in streamer.stream(SESSION_ID, after_sequence=0)
-        ]
+        frames = [frame async for frame in streamer.stream(SESSION_ID, after_sequence=0)]
         assert frames == [": connected\n\n"]
 
     asyncio.run(scenario())

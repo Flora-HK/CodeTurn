@@ -109,9 +109,7 @@ def transition_session(
         SessionStatus.ARCHIVED: {SessionStatus.ACTIVE},
     }
     if target not in allowed[session.status]:
-        raise InvalidTransition(
-            f"session cannot transition from {session.status} to {target}"
-        )
+        raise InvalidTransition(f"session cannot transition from {session.status} to {target}")
     return session.model_copy(
         update={
             "status": target,

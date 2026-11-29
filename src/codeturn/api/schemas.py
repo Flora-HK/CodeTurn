@@ -35,10 +35,7 @@ class CreateSessionRequest(ApiModel):
         if self.mode is SessionMode.PROJECT and not self.repository_path:
             raise ValueError("project session requires repository_path")
         if self.mode is SessionMode.CHAT and (
-            self.repository_path
-            or self.base_commit
-            or self.allowed_paths
-            or self.test_command
+            self.repository_path or self.base_commit or self.allowed_paths or self.test_command
         ):
             raise ValueError("chat session cannot include project options")
         return self

@@ -96,8 +96,6 @@ def test_running_turn_cancels_at_next_runtime_safe_point() -> None:
         events = await service.list_events(session.id)
         assert cancelled.status is TurnStatus.CANCELLED
         assert events[-1].type.value == "TURN_CANCELLED"
-        assert not any(
-            event.type.value == "ASSISTANT_MESSAGE_RECORDED" for event in events
-        )
+        assert not any(event.type.value == "ASSISTANT_MESSAGE_RECORDED" for event in events)
 
     asyncio.run(scenario())

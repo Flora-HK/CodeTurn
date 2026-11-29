@@ -87,11 +87,10 @@ class DemoModelProvider:
                     if isinstance(path, str):
                         paths.append(path)
                 if paths:
-                    repository_summary = (
-                        "\n\n隔离仓库中的可见文件：\n"
-                        + "\n".join(f"- `{path}`" for path in paths)
+                    repository_summary = "\n\n隔离仓库中的可见文件：\n" + "\n".join(
+                        f"- `{path}`" for path in paths
                     )
-            except (json.JSONDecodeError, AttributeError):
+            except json.JSONDecodeError, AttributeError:
                 repository_summary = ""
         content = json.dumps(
             {

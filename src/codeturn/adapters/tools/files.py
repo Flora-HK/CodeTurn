@@ -39,9 +39,7 @@ class WorkspaceFileHandlers:
             if candidate.is_symlink() or not candidate.is_file():
                 continue
             try:
-                entries.append(
-                    FileEntry(path=relative, size_bytes=candidate.stat().st_size)
-                )
+                entries.append(FileEntry(path=relative, size_bytes=candidate.stat().st_size))
             except OSError:
                 continue
             if len(entries) >= arguments.max_entries:
@@ -72,7 +70,7 @@ class WorkspaceFileHandlers:
                 continue
             try:
                 content = candidate.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 continue
             for line_number, line in enumerate(content.splitlines(), start=1):
                 haystack = line if arguments.case_sensitive else line.casefold()
@@ -132,7 +130,4 @@ class WorkspaceFileHandlers:
 
 
 def _hidden(relative: str) -> bool:
-    return any(
-        part.startswith(".") and part not in {".", ".."}
-        for part in Path(relative).parts
-    )
+    return any(part.startswith(".") and part not in {".", ".."} for part in Path(relative).parts)

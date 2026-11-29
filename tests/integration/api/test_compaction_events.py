@@ -42,19 +42,13 @@ def test_api_emits_compaction_and_checkpoint_events(tmp_path: Path) -> None:
 
         events = client.get(f"/api/v1/sessions/{created['id']}/events").json()
         types = [event["type"] for event in events]
-        assert types.index("CONTEXT_COMPACTION_STARTED") < types.index(
-            "CONTEXT_COMPACTED"
-        )
+        assert types.index("CONTEXT_COMPACTION_STARTED") < types.index("CONTEXT_COMPACTED")
         assert "CHECKPOINT_SAVED" in types
-        compacted = next(
-            event for event in events if event["type"] == "CONTEXT_COMPACTED"
-        )
+        compacted = next(event for event in events if event["type"] == "CONTEXT_COMPACTED")
         assert compacted["payload"]["summary_artifact_id"]
         assert len(compacted["payload"]["source_event_range"]) == 2
 
-        artifacts = client.get(
-            f"/api/v1/sessions/{created['id']}/artifacts"
-        ).json()
+        artifacts = client.get(f"/api/v1/sessions/{created['id']}/artifacts").json()
         assert any(artifact["kind"] == "SUMMARY" for artifact in artifacts)
 
 

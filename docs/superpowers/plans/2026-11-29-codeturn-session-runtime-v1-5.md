@@ -495,21 +495,21 @@
 - Consumes: 前五片的完整 Session Runtime、Workspace、Tool、审批、SSE、恢复和压缩。
 - Produces: 稳定但未实现的 `ToolProvider`、`RepositorySearch`、`SkillSource` Port；完整公开 Session API；可复现 Demo、Mock Evaluation 和发布证据。
 
-- [ ] **Step 1: 写扩展 Port 和最终端到端失败测试**
+- [x] **Step 1: 写扩展 Port 和最终端到端失败测试**
   添加 `test_custom_tool_provider_uses_same_schema_policy_and_artifact_rules`、`test_skill_is_context_only_and_cannot_execute`、`test_repository_search_returns_bounded_evidence`、`test_archive_preserves_workspace_and_events`、`test_unarchive_restores_active_session`、`test_project_session_analysis_edit_test_reload_continue`。
   Run: `.\.venv\Scripts\python.exe -m pytest tests/contract/test_extension_ports.py tests/integration/evaluation/test_session_scenarios.py -q`
   Expected: FAIL，因为扩展 Port、归档完整语义和最终 Workbench 尚未完成。
 
-- [ ] **Step 2: 实现扩展 Port 契约**
+- [x] **Step 2: 实现扩展 Port 契约**
   定义命名空间 Tool、MCP 来源元数据、版本化 Skill Context 和代码检索证据边界；只实现 Builtin Tool Provider，不实现 MCP/Skill 管理器和向量数据库。
 
-- [ ] **Step 3: 完成 Web 工作台**
+- [x] **Step 3: 完成 Web 工作台**
   左侧 Session 列表和创建；中间对话与执行流；右侧 Context/Changes/Tests/Artifacts/Budget/Trace；底部消息、停止和审批；移动端分区保持等价能力。归档后可在归档视图重新打开。
 
-- [ ] **Step 4: 迁移评测和演示**
+- [x] **Step 4: 迁移评测和演示**
   保留 20 个 Python 修复任务，新增仓库分析、审核、多轮上下文和压缩恢复场景。Mock Evaluation 必须确定性；真实模型报告单独记录模型、Token、成本、延迟和失败分类。
 
-- [ ] **Step 5: 完成全量里程碑门禁**
+- [x] **Step 5: 完成全量里程碑门禁**
   Run: `.\.venv\Scripts\python.exe -m pytest tests/unit tests/contract tests/component -q`
   Run: `.\.venv\Scripts\python.exe -m pytest tests/integration -q -m integration`
   Run: `.\.venv\Scripts\ruff.exe check src tests && .\.venv\Scripts\ruff.exe format --check src tests`
@@ -519,7 +519,7 @@
   Run: `.\.venv\Scripts\python.exe -m pytest tests/integration/evaluation -q -m evaluation`
   Run: `git diff --check`
 
-- [ ] **Step 6: 更新文档并提交**
+- [x] **Step 6: 更新文档并提交**
   README、协议、架构、工具/沙箱、测试和进度只写实际实现和实际验证结果；不创建平行阶段报告。
   Commit: `[root] feat: 发布CodeTurn Session Runtime V1.5`
 

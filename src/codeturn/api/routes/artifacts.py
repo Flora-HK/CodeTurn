@@ -1,13 +1,17 @@
 from typing import cast
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 
+from codeturn.api.auth import require_operator_token
 from codeturn.api.projections import artifact_response
 from codeturn.api.schemas import ArtifactResponse
 from codeturn.application.session_service import SessionService
 
-router = APIRouter(prefix="/sessions")
+router = APIRouter(
+    prefix="/sessions",
+    dependencies=[Depends(require_operator_token)],
+)
 
 
 @router.get("/{session_id}/artifacts", response_model=list[ArtifactResponse])

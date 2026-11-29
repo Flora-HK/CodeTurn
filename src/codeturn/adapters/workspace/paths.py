@@ -25,8 +25,7 @@ class WorkspacePathGuard:
         if not self._root.is_dir():
             raise WorkspaceEscape("workspace root is not a directory")
         self._allowed = tuple(
-            self._resolve_lexical(path.rstrip("/"), allow_dot=False)
-            for path in allowed_paths
+            self._resolve_lexical(path.rstrip("/"), allow_dot=False) for path in allowed_paths
         )
 
     def resolve_file(self, value: str) -> Path:
@@ -133,8 +132,7 @@ class WorkspacePathGuard:
         if not self._allowed:
             return
         if not any(
-            os.path.normcase(path) == os.path.normcase(allowed)
-            or path.is_relative_to(allowed)
+            os.path.normcase(path) == os.path.normcase(allowed) or path.is_relative_to(allowed)
             for allowed in self._allowed
         ):
             raise WorkspaceEscape("workspace path is outside allowed paths")
