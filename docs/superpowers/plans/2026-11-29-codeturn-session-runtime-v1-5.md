@@ -388,24 +388,24 @@
 - Consumes: Slice 3 的持久审批、Tool Call 和 Workspace commit。
 - Produces: FIFO Turn 队列；Session 级长连接 SSE；Turn 租约；启动恢复；不确定副作用失败语义；控制请求幂等。
 
-- [ ] **Step 1: 写并发和恢复失败测试**
+- [x] **Step 1: 写并发和恢复失败测试**
   添加 `test_one_session_has_one_running_turn`、`test_queued_turns_start_in_order`、`test_stale_version_cannot_override_turn`、`test_sse_after_sequence_resumes_without_duplicates`、`test_restart_attaches_same_workspace`、`test_tool_started_without_observation_is_not_retried`、`test_approval_after_restart_executes_once`、`test_cancel_after_restart_is_idempotent`。
   Run: `.\.venv\Scripts\python.exe -m pytest tests/component/application/test_turn_queue.py tests/integration/database/test_session_recovery.py tests/integration/api/test_session_sse.py -q -m integration`
   Expected: FAIL，因为当前 lease、checkpoint 和 SSE 仍按 Run 生命周期工作。
 
-- [ ] **Step 2: 实现队列与租约**
+- [x] **Step 2: 实现队列与租约**
   使用 Session 行锁维护 active Turn；从最小 `QUEUED` Turn 按顺序调度；Turn 获取租约后才允许执行和续租；终态后释放租约并调度下一条。
 
-- [ ] **Step 3: 实现 Session 级 SSE**
+- [x] **Step 3: 实现 Session 级 SSE**
   SSE 只在 Session 归档或客户端断开时关闭，不因某个 Turn 进入终态而关闭；按 Session sequence 续传，Event 投影与 REST 完全一致，不泄漏 Prompt、密钥或宿主路径。
 
-- [ ] **Step 4: 实现稳定恢复**
+- [x] **Step 4: 实现稳定恢复**
   启动时重建 Workspace attach、加载最新 Checkpoint、重放后置 Event；已有终态 Observation 的 Tool 跳过；只有 `TOOL_STARTED` 时标记 `TOOL_RESULT_UNCERTAIN` 并使 Turn 失败，不自动重试。
 
-- [ ] **Step 5: 验证浏览器重连和重启**
+- [x] **Step 5: 验证浏览器重连和重启**
   在两个连续 Turn 之间保持 SSE；在等待审批时关闭 API 并重启；浏览器从最后 Event 重连；批准后 Patch 只执行一次。
 
-- [ ] **Step 6: 运行 PostgreSQL、SSE 与 Docker 核心门禁**
+- [x] **Step 6: 运行 PostgreSQL、SSE 与 Docker 核心门禁**
   Run: `.\.venv\Scripts\python.exe -m pytest tests/integration/database tests/integration/api/test_session_sse.py tests/integration/api/test_restart_recovery.py tests/integration/workspace -q -m integration`
   Commit: `[root] feat: 完成会话排队与恢复`
 

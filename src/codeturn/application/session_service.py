@@ -17,6 +17,7 @@ from codeturn.domain.enums import (
 )
 from codeturn.domain.errors import SessionNotFound, TurnNotFound, VersionConflict
 from codeturn.domain.event import SessionEvent
+from codeturn.domain.lease import TurnLease
 from codeturn.domain.message import UserMessage
 from codeturn.domain.session import (
     AgentSession,
@@ -28,6 +29,7 @@ from codeturn.domain.turn import AgentTurn, new_turn, transition_turn
 from codeturn.domain.workspace import WorkspaceSpec
 from codeturn.ports.artifact_store import ArtifactStore
 from codeturn.ports.checkpoint_store import CheckpointStore
+from codeturn.ports.lease_store import LeaseStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
 from codeturn.ports.workspace_runtime import WorkspaceRuntime
@@ -54,6 +56,9 @@ class SessionService:
         tool_runtime: ToolRuntime | None = None,
         artifact_store: ArtifactStore | None = None,
         checkpoint_store: CheckpointStore | None = None,
+        lease_store: LeaseStore | None = None,
+        lease_ttl_seconds: int = 60,
+        heartbeat_interval_seconds: float | None = None,
     ) -> None:
         self._repository = repository
         self._provider = provider
@@ -64,6 +69,9 @@ class SessionService:
         self._tool_runtime = tool_runtime
         self._artifact_store = artifact_store
         self._checkpoint_store = checkpoint_store
+        self._lease_store = lease_store
+        self._lease_ttl_seconds = lease_ttl_seconds
+        self._heartbeat_interval_seconds = heartbeat_interval_seconds
         self._turn_runner = TurnRunner(
             repository=repository,
             provider=provider,
@@ -76,6 +84,7 @@ class SessionService:
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
         self._idempotent: dict[str, tuple[str, object]] = {}
         self._cancel_requested: set[UUID] = set()
+        self._heartbeats: dict[UUID, asyncio.Task[None]] = {}
 
     async def create_session(
         self,
@@ -481,6 +490,13 @@ class SessionService:
             await asyncio.gather(*tuple(self._scheduled.values()), return_exceptions=True)
 
     async def shutdown(self) -> None:
+        for task in tuple(self._heartbeats.values()):
+            task.cancel()
+        if self._heartbeats:
+            await asyncio.gather(
+                *tuple(self._heartbeats.values()),
+                return_exceptions=True,
+            )
         for task in tuple(self._scheduled.values()):
             task.cancel()
         if self._scheduled:
@@ -496,6 +512,11 @@ class SessionService:
         try:
             while True:
                 turns = await self._repository.list_turns(session_id)
+                if any(
+                    turn.status in {TurnStatus.RUNNING, TurnStatus.WAITING_APPROVAL}
+                    for turn in turns
+                ):
+                    return
                 queued = next(
                     (turn for turn in turns if turn.status is TurnStatus.QUEUED),
                     None,
@@ -505,57 +526,57 @@ class SessionService:
                 session = await self.get_session(session_id)
                 if session.status is SessionStatus.ARCHIVED:
                     return
-                if session.mode is SessionMode.PROJECT:
-                    if session.workspace_ref is None or self._workspace_runtime is None:
-                        raise RuntimeError("project session workspace is unavailable")
-                    attached = await self._workspace_runtime.attach(session.workspace_ref)
-                    if attached.state.value != "READY":
-                        raise RuntimeError("project session workspace is unavailable")
-                    if attached != session.workspace_ref:
-                        session = session.model_copy(update={"workspace_ref": attached})
-                now = self._clock()
-                running = transition_turn(
-                    queued,
-                    TurnStatus.RUNNING,
-                    at=now,
-                    expected_version=queued.version,
-                )
-                sequence = session.last_event_sequence + 1
-                running = running.model_copy(update={"last_event_sequence": sequence})
-                updated_session = session.model_copy(
-                    update={
-                        "active_turn_id": running.id,
-                        "last_event_sequence": sequence,
-                        "updated_at": now,
-                    }
-                )
-                event = SessionEvent(
-                    event_id=self._id_factory(),
-                    session_id=session_id,
-                    turn_id=running.id,
-                    sequence=sequence,
-                    type=EventType.TURN_STARTED,
-                    created_at=now,
-                )
-                await self._repository.apply_event(
-                    event,
-                    expected_sequence=session.last_event_sequence,
-                    session=updated_session,
-                    turn=running,
-                )
-                final_turn = await self._turn_runner.run(updated_session, running)
-                if final_turn.status in {
-                    TurnStatus.COMPLETED,
-                    TurnStatus.FAILED,
-                    TurnStatus.CANCELLED,
-                }:
-                    await self._finalize_workspace(session_id, final_turn)
-                if final_turn.status not in {
-                    TurnStatus.COMPLETED,
-                    TurnStatus.FAILED,
-                    TurnStatus.CANCELLED,
-                }:
+                lease = await self._acquire_lease(queued.id)
+                if self._lease_store is not None and lease is None:
                     return
+                heartbeat = self._start_heartbeat(lease, queued.id)
+                try:
+                    session = await self._attach_project_workspace(session)
+                    now = self._clock()
+                    running = transition_turn(
+                        queued,
+                        TurnStatus.RUNNING,
+                        at=now,
+                        expected_version=queued.version,
+                    )
+                    sequence = session.last_event_sequence + 1
+                    running = running.model_copy(update={"last_event_sequence": sequence})
+                    updated_session = session.model_copy(
+                        update={
+                            "active_turn_id": running.id,
+                            "last_event_sequence": sequence,
+                            "updated_at": now,
+                        }
+                    )
+                    event = SessionEvent(
+                        event_id=self._id_factory(),
+                        session_id=session_id,
+                        turn_id=running.id,
+                        sequence=sequence,
+                        type=EventType.TURN_STARTED,
+                        created_at=now,
+                    )
+                    await self._repository.apply_event(
+                        event,
+                        expected_sequence=session.last_event_sequence,
+                        session=updated_session,
+                        turn=running,
+                    )
+                    final_turn = await self._turn_runner.run(updated_session, running)
+                    if final_turn.status in {
+                        TurnStatus.COMPLETED,
+                        TurnStatus.FAILED,
+                        TurnStatus.CANCELLED,
+                    }:
+                        await self._finalize_workspace(session_id, final_turn)
+                    if final_turn.status not in {
+                        TurnStatus.COMPLETED,
+                        TurnStatus.FAILED,
+                        TurnStatus.CANCELLED,
+                    }:
+                        return
+                finally:
+                    await self._release_lease(lease, heartbeat)
         finally:
             self._scheduled.pop(session_id, None)
 
@@ -567,7 +588,14 @@ class SessionService:
         decision: ApprovalDecision,
         reason: str,
     ) -> None:
+        lease = await self._acquire_lease(turn.id)
+        if self._lease_store is not None and lease is None:
+            self._scheduled.pop(session.id, None)
+            return
+        heartbeat = self._start_heartbeat(lease, turn.id)
         try:
+            session = await self.get_session(session.id)
+            session = await self._attach_project_workspace(session)
             final_turn = await self._turn_runner.resume_after_approval(
                 session,
                 turn,
@@ -580,11 +608,67 @@ class SessionService:
                 TurnStatus.CANCELLED,
             }:
                 await self._finalize_workspace(session.id, final_turn)
+        except Exception:
+            current = await self._repository.get_turn(turn.id)
+            if current is not None and current.status not in {
+                TurnStatus.COMPLETED,
+                TurnStatus.FAILED,
+                TurnStatus.CANCELLED,
+            }:
+                await self._fail_turn(
+                    session.id,
+                    current,
+                    "WORKSPACE_UNAVAILABLE",
+                    "approval execution could not continue",
+                )
         finally:
+            await self._release_lease(lease, heartbeat)
             self._scheduled.pop(session.id, None)
             turns = await self._repository.list_turns(session.id)
             if any(turn.status is TurnStatus.QUEUED for turn in turns):
                 self._schedule(session.id)
+
+    async def _fail_turn(
+        self,
+        session_id: UUID,
+        turn: AgentTurn,
+        failure_code: str,
+        summary: str,
+    ) -> AgentTurn:
+        session = await self.get_session(session_id)
+        now = self._clock()
+        failed = transition_turn(
+            turn,
+            TurnStatus.FAILED,
+            at=now,
+            expected_version=turn.version,
+            failure_code=failure_code,
+        )
+        sequence = session.last_event_sequence + 1
+        failed = failed.model_copy(update={"last_event_sequence": sequence})
+        updated_session = session.model_copy(
+            update={
+                "active_turn_id": None,
+                "last_event_sequence": sequence,
+                "updated_at": now,
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session_id,
+            turn_id=turn.id,
+            sequence=sequence,
+            type=EventType.TURN_FAILED,
+            created_at=now,
+            payload={"error_code": failure_code, "summary": summary},
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=session.last_event_sequence,
+            session=updated_session,
+            turn=failed,
+        )
+        return failed
 
     async def _finalize_workspace(
         self,
@@ -664,6 +748,167 @@ class SessionService:
     def _cancellation_requested(self, turn_id: UUID) -> bool:
         return turn_id in self._cancel_requested
 
+    async def recover(self) -> None:
+        sessions = await self._repository.list_sessions()
+        for session in sessions:
+            if session.status is SessionStatus.ARCHIVED:
+                continue
+            turns = await self._repository.list_turns(session.id)
+            active = next(
+                (
+                    turn
+                    for turn in turns
+                    if turn.status in {TurnStatus.RUNNING, TurnStatus.WAITING_APPROVAL}
+                ),
+                None,
+            )
+            if active is not None and active.status is TurnStatus.RUNNING:
+                if session.id not in self._scheduled:
+                    self._scheduled[session.id] = asyncio.create_task(
+                        self._recover_running_turn(session, active)
+                    )
+                continue
+            if active is None and any(
+                turn.status is TurnStatus.QUEUED for turn in turns
+            ):
+                self._schedule(session.id)
+
+    async def _recover_running_turn(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+    ) -> None:
+        lease = await self._acquire_lease(turn.id)
+        if self._lease_store is not None and lease is None:
+            self._scheduled.pop(session.id, None)
+            return
+        heartbeat = self._start_heartbeat(lease, turn.id)
+        try:
+            session = await self._attach_project_workspace(session)
+            checkpoint = (
+                await self._checkpoint_store.latest(turn.id)
+                if self._checkpoint_store is not None
+                else None
+            )
+            events = await self._repository.list_events(session.id)
+            if checkpoint is None:
+                failed = await self._fail_turn(
+                    session.id,
+                    turn,
+                    "CHECKPOINT_INVALID",
+                    "running turn has no safe checkpoint",
+                )
+                await self._finalize_workspace(session.id, failed)
+                return
+            tool_uncertain = _tool_result_is_uncertain(events, turn.id)
+            model_uncertain = _model_result_is_uncertain(events, turn.id)
+            if tool_uncertain:
+                failed = await self._fail_turn(
+                    session.id,
+                    turn,
+                    "TOOL_RESULT_UNCERTAIN",
+                    "tool started without a terminal observation",
+                )
+                await self._finalize_workspace(session.id, failed)
+                return
+            if model_uncertain:
+                failed = await self._fail_turn(
+                    session.id,
+                    turn,
+                    "MODEL_ERROR",
+                    "model response was interrupted",
+                )
+                await self._finalize_workspace(session.id, failed)
+                return
+            final_turn = await self._turn_runner.run(session, turn)
+            if final_turn.status in {
+                TurnStatus.COMPLETED,
+                TurnStatus.FAILED,
+                TurnStatus.CANCELLED,
+            }:
+                await self._finalize_workspace(session.id, final_turn)
+            elif final_turn.status is TurnStatus.QUEUED:
+                self._schedule(session.id)
+        except Exception:
+            current = await self._repository.get_turn(turn.id)
+            if current is not None and current.status not in {
+                TurnStatus.COMPLETED,
+                TurnStatus.FAILED,
+                TurnStatus.CANCELLED,
+            }:
+                await self._fail_turn(
+                    session.id,
+                    current,
+                    "INTERNAL_ERROR",
+                    "turn recovery failed",
+                )
+        finally:
+            await self._release_lease(lease, heartbeat)
+            self._scheduled.pop(session.id, None)
+
+    async def _attach_project_workspace(
+        self,
+        session: AgentSession,
+    ) -> AgentSession:
+        if session.mode is not SessionMode.PROJECT:
+            return session
+        if session.workspace_ref is None or self._workspace_runtime is None:
+            raise VersionConflict("project workspace is unavailable")
+        attached = await self._workspace_runtime.attach(session.workspace_ref)
+        if attached.state.value != "READY":
+            raise VersionConflict("project workspace is unavailable")
+        return session.model_copy(update={"workspace_ref": attached})
+
+    async def _acquire_lease(self, turn_id: UUID) -> TurnLease | None:
+        if self._lease_store is None:
+            return None
+        return await self._lease_store.acquire(
+            turn_id,
+            self._id_factory(),
+            now=self._clock(),
+            ttl_seconds=self._lease_ttl_seconds,
+        )
+
+    def _start_heartbeat(
+        self,
+        lease: TurnLease | None,
+        turn_id: UUID,
+    ) -> asyncio.Task[None] | None:
+        if lease is None:
+            return None
+        task = asyncio.create_task(self._renew_lease(lease, turn_id))
+        self._heartbeats[turn_id] = task
+        return task
+
+    async def _renew_lease(self, lease: TurnLease, turn_id: UUID) -> None:
+        if self._lease_store is None:
+            return
+        interval = self._heartbeat_interval_seconds or max(
+            self._lease_ttl_seconds / 3,
+            0.1,
+        )
+        while True:
+            await asyncio.sleep(interval)
+            if not await self._lease_store.renew(
+                lease,
+                now=self._clock(),
+                ttl_seconds=self._lease_ttl_seconds,
+            ):
+                self._cancel_requested.add(turn_id)
+                return
+
+    async def _release_lease(
+        self,
+        lease: TurnLease | None,
+        heartbeat: asyncio.Task[None] | None,
+    ) -> None:
+        if heartbeat is not None:
+            heartbeat.cancel()
+            await asyncio.gather(heartbeat, return_exceptions=True)
+            self._heartbeats.pop(lease.turn_id if lease is not None else UUID(int=0), None)
+        if lease is not None and self._lease_store is not None:
+            await self._lease_store.release(lease)
+
     def _request_hash(self, payload: dict[str, object]) -> str:
         encoded = json.dumps(
             payload,
@@ -693,3 +938,37 @@ class SessionService:
         if not 16 <= len(key) <= 128:
             raise IdempotencyKeyInvalid("idempotency key length is invalid")
         self._idempotent[f"{scope}:{key}"] = (request_hash, result)
+
+
+def _model_result_is_uncertain(
+    events: tuple[SessionEvent, ...],
+    turn_id: UUID,
+) -> bool:
+    requested = -1
+    responded = -1
+    for index, event in enumerate(events):
+        if event.turn_id != turn_id:
+            continue
+        if event.type is EventType.MODEL_REQUESTED:
+            requested = index
+        elif event.type is EventType.MODEL_RESPONDED:
+            responded = index
+    return requested > responded
+
+
+def _tool_result_is_uncertain(
+    events: tuple[SessionEvent, ...],
+    turn_id: UUID,
+) -> bool:
+    terminal: set[str] = set()
+    for event in reversed(events):
+        if event.turn_id != turn_id:
+            continue
+        tool_call_id = event.payload.get("tool_call_id")
+        if not isinstance(tool_call_id, str):
+            continue
+        if event.type in {EventType.TOOL_FINISHED, EventType.TOOL_FAILED}:
+            terminal.add(tool_call_id)
+        elif event.type is EventType.TOOL_STARTED and tool_call_id not in terminal:
+            return True
+    return False

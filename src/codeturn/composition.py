@@ -11,6 +11,7 @@ from codeturn.adapters.artifacts.local import LocalArtifactWriter
 from codeturn.adapters.database.artifact_store import PostgresArtifactStore
 from codeturn.adapters.database.checkpoint_store import PostgresCheckpointStore
 from codeturn.adapters.database.engine import create_database_engine, create_session_factory
+from codeturn.adapters.database.lease_store import PostgresLeaseStore
 from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.model.mock import DemoModelProvider, ScriptedModelProvider
 from codeturn.adapters.model.openai_compatible import OpenAICompatibleProvider
@@ -44,6 +45,7 @@ def build_application_services(
     engine = create_database_engine(settings)
     sessions = create_session_factory(engine)
     repository = PostgresSessionRepository(sessions)
+    lease_store = PostgresLeaseStore(sessions)
     selected_provider = provider or provider_from_settings(settings)
     workspace_runtime = None
     tool_runtime = None
@@ -106,6 +108,7 @@ def build_application_services(
         tool_runtime=tool_runtime,
         artifact_store=artifact_store,
         checkpoint_store=checkpoint_store,
+        lease_store=lease_store,
     )
 
     async def dispose() -> None:
@@ -126,6 +129,7 @@ def create_api_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         _ = app
+        await services.session_service.recover()
         try:
             yield
         finally:

@@ -638,7 +638,7 @@ class TurnRunner:
             },
             step_id=step_id,
         )
-        return await self._record_observation(
+        turn = await self._record_observation(
             session,
             turn,
             tool_call_id,
@@ -647,6 +647,30 @@ class TurnRunner:
             observation,
             step_id,
         )
+        if self._checkpoint_store is not None:
+            checkpoint = TurnCheckpoint(
+                checkpoint_id=self._id_factory(),
+                session_id=session.id,
+                turn_id=turn.id,
+                version=turn.last_event_sequence,
+                last_event_sequence=turn.last_event_sequence,
+                next_step=turn.current_step,
+                completed_tool_call_ids=(tool_call_id,),
+                workspace_ref=session.workspace_ref,
+                created_at=self._clock(),
+            )
+            await self._checkpoint_store.save(checkpoint)
+            turn = await self._record(
+                session,
+                turn,
+                EventType.CHECKPOINT_SAVED,
+                {
+                    "checkpoint_id": str(checkpoint.checkpoint_id),
+                    "last_event_sequence": checkpoint.last_event_sequence,
+                },
+                step_id=step_id,
+            )
+        return turn
 
     async def _record(
         self,
