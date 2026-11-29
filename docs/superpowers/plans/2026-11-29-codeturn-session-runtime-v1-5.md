@@ -437,24 +437,24 @@
 - Consumes: Slice 4 的 Session Event、Checkpoint、Artifact 和恢复流程。
 - Produces: `TurnEvidenceCompactor`；`SessionContextCompactor`；`ContextSummarizer` Port；摘要 Artifact；压缩 Event 与 UI 节点。
 
-- [ ] **Step 1: 写压缩和恢复失败测试**
+- [x] **Step 1: 写压缩和恢复失败测试**
   添加 `test_turn_evidence_compactor_keeps_latest_failure_and_modified_files`、`test_semantic_summary_schema_rejects_invented_ranges`、`test_compaction_preserves_original_events`、`test_context_rebuild_stays_within_budget`、`test_cannot_fit_fails_with_budget_exhausted`、`test_resume_after_compaction_preserves_goal_decisions_and_open_questions`。
   Run: `.\.venv\Scripts\python.exe -m pytest tests/component/runtime/test_context_compaction.py tests/contract/test_context_summary_schema.py -q`
   Expected: FAIL，因为当前压缩只处理单 Run 的工具记录且没有语义摘要 Port。
 
-- [ ] **Step 2: 实现确定性与语义摘要合并**
+- [x] **Step 2: 实现确定性与语义摘要合并**
   确定性提取文件、测试、错误、Tool Call 和 Event 范围；`ContextSummarizer` 生成目标、决定、约束、未完成事项；Schema 校验后合并，拒绝越界或不受支持的事实。
 
-- [ ] **Step 3: 接入 ContextPipeline**
+- [x] **Step 3: 接入 ContextPipeline**
   按 Runtime 指令、当前用户消息、未完成状态、最新测试、近期对话、Session Summary、Turn evidence、Repository context 的顺序构造有界上下文；Repository 和 Observation 作为不可信数据隔离。
 
-- [ ] **Step 4: 实现压缩 Event 与 Checkpoint**
+- [x] **Step 4: 实现压缩 Event 与 Checkpoint**
   按 `CONTEXT_COMPACTION_STARTED → Summary Artifact → CONTEXT_COMPACTED → CHECKPOINT_SAVED` 追加；模型摘要期间不持有数据库事务；原始事实不删除。
 
-- [ ] **Step 5: 实现压缩 UI 和恢复场景**
+- [x] **Step 5: 实现压缩 UI 和恢复场景**
   对话流显示压缩原因、摘要 Artifact 和覆盖 Event 范围；刷新后仍可查看节点并从摘要继续。
 
-- [ ] **Step 6: 运行真实 Artifact/Checkpoint 和恢复门禁**
+- [x] **Step 6: 运行真实 Artifact/Checkpoint 和恢复门禁**
   Run: `.\.venv\Scripts\python.exe -m pytest tests/integration/database/test_context_artifacts.py tests/integration/api/test_compaction_events.py -q -m integration`
   Commit: `[root] feat: 完成会话双层上下文压缩`
 

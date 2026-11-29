@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 
 import type { EventResponse, MessageResponse, SessionDetailResponse } from '../../api/types'
 import { formatDateTime } from '../../lib/format'
+import { CompactionNode } from './CompactionNode'
 
 type StreamItem =
   | { kind: 'message'; sequence: number; message: MessageResponse }
@@ -74,6 +75,12 @@ export function ChatStream({
             {items.map((item) =>
               item.kind === 'message' ? (
                 <MessageNode key={`message-${item.message.message_id}`} message={item.message} />
+              ) : item.event.type === 'CONTEXT_COMPACTED' ? (
+                <CompactionNode
+                  key={`event-${item.event.event_id}`}
+                  event={item.event}
+                  sessionId={session.id}
+                />
               ) : (
                 <EventNode key={`event-${item.event.event_id}`} event={item.event} />
               ),
@@ -103,7 +110,7 @@ function MessageNode({ message }: { message: MessageResponse }) {
           <span className="text-xs font-medium text-[#aab7bf]">
             {user ? '你' : 'CodeTurn'}
           </span>
-          <time className="text-[10px] text-[#63747f]" dateTime={message.created_at}>
+          <time className="text-[10px] text-[#93a6af]" dateTime={message.created_at}>
             {formatDateTime(message.created_at)}
           </time>
         </div>

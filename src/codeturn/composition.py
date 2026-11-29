@@ -15,6 +15,7 @@ from codeturn.adapters.database.lease_store import PostgresLeaseStore
 from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.model.mock import DemoModelProvider, ScriptedModelProvider
 from codeturn.adapters.model.openai_compatible import OpenAICompatibleProvider
+from codeturn.adapters.model.summary import DeterministicContextSummarizer
 from codeturn.adapters.sandbox.docker import DockerSandboxProvider, SandboxLimits
 from codeturn.adapters.sandbox.policy import TestCommandPolicy
 from codeturn.adapters.tools.files import WorkspaceFileHandlers
@@ -28,6 +29,7 @@ from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.model import ModelResponse
 from codeturn.ports.model_provider import ModelProvider
+from codeturn.runtime.session_compactor import SessionContextCompactor
 from codeturn.runtime.tools.registry import ToolRuntime
 
 
@@ -51,6 +53,7 @@ def build_application_services(
     tool_runtime = None
     artifact_store = None
     checkpoint_store = None
+    context_compactor = None
     if (
         settings.allowed_workspace_root is not None
         and settings.workspace_root is not None
@@ -73,6 +76,12 @@ def build_application_services(
             session_factory=sessions,
         )
         checkpoint_store = PostgresCheckpointStore(sessions)
+        context_compactor = SessionContextCompactor(
+            artifacts=artifact_store,
+            summarizer=DeterministicContextSummarizer(),
+            clock=lambda: datetime.now(UTC),
+            id_factory=uuid4,
+        )
         files = WorkspaceFileHandlers(handles)
         git = WorkspaceGitHandlers(handles=handles, artifacts=artifact_store)
         sandbox = DockerSandboxProvider(
@@ -109,6 +118,7 @@ def build_application_services(
         artifact_store=artifact_store,
         checkpoint_store=checkpoint_store,
         lease_store=lease_store,
+        context_compactor=context_compactor,
     )
 
     async def dispose() -> None:

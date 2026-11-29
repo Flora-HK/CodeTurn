@@ -1,13 +1,19 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { EventResponse } from '../src/api/types'
 import { ToolTrace } from '../src/features/sessions/ToolTrace'
+import { CompactionNode } from '../src/features/sessions/CompactionNode'
 
 const sessionId = '10000000-0000-4000-8000-000000000001'
 const turnId = '20000000-0000-4000-8000-000000000001'
 const toolCallId = '60000000-0000-4000-8000-000000000001'
 const now = '2026-11-29T12:00:00Z'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 const events: EventResponse[] = [
   {
@@ -53,5 +59,52 @@ describe('ToolTrace', () => {
     expect(screen.getByText('read_file')).toBeVisible()
     expect(screen.getByText('read 12 lines from service.py')).toBeVisible()
     expect(screen.getByText('SUCCEEDED')).toBeVisible()
+  })
+})
+
+describe('CompactionNode', () => {
+  it('shows the loaded summary and covered event range', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          goal: '保留公共 API 并修复解析器',
+          open_questions: ['为什么 fixture 失败？'],
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+    )
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <CompactionNode
+          sessionId={sessionId}
+          event={{
+            event_id: '50000000-0000-4000-8000-000000000099',
+            session_id: sessionId,
+            turn_id: turnId,
+            step_id: null,
+            sequence: 12,
+            type: 'CONTEXT_COMPACTED',
+            schema_version: 'codeturn-v1',
+            created_at: now,
+            payload: {
+              summary_artifact_id: 'context-summary-1',
+              source_event_range: [1, 10],
+            },
+            causation_id: null,
+            correlation_id: null,
+          }}
+        />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('上下文已压缩')).toBeVisible()
+    expect(screen.getByText(/Event 1–10/)).toBeVisible()
+    expect(await screen.findByText(/保留公共 API/)).toBeVisible()
+    expect(screen.getByText(/为什么 fixture 失败/)).toBeVisible()
   })
 })

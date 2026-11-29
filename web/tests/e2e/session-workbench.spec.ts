@@ -166,7 +166,26 @@ test('person reviews and approves a pending write tool', async ({ page }, testIn
     await route.fulfill({ json: session })
   })
   await page.route(`**/api/v1/sessions/${sessionId}/events?*`, async (route) => {
-    await route.fulfill({ json: [] })
+    await route.fulfill({
+      json: [
+        {
+          event_id: '00000000-0000-4000-8000-000000000906',
+          session_id: sessionId,
+          turn_id: turnId,
+          step_id: null,
+          sequence: 7,
+          type: 'CONTEXT_COMPACTED',
+          schema_version: 'codeturn-v1',
+          created_at: '2026-11-29T12:00:00Z',
+          payload: {
+            summary_artifact_id: '00000000-0000-4000-8000-000000000907',
+            source_event_range: [1, 6],
+          },
+          causation_id: null,
+          correlation_id: null,
+        },
+      ],
+    })
   })
   await page.route(
     `**/api/v1/sessions/${sessionId}/events/stream?*`,
@@ -182,6 +201,21 @@ test('person reviews and approves a pending write tool', async ({ page }, testIn
     await route.fulfill({ json: [] })
   })
   await page.route(
+    '**/api/v1/sessions/' +
+      sessionId +
+      '/artifacts/00000000-0000-4000-8000-000000000907',
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          goal: '保留解析器目标并完成修复',
+          open_questions: ['失败 fixture 的根因是什么？'],
+        }),
+      })
+    },
+  )
+  await page.route(
     `**/api/v1/sessions/${sessionId}/approvals/${approvalId}`,
     async (route) => {
       approvalPayload = route.request().postDataJSON() as Record<string, unknown>
@@ -192,6 +226,8 @@ test('person reviews and approves a pending write tool', async ({ page }, testIn
   await page.goto(`/sessions/${sessionId}`)
   await expect(page.getByText('需要批准')).toBeVisible()
   await expect(page.getByText('apply_patch')).toBeVisible()
+  await expect(page.getByText('上下文已压缩')).toBeVisible()
+  await expect(page.getByText(/保留解析器目标/)).toBeVisible()
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa'])
     .analyze()

@@ -33,6 +33,7 @@ from codeturn.ports.lease_store import LeaseStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
 from codeturn.ports.workspace_runtime import WorkspaceRuntime
+from codeturn.runtime.session_compactor import SessionContextCompactor
 from codeturn.runtime.tools.registry import ToolRuntime
 from codeturn.runtime.turn_runner import TurnRunner
 
@@ -57,6 +58,7 @@ class SessionService:
         artifact_store: ArtifactStore | None = None,
         checkpoint_store: CheckpointStore | None = None,
         lease_store: LeaseStore | None = None,
+        context_compactor: SessionContextCompactor | None = None,
         lease_ttl_seconds: int = 60,
         heartbeat_interval_seconds: float | None = None,
     ) -> None:
@@ -70,6 +72,7 @@ class SessionService:
         self._artifact_store = artifact_store
         self._checkpoint_store = checkpoint_store
         self._lease_store = lease_store
+        self._context_compactor = context_compactor
         self._lease_ttl_seconds = lease_ttl_seconds
         self._heartbeat_interval_seconds = heartbeat_interval_seconds
         self._turn_runner = TurnRunner(
@@ -80,6 +83,7 @@ class SessionService:
             tool_runtime=tool_runtime,
             is_cancelled=self._cancellation_requested,
             checkpoint_store=checkpoint_store,
+            context_compactor=context_compactor,
         )
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
         self._idempotent: dict[str, tuple[str, object]] = {}

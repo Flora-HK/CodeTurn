@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from codeturn.domain.checkpoint import TurnCheckpoint
+from codeturn.domain.context import ContextSummary
 from codeturn.domain.decision import CallToolDecision, RespondDecision, parse_decision
 from codeturn.domain.enums import (
     ApprovalDecision,
@@ -17,7 +18,7 @@ from codeturn.domain.enums import (
 )
 from codeturn.domain.errors import SessionNotFound
 from codeturn.domain.event import SessionEvent
-from codeturn.domain.message import AssistantMessage
+from codeturn.domain.message import AssistantMessage, Message
 from codeturn.domain.session import AgentSession
 from codeturn.domain.tooling import (
     Observation,
@@ -34,6 +35,10 @@ from codeturn.ports.checkpoint_store import CheckpointStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
 from codeturn.runtime.context_pipeline import ContextPipeline
+from codeturn.runtime.session_compactor import (
+    ContextBudgetExhausted,
+    SessionContextCompactor,
+)
 from codeturn.runtime.tools.registry import ToolRuntime
 
 
@@ -49,6 +54,7 @@ class TurnRunner:
         context_pipeline: ContextPipeline | None = None,
         is_cancelled: Callable[[UUID], bool] | None = None,
         checkpoint_store: CheckpointStore | None = None,
+        context_compactor: SessionContextCompactor | None = None,
     ) -> None:
         self._repository = repository
         self._provider = provider
@@ -60,12 +66,18 @@ class TurnRunner:
             is_cancelled if is_cancelled is not None else _never_cancelled
         )
         self._checkpoint_store = checkpoint_store
+        self._context_compactor = context_compactor
 
     async def run(self, session: AgentSession, turn: AgentTurn) -> AgentTurn:
         messages = await self._repository.list_messages(session.id)
         events = await self._repository.list_events(session.id)
         evidence = _evidence_from_events(events)
-        return await self._run_loop(session, turn, messages, evidence)
+        summary = (
+            await self._context_compactor.load(session)
+            if self._context_compactor is not None
+            else None
+        )
+        return await self._run_loop(session, turn, messages, evidence, summary)
 
     async def resume_after_approval(
         self,
@@ -96,6 +108,11 @@ class TurnRunner:
             )
         messages = await self._repository.list_messages(session.id)
         evidence = _evidence_from_events(events)
+        summary = (
+            await self._context_compactor.load(session)
+            if self._context_compactor is not None
+            else None
+        )
         running = transition_turn(
             turn,
             TurnStatus.RUNNING,
@@ -139,7 +156,7 @@ class TurnRunner:
                     recorded_at=self._clock(),
                 ),
             )
-            return await self._run_loop(session, running, messages, evidence)
+            return await self._run_loop(session, running, messages, evidence, summary)
 
         if self._tool_runtime is None:
             return await self._fail(
@@ -207,14 +224,15 @@ class TurnRunner:
                 recorded_at=self._clock(),
             ),
         )
-        return await self._run_loop(session, running, messages, evidence)
+        return await self._run_loop(session, running, messages, evidence, summary)
 
     async def _run_loop(
         self,
         session: AgentSession,
         turn: AgentTurn,
-        messages: tuple[object, ...],
+        messages: tuple[Message, ...],
         evidence: tuple[ToolEvidence, ...],
+        summary: ContextSummary | None,
     ) -> AgentTurn:
         tools = (
             self._tool_runtime.definitions
@@ -224,13 +242,106 @@ class TurnRunner:
         while turn.current_step < turn.budget.max_steps:
             if self._is_cancelled(turn.id):
                 return await self._cancel(session, turn, "operator_cancelled")
+            events = await self._repository.list_events(session.id)
+            if self._context_compactor is not None:
+                if self._context_compactor.should_compact(
+                    messages,
+                    evidence,
+                    summary,
+                ):
+                    turn = await self._record(
+                        session,
+                        turn,
+                        EventType.CONTEXT_COMPACTION_STARTED,
+                        {
+                            "reason": "context_budget",
+                            "evidence_count": len(evidence),
+                        },
+                    )
+                    try:
+                        summary = await self._context_compactor.compact(
+                            session,
+                            events,
+                            evidence,
+                            messages=messages,
+                        )
+                    except Exception:
+                        return await self._fail(
+                            session,
+                            turn,
+                            "CONTEXT_COMPACTION_FAILED",
+                            "context compaction failed",
+                        )
+                    evidence = evidence[
+                        -self._context_compactor.config.keep_recent_evidence :
+                    ]
+                    turn = await self._record(
+                        session,
+                        turn,
+                        EventType.CONTEXT_COMPACTED,
+                        {
+                            "summary_artifact_id": str(
+                                summary.summary_artifact_id
+                            ),
+                            "source_event_range": list(
+                                summary.source_event_range
+                            ),
+                        },
+                        session_updates={
+                            "session_context_artifact_id": (
+                                summary.summary_artifact_id
+                            )
+                        },
+                    )
+                    if self._checkpoint_store is not None:
+                        checkpoint = TurnCheckpoint(
+                            checkpoint_id=self._id_factory(),
+                            session_id=session.id,
+                            turn_id=turn.id,
+                            version=turn.last_event_sequence,
+                            last_event_sequence=turn.last_event_sequence,
+                            next_step=turn.current_step,
+                            completed_tool_call_ids=tuple(
+                                item.tool_call_id for item in evidence
+                            ),
+                            workspace_ref=session.workspace_ref,
+                            context_summary_artifact_id=summary.summary_artifact_id,
+                            created_at=self._clock(),
+                        )
+                        await self._checkpoint_store.save(checkpoint)
+                        turn = await self._record(
+                            session,
+                            turn,
+                            EventType.CHECKPOINT_SAVED,
+                            {
+                                "checkpoint_id": str(checkpoint.checkpoint_id),
+                                "last_event_sequence": checkpoint.last_event_sequence,
+                            },
+                        )
             request = self._context_pipeline.build(
                 session,
                 messages,
                 evidence,
                 tools,
+                summary=summary,
                 max_output_tokens=turn.budget.max_output_tokens,
             )
+            if self._context_compactor is not None:
+                remaining_input = (
+                    turn.budget.max_input_tokens - turn.budget_usage.input_tokens
+                )
+                try:
+                    self._context_compactor.ensure_request_fits(
+                        request,
+                        remaining_input,
+                    )
+                except ContextBudgetExhausted:
+                    return await self._fail(
+                        session,
+                        turn,
+                        "BUDGET_EXHAUSTED",
+                        "context exceeds input token budget",
+                    )
             turn = await self._record(
                 session,
                 turn,
@@ -681,6 +792,7 @@ class TurnRunner:
         *,
         message: AssistantMessage | None = None,
         step_id: UUID | None = None,
+        session_updates: dict[str, object] | None = None,
     ) -> AgentTurn:
         current_session = await self._require_session(session.id)
         now = self._clock()
@@ -689,6 +801,7 @@ class TurnRunner:
             update={
                 "last_event_sequence": sequence,
                 "updated_at": now,
+                **(session_updates or {}),
             }
         )
         updated_turn = turn.model_copy(
