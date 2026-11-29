@@ -8,7 +8,7 @@ RepairPilot 是一个面向小型 Python 仓库的可恢复、可审计 Coding A
 >
 > 基线标签：`v1.09-v1-release`
 >
-> 项目状态：本地开发与学习用途；V1.5 已完成异步启动、Event SSE 与审批恢复基础闭环
+> 项目状态：本地开发与学习用途；V1.5 已完成后端控制面与只读浏览器控制台
 
 ## 它解决什么问题
 
@@ -54,9 +54,11 @@ RepairPilot 是一个面向小型 Python 仓库的可恢复、可审计 Coding A
   `after_sequence` 续传，使用与 REST 相同的公开 Event 投影。
 - **人工审批恢复**：`POST /api/v1/agent/runs/{run_id}/approval` 支持批准或拒绝；
   决定持久化后从 Event/Checkpoint 恢复，批准工具最多执行一次。
+- **只读运行控制台**：React 控制台提供 Run 列表、状态筛选、详情时间线、
+  Tool Trace、审批预览、Patch/测试 Artifact 查看和 SSE 断线恢复。
 - **安全关闭**：先协作取消；宽限期后取消 Task，但保留 Workspace 和未完成 Run，
   依赖租约过期与现有恢复流程继续。
-- 浏览器控制台和重跑仍属于后续 V1.5 切片。
+- 浏览器中的创建、审批、取消、恢复和重跑操作仍属于后续 V1.5 切片。
 
 ## 技术栈
 
@@ -120,6 +122,17 @@ Alembic、CLI 和 API 都从 `.env` 加载 `REPAIRPILOT_DATABASE_URL`。如需�
 uv run uvicorn repairpilot.composition:create_api_app --factory --host 127.0.0.1 --port 8000
 ```
 
+启动只读控制台：
+
+```powershell
+Set-Location web
+pnpm install
+pnpm types:api
+pnpm dev
+```
+
+控制台开发地址为 `http://127.0.0.1:5173`，Vite 将 `/api` 代理到本地 `8000`。
+
 健康检查：
 
 ```text
@@ -178,8 +191,9 @@ V1 发布时通过以下门禁：
 | DeepSeek Flash 真实模型验收 | `1/1 COMPLETED` |
 | Ruff、ty、Pyright、import-linter、Alembic | 全部通过 |
 
-当前 V1.5 控制面与审批基础切片复验：Unit/Contract/Component `360 passed, 1 skipped`，
-真实 PostgreSQL + Docker Integration `26 passed`，Mock Evaluation `60/60 COMPLETED`。
+当前 V1.5 只读控制台切片复验：Python Unit/Contract/Component `363 passed, 1 skipped`，
+真实 Integration `27 passed`，前端 Vitest `5 passed`，Playwright `2 passed`，
+Mock Evaluation `60/60 COMPLETED`。
 
 Windows 当前用户无法创建符号链接，因此相关测试在本机跳过，Linux CI 会执行。
 复现命令和评测报告见 [测试与评测](docs/engineering/testing-and-evaluation.md) 与
@@ -191,7 +205,7 @@ Windows 当前用户无法创建符号链接，因此相关测试在本机跳过
 - Agent 只能操作隔离 Workspace，不允许路径越界、符号链接逃逸或宿主机命令执行。
 - 工具调用必须经过注册表、参数 Schema 和权限策略。
 - Docker Sandbox 默认禁网、非 root、丢弃 Capability，并设置资源上限。
-- V1.5 新增进程内异步启动、SSE 和审批恢复，但没有持久任务队列或浏览器控制台。
+- V1.5 已有只读浏览器控制台，但创建、审批、取消、恢复、重跑等浏览器操作尚未实现。
 - V1 不包含多 Agent、MCP、Hooks、Skills、远程执行器、自动创建 PR 或直接提交用户仓库。
 
 完整权限与沙箱说明见 [工具与沙箱](docs/engineering/tools-and-sandbox.md)。

@@ -1,6 +1,6 @@
 # RepairPilot V1.5 开发指导
 
-> 状态：In Progress；异步启动、持久 Event SSE 和审批后端已实现
+> 状态：In Progress；后端控制面与只读 React 控制台已实现
 > 日期：2026-11-28
 > 基线：V1 `v1.09-v1-release`
 > 目标：完成可观察、可审批、可取消和可恢复的浏览器控制面
@@ -17,7 +17,8 @@
 
 审批后端已通过
 [ADR-0005](../../adr/0005-persistent-approval-resume.md)固化，当前下一步是浏览器
-控制台和交互操作层。
+操作层。只读控制台已通过
+[ADR-0006](../../adr/0006-read-only-console-foundation.md)固化。
 
 ## 1. V1.5 的完成标准
 

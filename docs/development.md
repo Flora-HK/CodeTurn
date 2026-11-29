@@ -7,7 +7,7 @@
 >
 > 发布标签：`v1.09-v1-release`
 >
-> 后续版本：V1.5 控制面和审批后端已实现，浏览器控制台仍在开发
+> 后续版本：V1.5 后端控制面与只读控制台已实现，操作型 UI 仍在开发
 
 ## 1. 环境要求
 
@@ -247,6 +247,28 @@ Idempotency-Key: <key>
 Observation，不执行目标工具。决定持久化后即使 API 进程重启，也会从 Event 和
 Checkpoint 恢复。`TOOL_STARTED` 后没有终态 Observation 的 Run 仍拒绝自动重试。
 
+### 7.1 只读控制台
+
+```powershell
+Set-Location web
+pnpm install
+pnpm types:api
+pnpm dev
+```
+
+前端使用 React 19、TypeScript、Vite、TanStack Router/Query、Tailwind、Radix 和
+Lucide。`/api` 由 Vite 代理到 `127.0.0.1:8000`。Operator Token 只保存在当前标签页
+的 `sessionStorage`，SSE 使用带 Bearer header 的 `fetch()` 流。
+
+```powershell
+pnpm lint
+pnpm test
+pnpm build
+pnpm test:e2e
+```
+
+`pnpm test:e2e` 使用 Playwright 检查桌面与移动端，并执行 axe WCAG A/AA 扫描。
+
 ## 8. 评测
 
 确定性 Mock 全量评测使用真实 Docker Sandbox：
@@ -333,7 +355,7 @@ uv run repairpilot eval --suite v1 --provider-profile mock
 - 不提供多 Agent、MCP、Hooks、Skills 或远程执行器。
 - Sandbox 不自动安装 Workspace 第三方依赖。
 - V1.5 异步启动仍是进程内 Task，没有 V3 持久后台任务或并发调度。
-- 已有 Event SSE 和审批恢复，但尚没有浏览器控制台。
+- 已有只读浏览器控制台；操作型 UI 尚未实现。
 - Artifact 内容与数据库元数据不在同一事务中。
 - 真实模型只完成一个验收任务，不能外推普遍修复能力。
 

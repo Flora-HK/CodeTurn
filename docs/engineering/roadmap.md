@@ -13,7 +13,8 @@ PostgreSQL Event/Checkpoint/Resume、CLI Run、FastAPI Run/Event/Artifact API、
 
 V1.5 已完成“异步启动 + 持久 Event SSE”基础闭环：新增 `202` 启动入口、受控进程内
 Task、公开 Event 流、断点续传和安全关闭策略；审批后端已支持批准、拒绝、脱敏预览和
-跨进程恢复。浏览器控制台和交互式重跑仍待完成。
+跨进程恢复；React 只读控制台已支持 Run 列表、时间线、Tool Trace 和证据查看。
+浏览器写操作与交互式重跑仍待完成。
 
 完整版本架构见 [分版本迭代架构设计](../superpowers/specs/2026-11-25-versioned-agent-architecture-design.md)。
 
@@ -67,16 +68,16 @@ Task、公开 Event 流、断点续传和安全关闭策略；审批后端已支
 包含：
 
 - SSE 事件流（基础链路已完成）。
-- Web 控制台。
-- Run 时间线。
-- Tool Trace。
-- Patch 与测试结果查看。
+- Web 控制台（只读基础已完成）。
+- Run 时间线（只读已完成）。
+- Tool Trace（只读已完成）。
+- Patch 与测试结果查看（只读已完成）。
 - 人工审批（后端已完成）。
 - 审批与取消/恢复的交互控制面。
 - SSE 断线后的完整状态恢复。
 - 桌面与移动端基础布局。
 
-尚未完成：浏览器控制台、Run 列表与时间线、交互式重跑、桌面与移动端布局。
+尚未完成：浏览器创建/审批/取消/恢复操作、交互式重跑、跨浏览器发布验收。
 
 ## V2：可扩展 Harness
 

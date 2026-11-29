@@ -30,6 +30,7 @@ from repairpilot.domain.lease import RunLease
 from repairpilot.domain.run import AgentRun, transition_run
 from repairpilot.domain.tooling import arguments_digest
 from repairpilot.domain.workspace import WorkspaceRef, WorkspaceSpec
+from repairpilot.ports.run_store import RunCursor, RunPage
 from repairpilot.runtime.event_journal import EventJournal
 from repairpilot.runtime.loop_state import LoopState
 from tests.component.runtime.fakes import InMemoryEventStore
@@ -51,6 +52,16 @@ class FakeRunStore:
 
     async def get(self, run_id: UUID) -> AgentRun | None:
         return self.run if self.run is not None and self.run.id == run_id else None
+
+    async def list_runs(
+        self,
+        *,
+        status: RunStatus | None,
+        limit: int,
+        cursor: RunCursor | None,
+    ) -> RunPage:
+        _ = status, limit, cursor
+        return RunPage(items=(), next_cursor=None)
 
 
 class FakeLeaseStore:

@@ -66,7 +66,7 @@ from repairpilot.ports.idempotency_store import (
     IdempotencyStore,
 )
 from repairpilot.ports.lease_store import LeaseStore
-from repairpilot.ports.run_store import RunStore
+from repairpilot.ports.run_store import RunCursor, RunPage, RunStore
 from repairpilot.runtime.cancellation import CancellationSignal
 from repairpilot.runtime.context_models import ContextSummary
 from repairpilot.runtime.event_journal import EventJournal
@@ -624,6 +624,19 @@ class RunService:
 
     async def get(self, run_id: UUID) -> AgentRun:
         return await self._require_run(run_id)
+
+    async def list_runs(
+        self,
+        *,
+        status: RunStatus | None,
+        limit: int,
+        cursor: RunCursor | None,
+    ) -> RunPage:
+        return await self._run_store.list_runs(
+            status=status,
+            limit=limit,
+            cursor=cursor,
+        )
 
     async def list_events(
         self,

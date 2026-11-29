@@ -1,0 +1,226 @@
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource-variable/jetbrains-mono';
+@import 'tailwindcss';
+
+:root {
+  font-family: 'IBM Plex Sans Variable', ui-sans-serif, sans-serif;
+  color: #e2e8f0;
+  background: #08101f;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: #08101f;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 20% -10%, rgba(34, 197, 94, 0.09), transparent 32rem),
+    linear-gradient(rgba(148, 163, 184, 0.026) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.026) 1px, transparent 1px),
+    #08101f;
+  background-size: auto, 32px 32px, 32px 32px, auto;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+::selection {
+  color: #f8fafc;
+  background: rgba(34, 197, 94, 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 3px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #08101f;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid #08101f;
+  border-radius: 999px;
+  background: #334155;
+}
+
+.console-panel {
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  background: linear-gradient(145deg, rgba(22, 34, 54, 0.92), rgba(10, 18, 33, 0.92));
+  box-shadow: 0 20px 50px -36px rgba(0, 0, 0, 0.9);
+}
+
+.eyebrow {
+  font-family: 'JetBrains Mono Variable', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: #34d399;
+  text-transform: uppercase;
+}
+
+.console-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid rgba(94, 234, 212, 0.4);
+  background: rgba(45, 212, 191, 0.13);
+  padding: 0.625rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #ccfbf1;
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+  cursor: pointer;
+}
+
+.console-button:hover {
+  border-color: rgba(94, 234, 212, 0.7);
+  background: rgba(45, 212, 191, 0.2);
+  transform: translateY(-1px);
+}
+
+.console-button:active {
+  transform: translateY(0);
+}
+
+.console-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+}
+
+.console-button-quiet {
+  border-color: rgba(71, 85, 105, 0.9);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+}
+
+.console-button-quiet:hover {
+  border-color: rgba(100, 116, 139, 1);
+  background: rgba(30, 41, 59, 0.85);
+}
+
+.console-button-small {
+  min-height: 36px;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.68rem;
+}
+
+.icon-button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: #94a3b8;
+  transition: color 160ms ease, background 160ms ease;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  color: #f8fafc;
+  background: rgba(51, 65, 85, 0.4);
+}
+
+.filter-chip {
+  min-height: 36px;
+  border: 1px solid rgba(51, 65, 85, 0.9);
+  padding: 0.4rem 0.75rem;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+  cursor: pointer;
+}
+
+.filter-chip:hover {
+  border-color: #475569;
+  color: #e2e8f0;
+}
+
+.filter-chip[aria-pressed='true'] {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+}
+
+.interactive-row {
+  transition: background 180ms ease, box-shadow inset 180ms ease;
+}
+
+.interactive-row:hover {
+  background: rgba(30, 41, 59, 0.46);
+  box-shadow: inset 2px 0 0 #34d399;
+}
+
+.console-input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid rgba(71, 85, 105, 0.9);
+  background: rgba(2, 6, 23, 0.72);
+  padding: 0.65rem 0.75rem;
+  color: #f8fafc;
+  outline: none;
+}
+
+.console-input:focus {
+  border-color: #5eead4;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-150%);
+  background: #ecfdf5;
+  padding: 0.75rem 1rem;
+  color: #06281e;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

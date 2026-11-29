@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from repairpilot.api.auth import require_operator_token
 from repairpilot.api.errors import ApiError
 from repairpilot.api.projections import artifact_response
+from repairpilot.api.schemas import ArtifactResponse
 from repairpilot.application.runs import RunService
 
 router = APIRouter(
@@ -14,7 +15,7 @@ router = APIRouter(
 )
 
 
-@router.get("/{run_id}/artifacts")
+@router.get("/{run_id}/artifacts", response_model=list[ArtifactResponse])
 async def list_artifacts(run_id: UUID, request: Request):
     artifacts = await _service(request).list_artifacts(run_id)
     return [artifact_response(artifact) for artifact in artifacts]

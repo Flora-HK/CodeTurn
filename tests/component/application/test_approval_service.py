@@ -71,6 +71,12 @@ class ApprovalRunStore:
     async def get(self, run_id: UUID) -> AgentRun | None:
         return self.run if self.run.id == run_id else None
 
+    async def list_runs(self, *, status: Any, limit: int, cursor: Any):
+        from repairpilot.ports.run_store import RunPage
+
+        _ = status, limit, cursor
+        return RunPage(items=(), next_cursor=None)
+
 
 class ApprovalLeaseStore:
     def __init__(self) -> None:

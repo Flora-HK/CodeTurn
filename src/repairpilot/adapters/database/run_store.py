@@ -1,13 +1,15 @@
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repairpilot.adapters.database.tables import AGENT_RUNS_TABLE, AgentRunRow
+from repairpilot.domain.enums import RunStatus
 from repairpilot.domain.errors import RunVersionConflict
 from repairpilot.domain.run import AgentRun
+from repairpilot.ports.run_store import RunCursor, RunPage
 
 
 class PostgresRunStore:
@@ -53,6 +55,48 @@ class PostgresRunStore:
             row = await session.get(AgentRunRow, run_id)
         if row is None:
             return None
+        return self._run_from_row(row)
+
+    async def list_runs(
+        self,
+        *,
+        status: RunStatus | None,
+        limit: int,
+        cursor: RunCursor | None,
+    ) -> RunPage:
+        query = select(AgentRunRow)
+        if status is not None:
+            query = query.where(AGENT_RUNS_TABLE.c.status == status.value)
+        if cursor is not None:
+            query = query.where(
+                or_(
+                    AGENT_RUNS_TABLE.c.updated_at < cursor.updated_at,
+                    and_(
+                        AGENT_RUNS_TABLE.c.updated_at == cursor.updated_at,
+                        AGENT_RUNS_TABLE.c.id < cursor.run_id,
+                    ),
+                )
+            )
+        query = query.order_by(
+            AGENT_RUNS_TABLE.c.updated_at.desc(),
+            AGENT_RUNS_TABLE.c.id.desc(),
+        ).limit(limit + 1)
+        async with self._session_factory() as session:
+            rows = tuple((await session.scalars(query)).all())
+        has_more = len(rows) > limit
+        selected = rows[:limit]
+        items = tuple(self._run_from_row(row) for row in selected)
+        next_cursor = (
+            RunCursor(
+                updated_at=items[-1].updated_at,
+                run_id=items[-1].id,
+            )
+            if has_more and items
+            else None
+        )
+        return RunPage(items=items, next_cursor=next_cursor)
+
+    def _run_from_row(self, row: AgentRunRow) -> AgentRun:
         return AgentRun.model_validate(
             {
                 "id": row.id,

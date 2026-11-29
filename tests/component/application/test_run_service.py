@@ -37,6 +37,7 @@ from repairpilot.domain.lease import RunLease
 from repairpilot.domain.run import AgentRun, ApprovalRequest, RunOutcome, transition_run
 from repairpilot.domain.workspace import WorkspaceRef
 from repairpilot.ports.idempotency_store import IdempotencyClaim, IdempotencyDecision
+from repairpilot.ports.run_store import RunCursor, RunPage
 from repairpilot.runtime.cancellation import CancellationSignal
 from tests.support.factories import make_run
 
@@ -61,6 +62,16 @@ class FakeRunStore:
         if self.run is not None and self.run.id == run_id:
             return self.run
         return None
+
+    async def list_runs(
+        self,
+        *,
+        status: RunStatus | None,
+        limit: int,
+        cursor: RunCursor | None,
+    ) -> RunPage:
+        _ = status, limit, cursor
+        return RunPage(items=(), next_cursor=None)
 
 
 class FakeLeaseStore:

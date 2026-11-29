@@ -148,6 +148,10 @@ def test_api_repair_loop_survives_workspace_cleanup(tmp_path: Path) -> None:
         assert downloaded.status_code == 200
         assert b"return left + right" in downloaded.content
 
+        listed = client.get("/api/v1/agent/runs?status=COMPLETED&limit=20")
+        assert listed.status_code == 200
+        assert any(item["id"] == run["id"] for item in listed.json()["items"])
+
     assert (source / "calc.py").read_text(encoding="utf-8") == original
 
 

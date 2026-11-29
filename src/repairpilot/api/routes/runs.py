@@ -6,23 +6,49 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from repairpilot.api.auth import require_operator_token
+from repairpilot.api.cursors import decode_run_cursor, encode_run_cursor
 from repairpilot.api.errors import ApiError
 from repairpilot.api.projections import event_response, run_response
 from repairpilot.api.schemas import (
     ApprovalDecisionRequest,
     CancelRunRequest,
     CreateRunRequest,
+    EventResponse,
     ResumeRunRequest,
+    RunListResponse,
     RunResponse,
 )
 from repairpilot.api.streaming import PublicEventStreamer
 from repairpilot.application.runs import RunService
+from repairpilot.domain.enums import RunStatus
 
 router = APIRouter(
     prefix="/agent/runs",
     dependencies=[Depends(require_operator_token)],
 )
 IdempotencyHeader = Annotated[str | None, Header(alias="Idempotency-Key")]
+
+
+@router.get("", response_model=RunListResponse)
+async def list_runs(
+    request: Request,
+    status: RunStatus | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+):
+    try:
+        after = decode_run_cursor(cursor) if cursor is not None else None
+    except ValueError:
+        raise ApiError("INVALID_CURSOR", "cursor is invalid", status_code=400) from None
+    page = await _service(request).list_runs(
+        status=status,
+        limit=limit,
+        cursor=after,
+    )
+    return RunListResponse(
+        items=tuple(run_response(item) for item in page.items),
+        next_cursor=(encode_run_cursor(page.next_cursor) if page.next_cursor is not None else None),
+    )
 
 
 @router.post("", status_code=201)
@@ -64,7 +90,7 @@ async def get_run(run_id: UUID, request: Request):
     return run_response(await _service(request).get(run_id))
 
 
-@router.get("/{run_id}/events")
+@router.get("/{run_id}/events", response_model=list[EventResponse])
 async def list_events(
     run_id: UUID,
     request: Request,

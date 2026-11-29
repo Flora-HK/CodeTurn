@@ -20,6 +20,7 @@ from repairpilot.domain.enums import TestStatus as RunTestStatus
 from repairpilot.domain.events import EmptyPayload, RunStartedEvent
 from repairpilot.domain.run import ApprovalRequest, RunOutcome, RunSpec, new_run
 from repairpilot.domain.workspace import WorkspaceRef
+from repairpilot.ports.run_store import RunCursor, RunPage
 from tests.contract.api.conftest import client_for
 
 NOW = datetime(2026, 11, 28, 12, tzinfo=UTC)
@@ -123,6 +124,8 @@ class FakeRunService:
     cancel_args: dict[str, Any] | None = None
     approval_args: dict[str, Any] | None = None
     resume_args: dict[str, Any] | None = None
+    list_args: dict[str, Any] | None = None
+    list_page: RunPage | None = None
     events: tuple[RunStartedEvent, ...] = field(
         default_factory=lambda: (
             RunStartedEvent(
@@ -163,6 +166,20 @@ class FakeRunService:
     async def get(self, run_id: UUID):
         _ = run_id
         return self.run
+
+    async def list_runs(
+        self,
+        *,
+        status: RunStatus | None,
+        limit: int,
+        cursor: RunCursor | None,
+    ) -> RunPage:
+        self.list_args = {
+            "status": status,
+            "limit": limit,
+            "cursor": cursor,
+        }
+        return self.list_page or RunPage(items=(self.run,), next_cursor=None)
 
     async def list_events(self, run_id: UUID, *, after_sequence: int, limit: int):
         _ = run_id
@@ -281,6 +298,48 @@ def test_get_run_and_events_use_public_projection() -> None:
     assert "workspace_id" not in run_response.json()
     assert event_response.status_code == 200
     assert event_response.json()[0]["payload"] == {}
+
+
+def test_list_runs_filters_and_returns_opaque_next_cursor() -> None:
+    fake = FakeRunService()
+    next_cursor = RunCursor(updated_at=NOW, run_id=UUID(int=11_020))
+    fake.list_page = RunPage(items=(fake.run,), next_cursor=next_cursor)
+
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.get("/api/v1/agent/runs?status=COMPLETED&limit=10")
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["id"] == str(RUN_ID)
+    assert isinstance(response.json()["next_cursor"], str)
+    assert fake.list_args == {
+        "status": RunStatus.COMPLETED,
+        "limit": 10,
+        "cursor": None,
+    }
+
+
+def test_list_runs_decodes_cursor_before_service_call() -> None:
+    fake = FakeRunService()
+    next_cursor = RunCursor(updated_at=NOW, run_id=UUID(int=11_020))
+    fake.list_page = RunPage(items=(fake.run,), next_cursor=next_cursor)
+
+    with client_for(run_service=cast(RunService, fake)) as client:
+        first = client.get("/api/v1/agent/runs?limit=10")
+        cursor = first.json()["next_cursor"]
+        second = client.get(f"/api/v1/agent/runs?limit=10&cursor={cursor}")
+
+    assert second.status_code == 200
+    assert fake.list_args is not None
+    assert fake.list_args["cursor"] == next_cursor
+
+
+def test_list_runs_rejects_invalid_cursor() -> None:
+    fake = FakeRunService()
+    with client_for(run_service=cast(RunService, fake)) as client:
+        response = client.get("/api/v1/agent/runs?cursor=not-a-valid-cursor")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_CURSOR"
 
 
 def test_waiting_run_exposes_bounded_pending_approval() -> None:

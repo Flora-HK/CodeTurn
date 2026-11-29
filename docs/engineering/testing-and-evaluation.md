@@ -150,6 +150,15 @@ V1.5 审批门禁：
 - API 进程重启后可从 PostgreSQL、Event/Checkpoint 继续审批，真实 Docker 中测试通过。
 - `TOOL_STARTED` 无终态 Observation 时继续拒绝自动重试。
 
+V1.5 只读控制台门禁：
+
+- OpenAPI 生成 TypeScript 类型无漂移。
+- Run 列表契约覆盖状态筛选、游标分页和无效游标。
+- `pnpm lint`、`pnpm test`、`pnpm build` 通过。
+- Playwright 在桌面与移动视口完成 Run 列表、详情时间线和 Evidence 交互。
+- axe WCAG A/AA 扫描无违规；键盘焦点、可访问名称和语义结构通过。
+- SSE 断开后从最后 sequence 重连，终态或查询失败有明确 UI 状态。
+
 没有最新输出，不得声称对应验证通过。业务行为、Bug 修复和易错契约优先使用测试驱动；
 纯文案、样式和无行为重构不要求机械式红绿循环。涉及公开接口或架构边界的 L2 变化必须
 先更新设计或 ADR。

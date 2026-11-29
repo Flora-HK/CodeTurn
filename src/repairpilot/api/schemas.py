@@ -86,6 +86,11 @@ class RunResponse(ApiModel):
     completed_at: datetime | None
 
 
+class RunListResponse(ApiModel):
+    items: tuple[RunResponse, ...]
+    next_cursor: str | None = None
+
+
 class EventResponse(ApiModel):
     event_id: UUID
     run_id: UUID

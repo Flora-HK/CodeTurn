@@ -109,6 +109,10 @@ Process-local Task 不是持久任务队列；应用关闭后，未完成 Run �
 Policy 和审批 Event 重建待执行调用；`AgentLoop` 在批准后执行一次原工具，拒绝后只写
 DENIED Observation。API 进程重启不改变该路径，Run 表不取代 Event Log 的事实源地位。
 
+V1.5 只读控制台位于独立 `web/` React 应用，只消费公开 REST/SSE。它不读取 Python
+内部对象或存储，不成为状态事实源；Vite 开发代理只解决本地同源访问。浏览器写入操作
+留给后续切片，并继续使用认证、幂等和乐观版本契约。
+
 ## 4. 核心不变量
 
 以下规则在所有版本中必须成立：
