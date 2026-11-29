@@ -335,28 +335,28 @@
 - Consumes: Slice 2 的 Session Workspace、Tool Runtime、Session Event 和 Tool Trace。
 - Produces: Project Session 默认 `EDIT` Capability；Policy `ALLOW/ASK/DENY`；持久审批与取消；Turn result commit；Patch/Diff/Test Artifact。
 
-- [ ] **Step 1: 写审批、权限与副作用测试**
+- [x] **Step 1: 写审批、权限与副作用测试**
   添加 `test_unknown_tool_and_invalid_arguments_are_denied`、`test_patch_requires_approval`、`test_denied_tool_never_executes`、`test_approved_tool_executes_once_with_original_arguments`、`test_path_escape_patch_is_denied`、`test_cancel_waiting_turn_is_terminal`、`test_turn_commits_only_workspace_changes`。
   Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/runtime/test_tool_policy.py tests/component/application/test_approval_turn.py tests/component/application/test_turn_cancellation.py -q`
   Expected: FAIL，因为 Turn 尚无审批/取消和 Workspace commit 语义。
 
-- [ ] **Step 2: 实现 Capability 与 Tool Runtime**
+- [x] **Step 2: 实现 Capability 与 Tool Runtime**
   CHAT 无工具；Project Session 默认 EDIT，但 Tool 自身仍按只读、ASK、DENY 决策。模型不能请求审批或提升 Capability，未知工具和非法参数形成拒绝 Observation。
 
-- [ ] **Step 3: 实现审批暂停与恢复**
+- [x] **Step 3: 实现审批暂停与恢复**
   `RUNNING → WAITING_APPROVAL` 前持久化 Policy、Approval Request 和 Checkpoint；批准/拒绝追加 Event 后 `WAITING_APPROVAL → RUNNING`。批准复用原 Tool Call ID，拒绝生成 DENIED Observation。
 
-- [ ] **Step 4: 实现 Patch、Diff、Docker 测试和结果 Commit**
+- [x] **Step 4: 实现 Patch、Diff、Docker 测试和结果 Commit**
   Patch Artifact 与 Git Diff 进入公开 Artifact；测试在 Tool Call 级 Docker Sandbox 中执行；Turn 完成时只提交隔离 Workspace，并记录 `base_commit/result_commit`。
 
-- [ ] **Step 5: 实现取消与 Web 控制**
+- [x] **Step 5: 实现取消与 Web 控制**
   活动 Turn 在安全点协作取消；QUEUED Turn 直接取消；WAITING_APPROVAL 取消后不可审批。Web 提供批准、拒绝、停止和证据面板。
 
-- [ ] **Step 6: 运行真实 Docker 和里程碑核心验收**
+- [x] **Step 6: 运行真实 Docker 和里程碑核心验收**
   Run: `.\.venv\Scripts\python.exe -m pytest tests/integration/workspace/test_session_sandbox.py tests/integration/api/test_approval_flow.py -q -m integration`
   验证审批后测试通过、`TOOL_STARTED` 对应唯一执行、Diff 可下载、来源仓库哈希不变。
 
-- [ ] **Step 7: 运行切片门禁并提交**
+- [x] **Step 7: 运行切片门禁并提交**
   Run: `.\.venv\Scripts\ruff.exe check src tests && .\.venv\Scripts\ty.exe check src\codeturn && .\.venv\Scripts\lint-imports.exe`
   Run: `pnpm --dir web test && pnpm --dir web lint && pnpm --dir web build`
   Commit: `[root] feat: 完成可审批的编码Turn`

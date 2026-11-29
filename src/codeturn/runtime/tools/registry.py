@@ -1,4 +1,5 @@
 import asyncio
+import shlex
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import cast
@@ -16,12 +17,16 @@ from codeturn.domain.tooling import (
     arguments_digest,
 )
 from codeturn.runtime.tools.schemas import (
+    ApplyPatchArguments,
+    ApplyPatchResult,
     GitDiffArguments,
     GitDiffResult,
     ListFilesArguments,
     ListFilesResult,
     ReadFileArguments,
     ReadFileResult,
+    RunTestsArguments,
+    RunTestsResult,
     SearchCodeArguments,
     SearchCodeResult,
     ToolResultBase,
@@ -88,6 +93,28 @@ DEFAULT_TOOL_DEFINITIONS = (
         262_144,
         False,
     ),
+    ToolDefinition(
+        "apply_patch",
+        "Apply one bounded unified diff inside the bound workspace.",
+        ApplyPatchArguments,
+        ApplyPatchResult,
+        PolicyDecision.ASK,
+        ToolRisk.WRITE,
+        30,
+        65_536,
+        True,
+    ),
+    ToolDefinition(
+        "run_tests",
+        "Run the Project Session test command with bounded targets.",
+        RunTestsArguments,
+        RunTestsResult,
+        PolicyDecision.ASK,
+        ToolRisk.PROCESS,
+        600,
+        262_144,
+        True,
+    ),
 )
 
 
@@ -139,7 +166,7 @@ class ToolRuntime:
             risk=definition.risk,
             arguments_digest=digest,
             arguments=arguments.model_dump(mode="json"),
-            arguments_preview=_preview(arguments),
+            arguments_preview=_approval_preview(definition, arguments),
             reason=decision.reason,
             error_code=(
                 ErrorCode.TOOL_DENIED
@@ -152,13 +179,22 @@ class ToolRuntime:
         self,
         prepared: PreparedToolCall,
         scope: ToolExecutionScope,
+        *,
+        approved: bool = False,
     ) -> Observation:
         definition = self._definitions.get(prepared.tool_name)
         handler = self._handlers.get(prepared.tool_name)
         if (
             definition is None
             or handler is None
-            or prepared.decision is not PolicyDecision.ALLOW
+            or (
+                prepared.decision is not PolicyDecision.ALLOW
+                and not (
+                    approved
+                    and prepared.decision is PolicyDecision.ASK
+                    and prepared.error_code is None
+                )
+            )
         ):
             return Observation(
                 status=ToolCallStatus.DENIED,
@@ -228,3 +264,35 @@ def _preview(arguments: DomainModel) -> dict[str, JsonValue]:
         elif isinstance(value, list):
             preview[key] = value[:20]
     return preview
+
+
+def _approval_preview(
+    definition: ToolDefinition,
+    arguments: DomainModel,
+) -> dict[str, JsonValue]:
+    if definition.name == "apply_patch" and isinstance(arguments, ApplyPatchArguments):
+        paths = _preview_patch_paths(arguments.unified_diff)
+        changed_paths: list[JsonValue] = list(paths[:50])
+        return {
+            "changed_paths": changed_paths,
+            "patch_bytes": len(arguments.unified_diff.encode("utf-8")),
+            "paths_truncated": len(paths) > 50,
+        }
+    return _preview(arguments)
+
+
+def _preview_patch_paths(diff: str) -> list[str]:
+    paths: list[str] = []
+    for line in diff.splitlines():
+        if not line.startswith("diff --git "):
+            continue
+        try:
+            values = shlex.split(line.removeprefix("diff --git "))
+        except ValueError:
+            continue
+        for value in values:
+            if value.startswith("b/"):
+                path = value[2:]
+                if path and path not in paths:
+                    paths.append(path)
+    return paths

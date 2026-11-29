@@ -1,9 +1,17 @@
-import { Archive, ArchiveRestore, CircleGauge, History, ServerCog } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  CircleGauge,
+  History,
+  ServerCog,
+  Square,
+} from 'lucide-react'
 
 import type { EventResponse, SessionDetailResponse } from '../../api/types'
 import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime, shortId } from '../../lib/format'
 import { SessionChanges } from './SessionChanges'
+import { TestsPanel } from './TestsPanel'
 import { ToolTrace } from './ToolTrace'
 
 export function EvidencePanel({
@@ -11,11 +19,17 @@ export function EvidencePanel({
   events,
   archiving,
   onToggleArchive,
+  canCancel,
+  cancelling,
+  onCancel,
 }: {
   session: SessionDetailResponse
   events: EventResponse[]
   archiving: boolean
   onToggleArchive: () => void
+  canCancel: boolean
+  cancelling: boolean
+  onCancel: () => void
 }) {
   const turn = session.latest_turn
   const used = turn?.budget_usage.steps_completed ?? 0
@@ -42,6 +56,17 @@ export function EvidencePanel({
           )}
           {session.status === 'ARCHIVED' ? '重新打开会话' : '归档会话'}
         </button>
+        {canCancel ? (
+          <button
+            type="button"
+            className="console-button console-button-quiet console-button-small mt-2 w-full"
+            onClick={onCancel}
+            disabled={cancelling}
+          >
+            <Square className="size-3.5" aria-hidden="true" />
+            {cancelling ? '正在停止' : '停止当前 Turn'}
+          </button>
+        ) : null}
       </div>
 
       <section className="border-b border-[#31414b]/70 p-4">
@@ -91,6 +116,14 @@ export function EvidencePanel({
           Changes
         </h3>
         <SessionChanges sessionId={session.id} />
+      </section>
+
+      <section className="border-b border-[#31414b]/70 p-4">
+        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
+          <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
+          Tests
+        </h3>
+        <TestsPanel events={events} />
       </section>
 
       <section className="p-4">

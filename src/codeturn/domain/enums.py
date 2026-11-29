@@ -67,6 +67,11 @@ class PolicyDecision(StrEnum):
     DENY = "DENY"
 
 
+class ApprovalDecision(StrEnum):
+    APPROVE = "APPROVE"
+    DENY = "DENY"
+
+
 class ToolCallStatus(StrEnum):
     REQUESTED = "REQUESTED"
     RUNNING = "RUNNING"

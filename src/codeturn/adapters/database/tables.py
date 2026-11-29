@@ -126,3 +126,36 @@ agent_artifacts = Table(
     Column("storage_ref", String(255), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
+
+agent_checkpoints = Table(
+    "agent_checkpoints",
+    metadata,
+    Column("checkpoint_id", Uuid, primary_key=True),
+    Column(
+        "session_id",
+        Uuid,
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column(
+        "turn_id",
+        Uuid,
+        ForeignKey("agent_turns.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("version", Integer, nullable=False),
+    Column("last_event_sequence", Integer, nullable=False),
+    Column("next_step", Integer, nullable=False),
+    Column("completed_tool_call_ids", JSONB, nullable=False),
+    Column("workspace_ref", JSONB, nullable=True),
+    Column("context_summary_artifact_id", Uuid, nullable=True),
+    Column("pending_approval", JSONB, nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint(
+        "turn_id",
+        "version",
+        name="uq_codeturn_checkpoints_turn_version",
+    ),
+)

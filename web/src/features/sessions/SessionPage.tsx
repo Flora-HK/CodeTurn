@@ -5,6 +5,8 @@ import { type FormEvent, useEffect, useState } from 'react'
 
 import {
   getSession,
+  cancelSessionTurn,
+  decideSessionApproval,
   listSessionEvents,
   sendSessionMessage,
   setSessionArchived,
@@ -13,6 +15,7 @@ import { ACTIVE_TURN_STATUSES } from '../../api/types'
 import { ErrorState, LoadingState } from '../../components/AsyncState'
 import { ChatStream } from './ChatStream'
 import { EvidencePanel } from './EvidencePanel'
+import { ApprovalCard } from './ApprovalCard'
 import { SessionIndex } from './SessionIndex'
 import { useSessionEventStream } from './useSessionEventStream'
 
@@ -62,6 +65,40 @@ export function SessionPage() {
       ])
     },
   })
+  const approvalMutation = useMutation({
+    mutationFn: (decision: 'APPROVE' | 'DENY') => {
+      const turn = sessionQuery.data?.latest_turn
+      const pending = turn?.pending_approval
+      if (!turn || !pending) throw new Error('没有待审批请求')
+      return decideSessionApproval(sessionId, pending.approval_id, {
+        decision,
+        expected_turn_version: turn.version,
+        reason: decision === 'APPROVE' ? 'operator approved' : 'operator denied',
+      })
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['session', sessionId] }),
+        queryClient.invalidateQueries({ queryKey: ['session-events', sessionId] }),
+      ])
+    },
+  })
+  const cancelMutation = useMutation({
+    mutationFn: () => {
+      const turn = sessionQuery.data?.latest_turn
+      if (!turn) throw new Error('没有活动 Turn')
+      return cancelSessionTurn(sessionId, turn.id, {
+        expected_turn_version: turn.version,
+        reason: 'operator_cancelled',
+      })
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['session', sessionId] }),
+        queryClient.invalidateQueries({ queryKey: ['session-events', sessionId] }),
+      ])
+    },
+  })
 
   const lastEventType = stream.events.at(-1)?.type
   useEffect(() => {
@@ -102,6 +139,15 @@ export function SessionPage() {
           streamState={stream.streamState}
         />
         <form onSubmit={submit} className="border-t border-[#31414b]/80 bg-[#111920] p-3 sm:p-4">
+          {session.latest_turn?.pending_approval ? (
+            <div className="mb-3">
+              <ApprovalCard
+                turn={session.latest_turn}
+                busy={approvalMutation.isPending}
+                onDecision={(decision) => approvalMutation.mutate(decision)}
+              />
+            </div>
+          ) : null}
           {session.status === 'ARCHIVED' ? (
             <p className="mb-3 text-xs text-[#e0a15c]">
               会话已归档。重新打开后可继续发送消息。
@@ -154,6 +200,12 @@ export function SessionPage() {
           events={stream.events}
           archiving={archiveMutation.isPending}
           onToggleArchive={() => archiveMutation.mutate()}
+          canCancel={
+            session.latest_turn !== null &&
+            ACTIVE_TURN_STATUSES.has(session.latest_turn.status)
+          }
+          cancelling={cancelMutation.isPending}
+          onCancel={() => cancelMutation.mutate()}
         />
       </div>
     </div>

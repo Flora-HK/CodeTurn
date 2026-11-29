@@ -55,6 +55,15 @@ export type TurnResponse = {
   last_event_sequence: number
   budget: Budget
   budget_usage: BudgetUsage
+  pending_approval: {
+    approval_id: string
+    tool_call_id: string
+    tool_name: string
+    arguments_digest: string
+    arguments_preview: Record<string, unknown>
+    reason: string
+    requested_at: string
+  } | null
   outcome: Record<string, unknown> | null
   failure_code: string | null
   version: number

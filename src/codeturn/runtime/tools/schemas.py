@@ -77,3 +77,26 @@ class GitDiffArguments(DomainModel):
 class GitDiffResult(ToolResultBase):
     diff: str = Field(max_length=200_000)
     changed_files: int = Field(ge=0)
+
+
+class ApplyPatchArguments(DomainModel):
+    unified_diff: str = Field(min_length=1, max_length=200_000)
+
+
+class ApplyPatchResult(ToolResultBase):
+    changed_paths: tuple[str, ...] = Field(default=(), max_length=1000)
+    patch_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    bytes_applied: int = Field(ge=0)
+
+
+class RunTestsArguments(DomainModel):
+    targets: tuple[str, ...] = Field(default=(), max_length=16)
+    timeout_seconds: int = Field(default=300, ge=1, le=600)
+
+
+class RunTestsResult(ToolResultBase):
+    command: tuple[str, ...] = Field(min_length=1, max_length=64)
+    exit_code: int
+    timed_out: bool
+    tests_passed: int | None = Field(default=None, ge=0)
+    tests_failed: int | None = Field(default=None, ge=0)

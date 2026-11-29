@@ -102,6 +102,35 @@ export function sendSessionMessage(
   })
 }
 
+export function decideSessionApproval(
+  sessionId: string,
+  approvalId: string,
+  input: {
+    decision: 'APPROVE' | 'DENY'
+    expected_turn_version: number
+    reason: string
+  },
+): Promise<{
+  id: string
+  status: string
+}> {
+  return request(`/sessions/${sessionId}/approvals/${approvalId}`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function cancelSessionTurn(
+  sessionId: string,
+  turnId: string,
+  input: { expected_turn_version: number; reason: string },
+): Promise<{ id: string; status: string }> {
+  return request(`/sessions/${sessionId}/turns/${turnId}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
 export function listSessionEvents(
   sessionId: string,
   afterSequence = 0,

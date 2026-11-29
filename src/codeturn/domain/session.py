@@ -1,10 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, computed_field, model_validator
 
 from codeturn.domain.base import DomainModel
-from codeturn.domain.enums import SessionMode, SessionStatus
+from codeturn.domain.enums import Capability, SessionMode, SessionStatus
 from codeturn.domain.errors import InvalidTransition
 from codeturn.domain.workspace import WorkspaceRef
 
@@ -49,6 +49,11 @@ class AgentSession(DomainModel):
             if self.base_commit != self.workspace_ref.base_commit:
                 raise ValueError("session and workspace base commits must match")
         return self
+
+    @computed_field
+    @property
+    def capability(self) -> Capability:
+        return Capability.EDIT if self.mode is SessionMode.PROJECT else Capability.CHAT
 
 
 def create_chat_session(*, session_id: UUID, title: str, created_at: datetime) -> AgentSession:

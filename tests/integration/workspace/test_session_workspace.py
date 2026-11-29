@@ -6,9 +6,14 @@ from uuid import UUID
 
 import pytest
 
+from codeturn.adapters.tools.git import WorkspaceGitHandlers
 from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
+from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.enums import WorkspaceState
+from codeturn.domain.errors import WorkspaceEscape
+from codeturn.domain.tooling import ToolExecutionScope
 from codeturn.domain.workspace import WorkspaceSpec
+from codeturn.runtime.tools.schemas import ApplyPatchArguments
 
 pytestmark = pytest.mark.integration
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
@@ -80,5 +85,70 @@ def test_workspace_creates_snapshot_removes_origin_and_reuses_handle(
         assert (handle.repo_root / "module.py").read_text(encoding="utf-8") == "VALUE = 1\n"
         assert (source / "module.py").read_text(encoding="utf-8") == "VALUE = 1\n"
         assert git(source, "rev-parse", "HEAD") == commit
+
+    asyncio.run(scenario())
+
+
+class ArtifactStub:
+    async def put(self, **values):
+        content = values["content"]
+        return ArtifactRef(
+            artifact_id=UUID(int=88_001),
+            session_id=values["session_id"],
+            turn_id=values["turn_id"],
+            kind=values["kind"],
+            media_type=values["media_type"],
+            size_bytes=len(content),
+            sha256="0" * 64,
+            storage_ref="stub.bin",
+            created_at=NOW,
+        )
+
+    async def get(self, artifact):
+        _ = artifact
+        return b""
+
+    async def list(self, session_id):
+        _ = session_id
+        return ()
+
+
+def test_apply_patch_rejects_path_escape(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        sources = tmp_path / "sources"
+        sources.mkdir()
+        source = sources / "demo"
+        commit = make_repo(source)
+        runtime = LocalWorkspaceRuntime(
+            allowed_root=sources,
+            workspace_root=tmp_path / "workspaces",
+            clock=lambda: NOW,
+            id_factory=ids(),
+        )
+        workspace = await runtime.create(
+            WorkspaceSpec(repository_ref="local:demo", base_commit=commit)
+        )
+        handler = WorkspaceGitHandlers(
+            handles=runtime.handles,
+            artifacts=ArtifactStub(),  # pyright: ignore[reportArgumentType]
+        )
+        scope = ToolExecutionScope(
+            session_id=UUID(int=88_002),
+            turn_id=UUID(int=88_003),
+            tool_call_id=UUID(int=88_004),
+            workspace_ref=workspace,
+        )
+        patch = (
+            "diff --git a/../outside.py b/../outside.py\n"
+            "--- a/../outside.py\n"
+            "+++ b/../outside.py\n"
+            "@@ -0,0 +1 @@\n"
+            "+escaped\n"
+        )
+        with pytest.raises(WorkspaceEscape):
+            await handler.apply_patch(
+                ApplyPatchArguments(unified_diff=patch),
+                scope,
+            )
 
     asyncio.run(scenario())

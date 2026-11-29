@@ -46,6 +46,11 @@ def turn_response(turn: AgentTurn) -> TurnResponse:
         last_event_sequence=turn.last_event_sequence,
         budget=turn.budget,
         budget_usage=turn.budget_usage,
+        pending_approval=(
+            turn.pending_approval.model_dump(mode="json")
+            if turn.pending_approval is not None
+            else None
+        ),
         outcome=turn.outcome.model_dump(mode="json") if turn.outcome is not None else None,
         failure_code=turn.failure_code,
         version=turn.version,
@@ -82,6 +87,13 @@ def session_detail_response(
 
 
 def event_response(event: SessionEvent) -> EventResponse:
+    payload = event.payload
+    if event.type.value == "DECISION_RECORDED":
+        payload = {
+            key: value
+            for key, value in payload.items()
+            if key != "arguments"
+        }
     return EventResponse(
         event_id=event.event_id,
         session_id=event.session_id,
@@ -91,7 +103,7 @@ def event_response(event: SessionEvent) -> EventResponse:
         type=event.type,
         schema_version=event.schema_version,
         created_at=event.created_at,
-        payload=event.payload,
+        payload=payload,
         causation_id=event.causation_id,
         correlation_id=event.correlation_id,
     )

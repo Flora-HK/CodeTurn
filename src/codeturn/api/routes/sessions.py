@@ -12,6 +12,8 @@ from codeturn.api.projections import (
     turn_response,
 )
 from codeturn.api.schemas import (
+    ApprovalDecisionRequest,
+    CancelTurnRequest,
     CreateSessionRequest,
     EventResponse,
     ExpectedVersionRequest,
@@ -19,6 +21,7 @@ from codeturn.api.schemas import (
     SendMessageResponse,
     SessionDetailResponse,
     SessionResponse,
+    TurnResponse,
 )
 from codeturn.api.streaming import SessionEventStreamer
 from codeturn.application.session_service import SessionService
@@ -120,6 +123,58 @@ async def unarchive_session(
         idempotency_key=_key(idempotency_key),
     )
     return session_response(session)
+
+
+@router.post(
+    "/{session_id}/turns/{turn_id}/cancel",
+    response_model=TurnResponse,
+)
+async def cancel_turn(
+    session_id: UUID,
+    turn_id: UUID,
+    body: CancelTurnRequest,
+    request: Request,
+    idempotency_key: IdempotencyHeader = None,
+):
+    turn = await _service(request).cancel_turn(
+        session_id,
+        turn_id,
+        expected_turn_version=body.expected_turn_version,
+        reason=body.reason,
+        idempotency_key=_key(idempotency_key),
+    )
+    return turn_response(turn)
+
+
+@router.post(
+    "/{session_id}/approvals/{approval_id}",
+    status_code=202,
+    response_model=TurnResponse,
+)
+async def decide_approval(
+    session_id: UUID,
+    approval_id: UUID,
+    body: ApprovalDecisionRequest,
+    request: Request,
+    idempotency_key: IdempotencyHeader = None,
+) -> JSONResponse:
+    session = await _service(request).get_session(session_id)
+    turn_id = session.active_turn_id
+    if turn_id is None:
+        raise ValueError("session has no active turn")
+    turn = await _service(request).decide_approval(
+        session_id,
+        turn_id,
+        approval_id,
+        decision=body.decision,
+        expected_turn_version=body.expected_turn_version,
+        reason=body.reason,
+        idempotency_key=_key(idempotency_key),
+    )
+    return JSONResponse(
+        status_code=202,
+        content=turn_response(turn).model_dump(mode="json"),
+    )
 
 
 @router.get("/{session_id}/events", response_model=list[EventResponse])

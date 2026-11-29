@@ -9,12 +9,16 @@ from fastapi import FastAPI
 
 from codeturn.adapters.artifacts.local import LocalArtifactWriter
 from codeturn.adapters.database.artifact_store import PostgresArtifactStore
+from codeturn.adapters.database.checkpoint_store import PostgresCheckpointStore
 from codeturn.adapters.database.engine import create_database_engine, create_session_factory
 from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.model.mock import DemoModelProvider, ScriptedModelProvider
 from codeturn.adapters.model.openai_compatible import OpenAICompatibleProvider
+from codeturn.adapters.sandbox.docker import DockerSandboxProvider, SandboxLimits
+from codeturn.adapters.sandbox.policy import TestCommandPolicy
 from codeturn.adapters.tools.files import WorkspaceFileHandlers
 from codeturn.adapters.tools.git import WorkspaceGitHandlers
+from codeturn.adapters.tools.tests import WorkspaceTestHandlers
 from codeturn.adapters.tools.wiring import build_workspace_tool_handlers
 from codeturn.adapters.workspace.handles import WorkspaceHandleStore
 from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
@@ -44,6 +48,7 @@ def build_application_services(
     workspace_runtime = None
     tool_runtime = None
     artifact_store = None
+    checkpoint_store = None
     if (
         settings.allowed_workspace_root is not None
         and settings.workspace_root is not None
@@ -65,10 +70,31 @@ def build_application_services(
             ),
             session_factory=sessions,
         )
+        checkpoint_store = PostgresCheckpointStore(sessions)
         files = WorkspaceFileHandlers(handles)
         git = WorkspaceGitHandlers(handles=handles, artifacts=artifact_store)
+        sandbox = DockerSandboxProvider(
+            handles=handles,
+            artifacts=artifact_store,
+            image="repairpilot-sandbox:py314-v1",
+            limits=SandboxLimits(
+                cpu=1.0,
+                memory_bytes=512 * 1024 * 1024,
+                pids=64,
+                max_file_bytes=1_048_576,
+                max_open_files=128,
+            ),
+        )
+        tests = WorkspaceTestHandlers(
+            sandbox=sandbox,
+            policy=TestCommandPolicy(),
+        )
         tool_runtime = ToolRuntime(
-            handlers=build_workspace_tool_handlers(files=files, git=git)
+            handlers=build_workspace_tool_handlers(
+                files=files,
+                git=git,
+                tests=tests,
+            )
         )
     service = SessionService(
         repository=repository,
@@ -79,6 +105,7 @@ def build_application_services(
         workspace_runtime=workspace_runtime,
         tool_runtime=tool_runtime,
         artifact_store=artifact_store,
+        checkpoint_store=checkpoint_store,
     )
 
     async def dispose() -> None:

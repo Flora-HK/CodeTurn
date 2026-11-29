@@ -7,8 +7,15 @@ from uuid import UUID, uuid4
 
 from codeturn.application.errors import IdempotencyKeyInvalid
 from codeturn.domain.artifacts import ArtifactRef
-from codeturn.domain.enums import EventType, SessionMode, SessionStatus, TurnStatus
-from codeturn.domain.errors import SessionNotFound, VersionConflict
+from codeturn.domain.checkpoint import TurnCheckpoint
+from codeturn.domain.enums import (
+    ApprovalDecision,
+    EventType,
+    SessionMode,
+    SessionStatus,
+    TurnStatus,
+)
+from codeturn.domain.errors import SessionNotFound, TurnNotFound, VersionConflict
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import UserMessage
 from codeturn.domain.session import (
@@ -20,6 +27,7 @@ from codeturn.domain.session import (
 from codeturn.domain.turn import AgentTurn, new_turn, transition_turn
 from codeturn.domain.workspace import WorkspaceSpec
 from codeturn.ports.artifact_store import ArtifactStore
+from codeturn.ports.checkpoint_store import CheckpointStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
 from codeturn.ports.workspace_runtime import WorkspaceRuntime
@@ -45,6 +53,7 @@ class SessionService:
         workspace_runtime: WorkspaceRuntime | None = None,
         tool_runtime: ToolRuntime | None = None,
         artifact_store: ArtifactStore | None = None,
+        checkpoint_store: CheckpointStore | None = None,
     ) -> None:
         self._repository = repository
         self._provider = provider
@@ -54,15 +63,19 @@ class SessionService:
         self._workspace_runtime = workspace_runtime
         self._tool_runtime = tool_runtime
         self._artifact_store = artifact_store
+        self._checkpoint_store = checkpoint_store
         self._turn_runner = TurnRunner(
             repository=repository,
             provider=provider,
             clock=clock,
             id_factory=id_factory,
             tool_runtime=tool_runtime,
+            is_cancelled=self._cancellation_requested,
+            checkpoint_store=checkpoint_store,
         )
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
         self._idempotent: dict[str, tuple[str, object]] = {}
+        self._cancel_requested: set[UUID] = set()
 
     async def create_session(
         self,
@@ -260,6 +273,130 @@ class SessionService:
         await self.get_session(session_id)
         return await self._repository.list_turns(session_id)
 
+    async def get_turn(self, turn_id: UUID) -> AgentTurn:
+        turn = await self._repository.get_turn(turn_id)
+        if turn is None:
+            raise TurnNotFound("turn was not found")
+        return turn
+
+    async def decide_approval(
+        self,
+        session_id: UUID,
+        turn_id: UUID,
+        approval_id: UUID,
+        *,
+        decision: ApprovalDecision,
+        expected_turn_version: int,
+        reason: str,
+        idempotency_key: str,
+    ) -> AgentTurn:
+        request_hash = self._request_hash(
+            {
+                "session_id": str(session_id),
+                "turn_id": str(turn_id),
+                "approval_id": str(approval_id),
+                "decision": decision.value,
+                "expected_turn_version": expected_turn_version,
+                "reason": reason,
+            }
+        )
+        cached = self._replay("DECIDE_APPROVAL", idempotency_key, request_hash)
+        if isinstance(cached, AgentTurn):
+            return await self.get_turn(cached.id)
+        session = await self.get_session(session_id)
+        turn = await self.get_turn(turn_id)
+        if turn.version != expected_turn_version:
+            raise VersionConflict("turn version conflict")
+        if (
+            turn.status is not TurnStatus.WAITING_APPROVAL
+            or turn.pending_approval is None
+            or turn.pending_approval.approval_id != approval_id
+        ):
+            raise VersionConflict("approval request is not pending")
+        self._remember("DECIDE_APPROVAL", idempotency_key, request_hash, turn)
+        if session_id not in self._scheduled:
+            self._scheduled[session_id] = asyncio.create_task(
+                self._execute_approval(
+                    session,
+                    turn,
+                    decision=decision,
+                    reason=reason,
+                )
+            )
+        return turn
+
+    async def cancel_turn(
+        self,
+        session_id: UUID,
+        turn_id: UUID,
+        *,
+        expected_turn_version: int,
+        reason: str,
+        idempotency_key: str,
+    ) -> AgentTurn:
+        request_hash = self._request_hash(
+            {
+                "session_id": str(session_id),
+                "turn_id": str(turn_id),
+                "expected_turn_version": expected_turn_version,
+                "reason": reason,
+            }
+        )
+        cached = self._replay("CANCEL_TURN", idempotency_key, request_hash)
+        if isinstance(cached, AgentTurn):
+            return await self.get_turn(cached.id)
+        session = await self.get_session(session_id)
+        turn = await self.get_turn(turn_id)
+        if turn.session_id != session_id:
+            raise VersionConflict("turn does not belong to session")
+        if turn.version != expected_turn_version:
+            raise VersionConflict("turn version conflict")
+        if turn.status in {
+            TurnStatus.COMPLETED,
+            TurnStatus.FAILED,
+            TurnStatus.CANCELLED,
+        }:
+            return turn
+        if turn.status is TurnStatus.RUNNING:
+            self._cancel_requested.add(turn.id)
+            self._remember("CANCEL_TURN", idempotency_key, request_hash, turn)
+            return turn
+        cancelled = transition_turn(
+            turn,
+            TurnStatus.CANCELLED,
+            at=self._clock(),
+            expected_version=turn.version,
+        )
+        sequence = session.last_event_sequence + 1
+        cancelled = cancelled.model_copy(update={"last_event_sequence": sequence})
+        active_turn_id = (
+            None if session.active_turn_id == turn.id else session.active_turn_id
+        )
+        updated_session = session.model_copy(
+            update={
+                "active_turn_id": active_turn_id,
+                "last_event_sequence": sequence,
+                "updated_at": self._clock(),
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session_id,
+            turn_id=turn.id,
+            sequence=sequence,
+            type=EventType.TURN_CANCELLED,
+            created_at=self._clock(),
+            payload={"reason": reason, "cancelled_by": "operator"},
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=session.last_event_sequence,
+            session=updated_session,
+            turn=cancelled,
+        )
+        self._remember("CANCEL_TURN", idempotency_key, request_hash, cancelled)
+        return cancelled
+
     async def list_artifacts(self, session_id: UUID) -> tuple[ArtifactRef, ...]:
         await self.get_session(session_id)
         if self._artifact_store is None:
@@ -407,6 +544,12 @@ class SessionService:
                     turn=running,
                 )
                 final_turn = await self._turn_runner.run(updated_session, running)
+                if final_turn.status in {
+                    TurnStatus.COMPLETED,
+                    TurnStatus.FAILED,
+                    TurnStatus.CANCELLED,
+                }:
+                    await self._finalize_workspace(session_id, final_turn)
                 if final_turn.status not in {
                     TurnStatus.COMPLETED,
                     TurnStatus.FAILED,
@@ -415,6 +558,111 @@ class SessionService:
                     return
         finally:
             self._scheduled.pop(session_id, None)
+
+    async def _execute_approval(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        *,
+        decision: ApprovalDecision,
+        reason: str,
+    ) -> None:
+        try:
+            final_turn = await self._turn_runner.resume_after_approval(
+                session,
+                turn,
+                decision=decision,
+                reason=reason,
+            )
+            if final_turn.status in {
+                TurnStatus.COMPLETED,
+                TurnStatus.FAILED,
+                TurnStatus.CANCELLED,
+            }:
+                await self._finalize_workspace(session.id, final_turn)
+        finally:
+            self._scheduled.pop(session.id, None)
+            turns = await self._repository.list_turns(session.id)
+            if any(turn.status is TurnStatus.QUEUED for turn in turns):
+                self._schedule(session.id)
+
+    async def _finalize_workspace(
+        self,
+        session_id: UUID,
+        turn: AgentTurn,
+    ) -> None:
+        session = await self.get_session(session_id)
+        if (
+            session.mode is not SessionMode.PROJECT
+            or session.workspace_ref is None
+            or self._workspace_runtime is None
+            or turn.status
+            not in {TurnStatus.COMPLETED, TurnStatus.FAILED, TurnStatus.CANCELLED}
+        ):
+            return
+        result_commit = await self._workspace_runtime.commit(session.workspace_ref)
+        turn = turn.model_copy(
+            update={
+                "result_commit": result_commit,
+                "updated_at": self._clock(),
+            }
+        )
+        sequence = session.last_event_sequence + 1
+        turn = turn.model_copy(update={"last_event_sequence": sequence})
+        updated_session = session.model_copy(
+            update={
+                "last_event_sequence": sequence,
+                "updated_at": self._clock(),
+            }
+        )
+        checkpoint_id: UUID | None = None
+        if self._checkpoint_store is not None:
+            events = await self._repository.list_events(session_id)
+            completed_tool_call_ids = tuple(
+                {
+                    UUID(str(event.payload["tool_call_id"]))
+                    for event in events
+                    if event.type is EventType.OBSERVATION_RECORDED
+                    and event.payload.get("tool_call_id")
+                }
+            )
+            checkpoint = TurnCheckpoint(
+                checkpoint_id=self._id_factory(),
+                session_id=session_id,
+                turn_id=turn.id,
+                version=sequence,
+                last_event_sequence=session.last_event_sequence,
+                next_step=turn.current_step,
+                completed_tool_call_ids=completed_tool_call_ids,
+                workspace_ref=session.workspace_ref,
+                created_at=self._clock(),
+            )
+            await self._checkpoint_store.save(checkpoint)
+            checkpoint_id = checkpoint.checkpoint_id
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session_id,
+            turn_id=turn.id,
+            sequence=sequence,
+            type=EventType.CHECKPOINT_SAVED,
+            created_at=self._clock(),
+            payload={
+                "turn_id": str(turn.id),
+                "result_commit": result_commit,
+                "checkpoint_id": (
+                    str(checkpoint_id) if checkpoint_id is not None else None
+                ),
+            },
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=session.last_event_sequence,
+            session=updated_session,
+            turn=turn,
+        )
+
+    def _cancellation_requested(self, turn_id: UUID) -> bool:
+        return turn_id in self._cancel_requested
 
     def _request_hash(self, payload: dict[str, object]) -> str:
         encoded = json.dumps(

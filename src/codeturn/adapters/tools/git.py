@@ -1,4 +1,7 @@
 import asyncio
+import hashlib
+import shlex
+import tempfile
 from pathlib import Path
 
 from codeturn.adapters.workspace.handles import WorkspaceHandleStore
@@ -8,7 +11,12 @@ from codeturn.domain.enums import ArtifactKind
 from codeturn.domain.errors import WorkspaceEscape
 from codeturn.domain.tooling import ToolExecutionScope
 from codeturn.ports.artifact_store import ArtifactStore
-from codeturn.runtime.tools.schemas import GitDiffArguments, GitDiffResult
+from codeturn.runtime.tools.schemas import (
+    ApplyPatchArguments,
+    ApplyPatchResult,
+    GitDiffArguments,
+    GitDiffResult,
+)
 
 _MAX_DIFF_CHARS = 200_000
 
@@ -65,6 +73,74 @@ class WorkspaceGitHandlers:
             truncated=truncated,
             artifact_ids=(artifact.artifact_id,),
             made_progress=changed > 0,
+        )
+
+    async def apply_patch(
+        self,
+        arguments: DomainModel,
+        scope: ToolExecutionScope,
+    ) -> ApplyPatchResult:
+        if not isinstance(arguments, ApplyPatchArguments) or scope.workspace_ref is None:
+            raise WorkspaceEscape("workspace is unavailable")
+        handle = self._handles.get(scope.workspace_ref.workspace_id)
+        guard = WorkspacePathGuard(handle.repo_root, scope.allowed_paths)
+        diff = arguments.unified_diff
+        if not diff.endswith("\n"):
+            diff += "\n"
+        paths = _patch_paths(diff)
+        for path in paths:
+            guard.resolve_for_write(path)
+        payload = diff.encode("utf-8")
+        temporary: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=handle.temp_root,
+                prefix="codeturn-patch-",
+                suffix=".diff",
+                delete=False,
+            ) as file:
+                file.write(payload)
+                temporary = Path(file.name)
+            check_code, _, _ = await _run_git(
+                handle.repo_root,
+                (
+                    "apply",
+                    "--check",
+                    "--ignore-whitespace",
+                    "--whitespace=nowarn",
+                    str(temporary),
+                ),
+            )
+            if check_code != 0:
+                raise WorkspaceEscape("patch does not apply")
+            apply_code, _, _ = await _run_git(
+                handle.repo_root,
+                (
+                    "apply",
+                    "--ignore-whitespace",
+                    "--whitespace=nowarn",
+                    str(temporary),
+                ),
+            )
+            if apply_code != 0:
+                raise WorkspaceEscape("patch could not be applied")
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        artifact = await self._artifacts.put(
+            session_id=scope.session_id,
+            turn_id=scope.turn_id,
+            kind=ArtifactKind.PATCH,
+            media_type="text/x-diff; charset=utf-8",
+            content=payload,
+        )
+        return ApplyPatchResult(
+            summary=f"applied patch to {len(paths)} files",
+            changed_paths=paths,
+            patch_sha256=hashlib.sha256(payload).hexdigest(),
+            bytes_applied=len(payload),
+            artifact_ids=(artifact.artifact_id,),
+            made_progress=True,
         )
 
     async def _untracked_diff(
@@ -124,3 +200,35 @@ async def _run_git(
         await process.communicate()
         raise
     return process.returncode or 0, stdout, stderr
+
+
+def _patch_paths(patch: str) -> tuple[str, ...]:
+    paths: list[str] = []
+    for line in patch.splitlines():
+        values: list[str] = []
+        if line.startswith("diff --git "):
+            try:
+                values = shlex.split(line.removeprefix("diff --git "))
+            except ValueError as exc:
+                raise WorkspaceEscape("patch header is invalid") from exc
+        elif line.startswith("--- ") or line.startswith("+++ "):
+            values = [line[4:].split("\t", maxsplit=1)[0].strip()]
+        for value in values:
+            if value == "/dev/null":
+                continue
+            if value.startswith(("a/", "b/")):
+                value = value[2:]
+            if (
+                not value
+                or "\x00" in value
+                or value.startswith("/")
+                or "\\" in value
+                or ":" in value
+                or any(part in {"", ".."} for part in value.split("/"))
+            ):
+                raise WorkspaceEscape("patch path is invalid")
+            if value not in paths:
+                paths.append(value)
+    if not paths:
+        raise ValueError("patch does not contain a file path")
+    return tuple(paths)

@@ -25,6 +25,7 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_sessions",
         "agent_turns",
         "agent_messages",
+        "agent_checkpoints",
         "agent_events",
         "agent_artifacts",
     } & asyncio.run(table_names())
@@ -33,6 +34,7 @@ def test_initial_migration_upgrades_and_downgrades() -> None:
         "agent_sessions",
         "agent_turns",
         "agent_messages",
+        "agent_checkpoints",
         "agent_events",
         "agent_artifacts",
     } <= asyncio.run(table_names())

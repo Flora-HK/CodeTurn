@@ -51,6 +51,17 @@ class ToolEvidence(DomainModel):
     recorded_at: datetime
 
 
+class CommandResult(DomainModel):
+    exit_code: int
+    timed_out: bool
+    duration_ms: int = Field(ge=0)
+    stdout_summary: str = Field(default="", max_length=8000)
+    stderr_summary: str = Field(default="", max_length=8000)
+    truncated: bool = False
+    stdout_artifact_id: UUID | None = None
+    stderr_artifact_id: UUID | None = None
+
+
 def arguments_digest(arguments: dict[str, Any]) -> str:
     canonical = json.dumps(
         arguments,

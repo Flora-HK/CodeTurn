@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from codeturn.domain.budgets import BudgetUsage, TurnBudget
 from codeturn.domain.enums import (
+    ApprovalDecision,
     ArtifactKind,
     EventType,
     MessageRole,
@@ -52,6 +53,17 @@ class ExpectedVersionRequest(ApiModel):
     expected_session_version: int = Field(gt=0)
 
 
+class CancelTurnRequest(ApiModel):
+    expected_turn_version: int = Field(gt=0)
+    reason: str = Field(default="operator_cancelled", min_length=1, max_length=8000)
+
+
+class ApprovalDecisionRequest(ApiModel):
+    decision: ApprovalDecision
+    expected_turn_version: int = Field(gt=0)
+    reason: str = Field(min_length=1, max_length=8000)
+
+
 class SessionResponse(ApiModel):
     id: UUID
     mode: SessionMode
@@ -80,6 +92,7 @@ class TurnResponse(ApiModel):
     last_event_sequence: int
     budget: TurnBudget
     budget_usage: BudgetUsage
+    pending_approval: dict[str, Any] | None
     outcome: dict[str, Any] | None
     failure_code: str | None
     version: int
