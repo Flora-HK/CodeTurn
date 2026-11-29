@@ -1,3 +1,4 @@
+from pathlib import PurePosixPath
 from typing import Annotated, cast
 from uuid import UUID
 
@@ -35,6 +36,11 @@ async def create_session(
     session = await _service(request).create_session(
         mode=body.mode.value,
         title=body.title,
+        repository_ref=_repository_ref(body.repository_path),
+        base_commit=body.base_commit,
+        test_command=body.test_command,
+        allowed_paths=body.allowed_paths,
+        provider_profile=body.provider_profile,
         idempotency_key=_key(idempotency_key),
     )
     return JSONResponse(
@@ -171,3 +177,19 @@ def _key(value: str | None) -> str:
     if value is None:
         raise ValueError("Idempotency-Key header is required")
     return value
+
+
+def _repository_ref(repository_path: str | None) -> str | None:
+    if repository_path is None:
+        return None
+    if (
+        repository_path.startswith(("/", "\\"))
+        or "\\" in repository_path
+        or ":" in repository_path
+        or "\x00" in repository_path
+    ):
+        raise ValueError("repository_path must be a relative POSIX path")
+    path = PurePosixPath(repository_path)
+    if not path.parts or any(part in {"", ".", ".."} for part in path.parts):
+        raise ValueError("repository_path must be a relative POSIX path")
+    return f"local:{path.as_posix()}"

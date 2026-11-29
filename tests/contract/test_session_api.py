@@ -2,16 +2,30 @@ import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from codeturn.adapters.model.mock import ScriptedModelProvider
 from codeturn.api.app import create_app
+from codeturn.api.schemas import SendMessageRequest
 from codeturn.application.event_projection import InMemorySessionRepository
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings
 from codeturn.domain.model import ModelResponse
 
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
+
+
+def test_project_binding_cannot_change_through_a_message() -> None:
+    with pytest.raises(ValidationError):
+        SendMessageRequest.model_validate(
+            {
+                "content": "Switch repositories",
+                "expected_session_version": 1,
+                "repository_path": "another-repository",
+            }
+        )
 
 
 class Clock:

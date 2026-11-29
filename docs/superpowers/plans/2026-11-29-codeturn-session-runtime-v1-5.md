@@ -281,27 +281,27 @@
 - Consumes: Slice 1 的 Session/Turn/Event/SSE；当前 `LocalWorkspaceProvider`、`WorkspacePathGuard` 和只读文件 Handler 的机制。
 - Produces: `WorkspaceRuntime.create/attach/destroy`；Project Session 创建；只读 Tool Provider；ToolStarted/ToolFinished/Observation Event 与 Tool Trace 投影。
 
-- [ ] **Step 1: 写 Workspace 和权限失败测试**
+- [x] **Step 1: 写 Workspace 和权限失败测试**
   添加 `test_project_session_creates_snapshot_and_removes_origin`、`test_second_turn_reuses_same_workspace`、`test_project_session_cannot_switch_repository`、`test_absolute_unc_ads_and_symlink_paths_are_rejected`、`test_source_repository_remains_unchanged`。
   Run: `.\.venv\Scripts\python.exe -m pytest tests/unit/adapters/workspace tests/integration/workspace/test_session_workspace.py -q`
   Expected: FAIL，因为 Workspace 仍是 Run 生命周期且 Tool Runtime 仍接收 `AgentRun`。
 
-- [ ] **Step 2: 迁移 Workspace 到 Session**
+- [x] **Step 2: 迁移 Workspace 到 Session**
   创建 Snapshot 后持久化 Session Workspace Ref；第二个 Turn 只 attach，不重建；Session 归档不销毁；来源仓库通过 Commit 和工作树哈希验证完全不变。
 
-- [ ] **Step 3: 迁移只读工具到 Turn/Step 范围**
+- [x] **Step 3: 迁移只读工具到 Turn/Step 范围**
   将 Tool Handler 输入改为 Session execution scope、Tool Call ID 和 Turn constraints；保留严格 Schema 与路径守卫。`read_file`、`search_code`、`list_files` 只读允许，`git_diff` 作为 REVIEW 证据。
 
-- [ ] **Step 4: 完成多 Step 分析对话**
+- [x] **Step 4: 完成多 Step 分析对话**
   Mock 场景依次调用 `list_files`、`search_code`、`read_file`、`git_diff`，最后 `RESPOND`。下一 Turn 使用同一 Workspace，并能引用上一轮 Observation 摘要。
 
-- [ ] **Step 5: 接通 Tool Trace 和 Diff UI**
+- [x] **Step 5: 接通 Tool Trace 和 Diff UI**
   中间流显示工具卡片；右侧 Changes/Trace 显示参数摘要、状态、耗时和 Artifact；刷新后由 Event 重建。
 
-- [ ] **Step 6: 运行真实 Workspace、API 和前端边界**
+- [x] **Step 6: 运行真实 Workspace、API 和前端边界**
   用临时 Git 仓库验证 origin 移除、跨 Turn commit 一致、原仓库不变；运行 Python/Contract/Component、PostgreSQL Session API、Vitest 和 Playwright 分析场景。
 
-- [ ] **Step 7: 运行切片门禁并提交**
+- [x] **Step 7: 运行切片门禁并提交**
   Run: `.\.venv\Scripts\ruff.exe check src tests && .\.venv\Scripts\ty.exe check src\codeturn && .\.venv\Scripts\pyright.exe --pythonpath .\.venv\Scripts\python.exe src\codeturn && .\.venv\Scripts\lint-imports.exe`
   Commit: `[root] feat: 支持仓库会话与工具分析`
 

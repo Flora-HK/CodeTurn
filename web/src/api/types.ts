@@ -97,6 +97,17 @@ export type EventResponse = {
   correlation_id: string | null
 }
 
+export type ArtifactResponse = {
+  artifact_id: string
+  session_id: string
+  turn_id: string | null
+  kind: 'TOOL_OUTPUT' | 'TEST_LOG' | 'PATCH' | 'DIFF' | 'SUMMARY' | 'MODEL_OUTPUT'
+  media_type: string
+  size_bytes: number
+  sha256: string
+  created_at: string
+}
+
 export const ACTIVE_TURN_STATUSES: ReadonlySet<TurnStatus> = new Set([
   'QUEUED',
   'RUNNING',

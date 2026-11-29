@@ -70,6 +70,7 @@ def test_project_session_requires_repository_and_workspace() -> None:
         repository_ref="demo-repository",
         base_commit="a" * 40,
         workspace_ref=workspace(),
+        test_command=("python", "-m", "pytest", "-q"),
         created_at=NOW,
     )
     assert session.mode.value == "PROJECT"

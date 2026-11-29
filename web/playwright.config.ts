@@ -20,6 +20,11 @@ export default defineConfig({
         ...process.env,
         CODETURN_DATABASE_URL:
           'postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test',
+        CODETURN_ALLOWED_WORKSPACE_ROOT: 'E:/Projects',
+        CODETURN_WORKSPACE_ROOT:
+          'E:/Projects/codeturn-artifacts/e2e/workspaces',
+        CODETURN_ARTIFACT_ROOT:
+          'E:/Projects/codeturn-artifacts/e2e/artifacts',
       },
     },
     {

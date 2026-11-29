@@ -6,6 +6,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from codeturn.application.errors import IdempotencyKeyInvalid
+from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.enums import EventType, SessionMode, SessionStatus, TurnStatus
 from codeturn.domain.errors import SessionNotFound, VersionConflict
 from codeturn.domain.event import SessionEvent
@@ -17,9 +18,12 @@ from codeturn.domain.session import (
     transition_session,
 )
 from codeturn.domain.turn import AgentTurn, new_turn, transition_turn
-from codeturn.domain.workspace import WorkspaceRef
+from codeturn.domain.workspace import WorkspaceSpec
+from codeturn.ports.artifact_store import ArtifactStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
+from codeturn.ports.workspace_runtime import WorkspaceRuntime
+from codeturn.runtime.tools.registry import ToolRuntime
 from codeturn.runtime.turn_runner import TurnRunner
 
 
@@ -38,17 +42,24 @@ class SessionService:
         clock: Callable[[], datetime],
         id_factory: Callable[[], UUID] = uuid4,
         run_scheduled_turns: bool = False,
+        workspace_runtime: WorkspaceRuntime | None = None,
+        tool_runtime: ToolRuntime | None = None,
+        artifact_store: ArtifactStore | None = None,
     ) -> None:
         self._repository = repository
         self._provider = provider
         self._clock = clock
         self._id_factory = id_factory
         self._run_scheduled_turns = run_scheduled_turns
+        self._workspace_runtime = workspace_runtime
+        self._tool_runtime = tool_runtime
+        self._artifact_store = artifact_store
         self._turn_runner = TurnRunner(
             repository=repository,
             provider=provider,
             clock=clock,
             id_factory=id_factory,
+            tool_runtime=tool_runtime,
         )
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
         self._idempotent: dict[str, tuple[str, object]] = {}
@@ -60,7 +71,9 @@ class SessionService:
         title: str,
         repository_ref: str | None = None,
         base_commit: str | None = None,
-        workspace_ref: WorkspaceRef | None = None,
+        test_command: tuple[str, ...] = (),
+        allowed_paths: tuple[str, ...] = (),
+        provider_profile: str = "default",
         idempotency_key: str,
     ) -> AgentSession:
         request_hash = self._request_hash(
@@ -69,9 +82,9 @@ class SessionService:
                 "title": title,
                 "repository_ref": repository_ref,
                 "base_commit": base_commit,
-                "workspace_ref": (
-                    workspace_ref.model_dump(mode="json") if workspace_ref is not None else None
-                ),
+                "test_command": list(test_command),
+                "allowed_paths": list(allowed_paths),
+                "provider_profile": provider_profile,
             }
         )
         cached = self._replay("CREATE_SESSION", idempotency_key, request_hash)
@@ -84,16 +97,30 @@ class SessionService:
         if selected_mode is SessionMode.CHAT:
             session = create_chat_session(session_id=session_id, title=title, created_at=now)
         else:
-            if repository_ref is None or base_commit is None or workspace_ref is None:
-                raise ValueError("project session requires repository, commit and workspace")
-            session = create_project_session(
-                session_id=session_id,
-                title=title,
-                repository_ref=repository_ref,
-                base_commit=base_commit,
-                workspace_ref=workspace_ref,
-                created_at=now,
+            if repository_ref is None or self._workspace_runtime is None or not test_command:
+                raise ValueError("project session requires repository and workspace runtime")
+            workspace = await self._workspace_runtime.create(
+                WorkspaceSpec(
+                    repository_ref=repository_ref,
+                    base_commit=base_commit,
+                    allowed_paths=allowed_paths,
+                )
             )
+            try:
+                session = create_project_session(
+                    session_id=session_id,
+                    title=title,
+                    repository_ref=repository_ref,
+                    base_commit=workspace.base_commit,
+                    workspace_ref=workspace,
+                    test_command=test_command,
+                    allowed_paths=allowed_paths,
+                    provider_profile=provider_profile,
+                    created_at=now,
+                )
+            except Exception:
+                await self._workspace_runtime.destroy(workspace)
+                raise
         event = SessionEvent(
             event_id=self._id_factory(),
             session_id=session.id,
@@ -107,7 +134,12 @@ class SessionService:
             },
         )
         stored = session.model_copy(update={"last_event_sequence": 1})
-        await self._repository.create_session(stored, event)
+        try:
+            await self._repository.create_session(stored, event)
+        except Exception:
+            if stored.workspace_ref is not None and self._workspace_runtime is not None:
+                await self._workspace_runtime.destroy(stored.workspace_ref)
+            raise
         self._remember("CREATE_SESSION", idempotency_key, request_hash, stored)
         return stored
 
@@ -228,6 +260,32 @@ class SessionService:
         await self.get_session(session_id)
         return await self._repository.list_turns(session_id)
 
+    async def list_artifacts(self, session_id: UUID) -> tuple[ArtifactRef, ...]:
+        await self.get_session(session_id)
+        if self._artifact_store is None:
+            return ()
+        return await self._artifact_store.list(session_id)
+
+    async def read_artifact(
+        self,
+        session_id: UUID,
+        artifact_id: UUID,
+    ) -> tuple[ArtifactRef, bytes]:
+        await self.get_session(session_id)
+        if self._artifact_store is None:
+            raise SessionNotFound("artifact was not found")
+        artifact = next(
+            (
+                item
+                for item in await self._artifact_store.list(session_id)
+                if item.artifact_id == artifact_id
+            ),
+            None,
+        )
+        if artifact is None:
+            raise SessionNotFound("artifact was not found")
+        return artifact, await self._artifact_store.get(artifact)
+
     async def set_archived(
         self,
         session_id: UUID,
@@ -310,6 +368,14 @@ class SessionService:
                 session = await self.get_session(session_id)
                 if session.status is SessionStatus.ARCHIVED:
                     return
+                if session.mode is SessionMode.PROJECT:
+                    if session.workspace_ref is None or self._workspace_runtime is None:
+                        raise RuntimeError("project session workspace is unavailable")
+                    attached = await self._workspace_runtime.attach(session.workspace_ref)
+                    if attached.state.value != "READY":
+                        raise RuntimeError("project session workspace is unavailable")
+                    if attached != session.workspace_ref:
+                        session = session.model_copy(update={"workspace_ref": attached})
                 now = self._clock()
                 running = transition_turn(
                     queued,

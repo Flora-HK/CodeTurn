@@ -177,6 +177,9 @@ class PostgresSessionRepository:
                 if session.workspace_ref is not None
                 else None
             ),
+            "allowed_paths": list(session.allowed_paths),
+            "test_command": list(session.test_command),
+            "provider_profile": session.provider_profile,
             "status": session.status.value,
             "active_turn_id": session.active_turn_id,
             "session_context_artifact_id": session.session_context_artifact_id,
@@ -245,7 +248,7 @@ class PostgresSessionRepository:
         }
 
     @staticmethod
-    def _session_from_row(row: Mapping[str, Any]) -> AgentSession:
+    def _session_from_row(row: Mapping[Any, Any]) -> AgentSession:
         return AgentSession.model_validate(
             {
                 "id": row["id"],
@@ -258,6 +261,9 @@ class PostgresSessionRepository:
                     if row["workspace_ref"] is not None
                     else None
                 ),
+                "allowed_paths": tuple(row["allowed_paths"]),
+                "test_command": tuple(row["test_command"]),
+                "provider_profile": row["provider_profile"],
                 "status": row["status"],
                 "active_turn_id": row["active_turn_id"],
                 "session_context_artifact_id": row["session_context_artifact_id"],
@@ -269,7 +275,7 @@ class PostgresSessionRepository:
         )
 
     @staticmethod
-    def _turn_from_row(row: Mapping[str, Any]) -> AgentTurn:
+    def _turn_from_row(row: Mapping[Any, Any]) -> AgentTurn:
         return AgentTurn.model_validate(
             {
                 "id": row["id"],
@@ -294,7 +300,7 @@ class PostgresSessionRepository:
         )
 
     @staticmethod
-    def _message_from_row(row: Mapping[str, Any]) -> Message:
+    def _message_from_row(row: Mapping[Any, Any]) -> Message:
         values = {
             "message_id": row["message_id"],
             "session_id": row["session_id"],
@@ -308,7 +314,7 @@ class PostgresSessionRepository:
         return AssistantMessage.model_validate(values)
 
     @staticmethod
-    def _event_from_row(row: Mapping[str, Any]) -> SessionEvent:
+    def _event_from_row(row: Mapping[Any, Any]) -> SessionEvent:
         return SessionEvent(
             event_id=row["event_id"],
             session_id=row["session_id"],

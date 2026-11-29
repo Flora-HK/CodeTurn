@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from codeturn.domain.budgets import BudgetUsage, TurnBudget
 from codeturn.domain.enums import (
@@ -23,6 +23,24 @@ class ApiModel(BaseModel):
 class CreateSessionRequest(ApiModel):
     mode: SessionMode
     title: str = Field(min_length=1, max_length=200)
+    repository_path: str | None = Field(default=None, max_length=1024)
+    base_commit: str | None = Field(default=None, max_length=128)
+    allowed_paths: tuple[str, ...] = Field(default=(), max_length=1000)
+    test_command: tuple[str, ...] = Field(default=(), max_length=64)
+    provider_profile: str = Field(default="default", min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def validate_mode_options(self) -> CreateSessionRequest:
+        if self.mode is SessionMode.PROJECT and not self.repository_path:
+            raise ValueError("project session requires repository_path")
+        if self.mode is SessionMode.CHAT and (
+            self.repository_path
+            or self.base_commit
+            or self.allowed_paths
+            or self.test_command
+        ):
+            raise ValueError("chat session cannot include project options")
+        return self
 
 
 class SendMessageRequest(ApiModel):

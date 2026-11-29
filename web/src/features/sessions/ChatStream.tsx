@@ -151,6 +151,29 @@ function eventView(event: EventResponse) {
       return { icon: GitBranch, title: '决策已记录', detail: String(payload.decision_type ?? '') }
     case 'DECISION_REJECTED':
       return { icon: GitBranch, title: '决策被拒绝', detail: String(payload.message ?? '') }
+    case 'TOOL_STARTED':
+      return {
+        icon: Radio,
+        title: `调用 ${String(payload.tool_name ?? 'tool')}`,
+        detail: '已通过注册与参数校验',
+      }
+    case 'TOOL_FINISHED': {
+      const observation =
+        payload.observation && typeof payload.observation === 'object'
+          ? (payload.observation as Record<string, unknown>)
+          : {}
+      return {
+        icon: Check,
+        title: `${String(payload.tool_name ?? 'tool')} 已完成`,
+        detail: String(observation.summary ?? ''),
+      }
+    }
+    case 'TOOL_FAILED':
+      return {
+        icon: GitBranch,
+        title: `${String(payload.tool_name ?? 'tool')} 失败`,
+        detail: String(payload.error_code ?? ''),
+      }
     case 'TURN_COMPLETED':
       return { icon: Check, title: 'Turn 完成', detail: String(payload.summary ?? '') }
     case 'TURN_FAILED':

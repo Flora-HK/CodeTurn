@@ -16,6 +16,9 @@ class AgentSession(DomainModel):
     repository_ref: str | None = Field(default=None, max_length=1024)
     base_commit: str | None = Field(default=None, max_length=128)
     workspace_ref: WorkspaceRef | None = None
+    allowed_paths: tuple[str, ...] = Field(default=(), max_length=1000)
+    test_command: tuple[str, ...] = Field(default=(), max_length=64)
+    provider_profile: str = Field(default="default", min_length=1, max_length=128)
     status: SessionStatus = SessionStatus.ACTIVE
     active_turn_id: UUID | None = None
     session_context_artifact_id: UUID | None = None
@@ -29,14 +32,20 @@ class AgentSession(DomainModel):
         if self.updated_at < self.created_at:
             raise ValueError("updated_at cannot precede created_at")
         if self.mode is SessionMode.CHAT:
-            if any(
-                value is not None
-                for value in (self.repository_ref, self.base_commit, self.workspace_ref)
+            if (
+                any(
+                    value is not None
+                    for value in (self.repository_ref, self.base_commit, self.workspace_ref)
+                )
+                or self.allowed_paths
+                or self.test_command
             ):
                 raise ValueError("chat session cannot bind a repository or workspace")
         else:
             if not self.repository_ref or not self.base_commit or self.workspace_ref is None:
                 raise ValueError("project session requires repository, commit and workspace")
+            if not self.test_command:
+                raise ValueError("project session requires a test command")
             if self.base_commit != self.workspace_ref.base_commit:
                 raise ValueError("session and workspace base commits must match")
         return self
@@ -59,6 +68,9 @@ def create_project_session(
     repository_ref: str,
     base_commit: str,
     workspace_ref: WorkspaceRef,
+    test_command: tuple[str, ...],
+    allowed_paths: tuple[str, ...] = (),
+    provider_profile: str = "default",
     created_at: datetime,
 ) -> AgentSession:
     return AgentSession(
@@ -68,6 +80,9 @@ def create_project_session(
         repository_ref=repository_ref,
         base_commit=base_commit,
         workspace_ref=workspace_ref,
+        allowed_paths=allowed_paths,
+        test_command=test_command,
+        provider_profile=provider_profile,
         created_at=created_at,
         updated_at=created_at,
     )

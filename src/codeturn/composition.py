@@ -7,15 +7,23 @@ from uuid import uuid4
 
 from fastapi import FastAPI
 
+from codeturn.adapters.artifacts.local import LocalArtifactWriter
+from codeturn.adapters.database.artifact_store import PostgresArtifactStore
 from codeturn.adapters.database.engine import create_database_engine, create_session_factory
 from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.model.mock import DemoModelProvider, ScriptedModelProvider
 from codeturn.adapters.model.openai_compatible import OpenAICompatibleProvider
+from codeturn.adapters.tools.files import WorkspaceFileHandlers
+from codeturn.adapters.tools.git import WorkspaceGitHandlers
+from codeturn.adapters.tools.wiring import build_workspace_tool_handlers
+from codeturn.adapters.workspace.handles import WorkspaceHandleStore
+from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
 from codeturn.api.app import create_app
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.model import ModelResponse
 from codeturn.ports.model_provider import ModelProvider
+from codeturn.runtime.tools.registry import ToolRuntime
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,12 +41,44 @@ def build_application_services(
     sessions = create_session_factory(engine)
     repository = PostgresSessionRepository(sessions)
     selected_provider = provider or provider_from_settings(settings)
+    workspace_runtime = None
+    tool_runtime = None
+    artifact_store = None
+    if (
+        settings.allowed_workspace_root is not None
+        and settings.workspace_root is not None
+        and settings.artifact_root is not None
+    ):
+        handles = WorkspaceHandleStore()
+        workspace_runtime = LocalWorkspaceRuntime(
+            allowed_root=settings.allowed_workspace_root,
+            workspace_root=settings.workspace_root,
+            clock=lambda: datetime.now(UTC),
+            id_factory=uuid4,
+            handles=handles,
+        )
+        artifact_store = PostgresArtifactStore(
+            writer=LocalArtifactWriter(
+                artifact_root=settings.artifact_root,
+                clock=lambda: datetime.now(UTC),
+                id_factory=uuid4,
+            ),
+            session_factory=sessions,
+        )
+        files = WorkspaceFileHandlers(handles)
+        git = WorkspaceGitHandlers(handles=handles, artifacts=artifact_store)
+        tool_runtime = ToolRuntime(
+            handlers=build_workspace_tool_handlers(files=files, git=git)
+        )
     service = SessionService(
         repository=repository,
         provider=selected_provider,
         clock=lambda: datetime.now(UTC),
         id_factory=uuid4,
         run_scheduled_turns=True,
+        workspace_runtime=workspace_runtime,
+        tool_runtime=tool_runtime,
+        artifact_store=artifact_store,
     )
 
     async def dispose() -> None:

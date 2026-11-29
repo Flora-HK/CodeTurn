@@ -24,8 +24,8 @@ def clean_api_database() -> None:
                 if session_exists is not None:
                     await connection.execute(
                         text(
-                            "TRUNCATE agent_events, agent_messages, agent_turns, "
-                            "agent_sessions CASCADE"
+                            "TRUNCATE agent_artifacts, agent_events, agent_messages, "
+                            "agent_turns, agent_sessions CASCADE"
                         )
                     )
         finally:

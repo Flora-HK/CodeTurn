@@ -6,15 +6,21 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from codeturn.domain.decision import CallToolDecision, RespondDecision, parse_decision
-from codeturn.domain.enums import EventType, TurnStatus
+from codeturn.domain.enums import EventType, PolicyDecision, SessionMode, ToolCallStatus, TurnStatus
 from codeturn.domain.errors import SessionNotFound
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import AssistantMessage
 from codeturn.domain.session import AgentSession
+from codeturn.domain.tooling import (
+    Observation,
+    ToolEvidence,
+    ToolExecutionScope,
+)
 from codeturn.domain.turn import AgentTurn, TurnOutcome, transition_turn
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
 from codeturn.runtime.context_pipeline import ContextPipeline
+from codeturn.runtime.tools.registry import ToolRuntime
 
 
 class TurnRunner:
@@ -25,74 +31,121 @@ class TurnRunner:
         provider: ModelProvider,
         clock: Callable[[], datetime],
         id_factory: Callable[[], UUID],
+        tool_runtime: ToolRuntime | None = None,
         context_pipeline: ContextPipeline | None = None,
     ) -> None:
         self._repository = repository
         self._provider = provider
         self._clock = clock
         self._id_factory = id_factory
+        self._tool_runtime = tool_runtime
         self._context_pipeline = context_pipeline or ContextPipeline()
 
     async def run(self, session: AgentSession, turn: AgentTurn) -> AgentTurn:
         messages = await self._repository.list_messages(session.id)
-        request = self._context_pipeline.build_chat(
-            session,
-            messages,
-            max_output_tokens=turn.budget.max_output_tokens,
+        events = await self._repository.list_events(session.id)
+        evidence = _evidence_from_events(events)
+        tools = (
+            self._tool_runtime.definitions
+            if self._tool_runtime is not None and session.mode is SessionMode.PROJECT
+            else ()
         )
-        turn = await self._record(
-            session,
-            turn,
-            EventType.MODEL_REQUESTED,
-            {
-                "step": turn.current_step,
-                "provider": self._provider.name,
-                "model": self._provider.model,
-            },
-        )
-        try:
-            response = await self._provider.decide(request)
-        except Exception:
-            return await self._fail(session, turn, "MODEL_ERROR", "model provider failed")
-
-        usage = turn.budget_usage.record_model(
-            input_tokens=response.input_tokens,
-            output_tokens=response.output_tokens,
-            cost=response.cost_usd or Decimal("0"),
-        )
-        turn = turn.model_copy(
-            update={
-                "budget_usage": usage,
-                "current_step": turn.current_step + 1,
-                "updated_at": self._clock(),
-            }
-        )
-        turn = await self._record(
-            session,
-            turn,
-            EventType.MODEL_RESPONDED,
-            {
-                "step": turn.current_step,
-                "input_tokens": response.input_tokens,
-                "output_tokens": response.output_tokens,
-                "cost_usd": str(response.cost_usd) if response.cost_usd is not None else None,
-            },
-        )
-        try:
-            decision = parse_decision(response.content)
-        except (ValidationError, ValueError):
+        while turn.current_step < turn.budget.max_steps:
+            request = self._context_pipeline.build(
+                session,
+                messages,
+                evidence,
+                tools,
+                max_output_tokens=turn.budget.max_output_tokens,
+            )
             turn = await self._record(
                 session,
                 turn,
-                EventType.DECISION_REJECTED,
+                EventType.MODEL_REQUESTED,
                 {
-                    "error_code": "ACTION_INVALID",
-                    "message": "model output is not a valid decision",
+                    "step": turn.current_step,
+                    "provider": self._provider.name,
+                    "model": self._provider.model,
                 },
             )
-            return await self._fail(session, turn, "ACTION_INVALID", "invalid model decision")
+            try:
+                response = await self._provider.decide(request)
+            except Exception:
+                return await self._fail(
+                    session,
+                    turn,
+                    "MODEL_ERROR",
+                    "model provider failed",
+                )
+            turn = turn.model_copy(
+                update={
+                    "budget_usage": turn.budget_usage.record_model(
+                        input_tokens=response.input_tokens,
+                        output_tokens=response.output_tokens,
+                        cost=response.cost_usd or Decimal("0"),
+                    ),
+                    "current_step": turn.current_step + 1,
+                    "updated_at": self._clock(),
+                }
+            )
+            turn = await self._record(
+                session,
+                turn,
+                EventType.MODEL_RESPONDED,
+                {
+                    "step": turn.current_step,
+                    "input_tokens": response.input_tokens,
+                    "output_tokens": response.output_tokens,
+                    "cost_usd": (
+                        str(response.cost_usd)
+                        if response.cost_usd is not None
+                        else None
+                    ),
+                },
+            )
+            try:
+                decision = parse_decision(response.content)
+            except (ValidationError, ValueError):
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.DECISION_REJECTED,
+                    {
+                        "error_code": "ACTION_INVALID",
+                        "message": "model output is not a valid decision",
+                    },
+                )
+                return await self._fail(
+                    session,
+                    turn,
+                    "ACTION_INVALID",
+                    "invalid model decision",
+                )
 
-        if isinstance(decision, CallToolDecision):
+            if isinstance(decision, RespondDecision):
+                return await self._respond(session, turn, decision)
+
+            turn, evidence = await self._call_tool(
+                session,
+                turn,
+                decision,
+                evidence,
+            )
+        return await self._fail(
+            session,
+            turn,
+            "BUDGET_EXHAUSTED",
+            "maximum steps reached",
+        )
+
+    async def _call_tool(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        decision: CallToolDecision,
+        evidence: tuple[ToolEvidence, ...],
+    ) -> tuple[AgentTurn, tuple[ToolEvidence, ...]]:
+        if self._tool_runtime is None or session.mode is not SessionMode.PROJECT:
             turn = await self._record(
                 session,
                 turn,
@@ -103,14 +156,127 @@ class TurnRunner:
                     "message": "chat sessions cannot use repository tools",
                 },
             )
-            return await self._fail(
+            return turn, evidence
+        tool_call_id = self._id_factory()
+        step_id = self._id_factory()
+        scope = ToolExecutionScope(
+            session_id=session.id,
+            turn_id=turn.id,
+            tool_call_id=tool_call_id,
+            workspace_ref=session.workspace_ref,
+            allowed_paths=session.allowed_paths,
+            test_command=session.test_command,
+        )
+        prepared = self._tool_runtime.prepare(decision, scope)
+        turn = await self._record(
+            session,
+            turn,
+            EventType.DECISION_RECORDED,
+            {
+                "decision_type": decision.type,
+                "tool_call_id": str(tool_call_id),
+                "tool_name": decision.tool_name,
+                "arguments_digest": prepared.arguments_digest,
+                "arguments_preview": prepared.arguments_preview,
+                "reason": decision.reason,
+            },
+            step_id=step_id,
+        )
+        turn = await self._record(
+            session,
+            turn,
+            EventType.POLICY_DECIDED,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": decision.tool_name,
+                "decision": prepared.decision.value,
+                "reason_code": (
+                    prepared.error_code.value
+                    if prepared.error_code is not None
+                    else prepared.decision.value
+                ),
+            },
+            step_id=step_id,
+        )
+        if prepared.decision is not PolicyDecision.ALLOW:
+            observation = Observation(
+                status=ToolCallStatus.DENIED,
+                summary=prepared.reason,
+                error_code=prepared.error_code,
+            )
+            turn = await self._record_observation(
                 session,
                 turn,
-                "TOOL_DENIED",
-                "chat session cannot call a repository tool",
+                tool_call_id,
+                decision.tool_name,
+                prepared.arguments_digest,
+                observation,
+                step_id,
+            )
+            return turn, (
+                *evidence,
+                ToolEvidence(
+                    tool_call_id=tool_call_id,
+                    tool_name=decision.tool_name,
+                    arguments_digest=prepared.arguments_digest,
+                    observation=observation,
+                    recorded_at=self._clock(),
+                ),
             )
 
-        assert isinstance(decision, RespondDecision)
+        turn = await self._record(
+            session,
+            turn,
+            EventType.TOOL_STARTED,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": decision.tool_name,
+                "arguments_digest": prepared.arguments_digest,
+            },
+            step_id=step_id,
+        )
+        observation = await self._tool_runtime.execute(prepared, scope)
+        terminal_type = (
+            EventType.TOOL_FINISHED
+            if observation.status is ToolCallStatus.SUCCEEDED
+            else EventType.TOOL_FAILED
+        )
+        turn = await self._record(
+            session,
+            turn,
+            terminal_type,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": decision.tool_name,
+                "observation": observation.model_dump(mode="json"),
+                "duration_ms": observation.duration_ms,
+            },
+            step_id=step_id,
+        )
+        turn = await self._record_observation(
+            session,
+            turn,
+            tool_call_id,
+            decision.tool_name,
+            prepared.arguments_digest,
+            observation,
+            step_id,
+        )
+        item = ToolEvidence(
+            tool_call_id=tool_call_id,
+            tool_name=decision.tool_name,
+            arguments_digest=prepared.arguments_digest,
+            observation=observation,
+            recorded_at=self._clock(),
+        )
+        return turn, (*evidence, item)
+
+    async def _respond(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        decision: RespondDecision,
+    ) -> AgentTurn:
         turn = await self._record(
             session,
             turn,
@@ -158,7 +324,6 @@ class TurnRunner:
             event_id=self._id_factory(),
             session_id=session.id,
             turn_id=turn.id,
-            step_id=None,
             sequence=completed.last_event_sequence,
             type=EventType.TURN_COMPLETED,
             created_at=completed_at,
@@ -175,6 +340,41 @@ class TurnRunner:
         )
         return completed
 
+    async def _record_observation(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        tool_call_id: UUID,
+        tool_name: str,
+        digest: str,
+        observation: Observation,
+        step_id: UUID,
+    ) -> AgentTurn:
+        turn = turn.model_copy(
+            update={
+                "tool_call_count": turn.tool_call_count + 1,
+                "budget_usage": turn.budget_usage.model_copy(
+                    update={
+                        "tool_calls_completed": (
+                            turn.budget_usage.tool_calls_completed + 1
+                        )
+                    }
+                ),
+            }
+        )
+        return await self._record(
+            session,
+            turn,
+            EventType.OBSERVATION_RECORDED,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": tool_name,
+                "arguments_digest": digest,
+                "observation": observation.model_dump(mode="json"),
+            },
+            step_id=step_id,
+        )
+
     async def _record(
         self,
         session: AgentSession,
@@ -183,6 +383,7 @@ class TurnRunner:
         payload: dict[str, object],
         *,
         message: AssistantMessage | None = None,
+        step_id: UUID | None = None,
     ) -> AgentTurn:
         current_session = await self._require_session(session.id)
         now = self._clock()
@@ -203,7 +404,7 @@ class TurnRunner:
             event_id=self._id_factory(),
             session_id=session.id,
             turn_id=turn.id,
-            step_id=self._id_factory(),
+            step_id=step_id,
             sequence=sequence,
             type=event_type,
             created_at=now,
@@ -269,3 +470,25 @@ class TurnRunner:
         if session is None:
             raise SessionNotFound("session was not found")
         return session
+
+
+def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidence, ...]:
+    evidence: list[ToolEvidence] = []
+    for event in events:
+        if event.type is not EventType.OBSERVATION_RECORDED:
+            continue
+        payload = event.payload
+        try:
+            observation = Observation.model_validate(payload["observation"])
+            evidence.append(
+                ToolEvidence(
+                    tool_call_id=UUID(str(payload["tool_call_id"])),
+                    tool_name=str(payload["tool_name"]),
+                    arguments_digest=str(payload["arguments_digest"]),
+                    observation=observation,
+                    recorded_at=event.created_at,
+                )
+            )
+        except (KeyError, ValueError, ValidationError):
+            continue
+    return tuple(evidence)

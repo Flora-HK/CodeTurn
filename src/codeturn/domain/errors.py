@@ -54,3 +54,11 @@ class TurnNotFound(DomainError):
 
 class VersionConflict(DomainError):
     code = ErrorCode.SESSION_VERSION_CONFLICT
+
+
+class WorkspaceEscape(DomainError):
+    code = ErrorCode.WORKSPACE_ESCAPE
+
+
+class WorkspaceUnavailable(DomainError):
+    code = ErrorCode.WORKSPACE_UNAVAILABLE

@@ -22,6 +22,9 @@ agent_sessions = Table(
     Column("repository_ref", String(1024), nullable=True),
     Column("base_commit", String(128), nullable=True),
     Column("workspace_ref", JSONB, nullable=True),
+    Column("allowed_paths", JSONB, nullable=False),
+    Column("test_command", JSONB, nullable=False),
+    Column("provider_profile", String(128), nullable=False),
     Column("status", String(32), nullable=False),
     Column("active_turn_id", Uuid, nullable=True),
     Column("session_context_artifact_id", Uuid, nullable=True),
@@ -102,4 +105,24 @@ agent_events = Table(
     Column("causation_id", Uuid, nullable=True),
     Column("correlation_id", Uuid, nullable=True),
     UniqueConstraint("session_id", "sequence", name="uq_codeturn_events_session_seq"),
+)
+
+agent_artifacts = Table(
+    "agent_artifacts",
+    metadata,
+    Column("artifact_id", Uuid, primary_key=True),
+    Column(
+        "session_id",
+        Uuid,
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("turn_id", Uuid, nullable=True, index=True),
+    Column("kind", String(32), nullable=False),
+    Column("media_type", String(255), nullable=False),
+    Column("size_bytes", Integer, nullable=False),
+    Column("sha256", String(64), nullable=False),
+    Column("storage_ref", String(255), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
 )

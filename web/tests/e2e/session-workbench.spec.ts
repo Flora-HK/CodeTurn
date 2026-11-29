@@ -23,7 +23,7 @@ test('person creates a session, sends a message, and sees execution evidence', a
   await expect(page.getByText(message, { exact: true })).toBeVisible()
   await expect(
     page
-      .getByText(/当前未配置真实模型。CodeTurn Session、Turn、Event 和消息投影已可用。/)
+      .getByText(/当前未配置真实模型。CodeTurn Session、Turn、Event 和工具证据已可用。/)
       .first(),
   ).toBeVisible()
   await expect(page.getByText('实时连接')).toBeVisible()
@@ -35,6 +35,42 @@ test('person creates a session, sends a message, and sees execution evidence', a
 
   await page.screenshot({
     path: testInfo.outputPath('session-workbench.png'),
+    fullPage: true,
+  })
+})
+
+test('person creates a project session and inspects the bound repository', async ({
+  page,
+}, testInfo) => {
+  const title = `Repository walkthrough ${testInfo.project.name}-${Date.now()}`
+  await page.goto('/sessions')
+  await page.getByRole('button', { name: '仓库' }).click()
+  await page.getByLabel('仓库相对路径').fill('repairpilot')
+  await page.getByRole('textbox', { name: '新建会话' }).fill(title)
+  await page.getByRole('button', { name: '创建会话' }).click()
+
+  await expect(page.getByRole('heading', { name: title })).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(page.getByText('READY', { exact: true })).toBeVisible()
+
+  await page
+    .getByRole('textbox', { name: '发送消息' })
+    .fill('请分析这个仓库的目录结构。')
+  await page.getByRole('button', { name: '发送消息' }).click()
+
+  await expect(page.getByText(/隔离仓库中的可见文件/).first()).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(page.getByText('list_files').first()).toBeVisible()
+
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa'])
+    .analyze()
+  expect(accessibility.violations).toEqual([])
+
+  await page.screenshot({
+    path: testInfo.outputPath('project-session.png'),
     fullPage: true,
   })
 })

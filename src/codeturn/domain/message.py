@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -19,8 +18,8 @@ class Message(DomainModel):
 
 
 class UserMessage(Message):
-    role: Literal[MessageRole.USER] = MessageRole.USER
+    role: MessageRole = MessageRole.USER
 
 
 class AssistantMessage(Message):
-    role: Literal[MessageRole.ASSISTANT] = MessageRole.ASSISTANT
+    role: MessageRole = MessageRole.ASSISTANT

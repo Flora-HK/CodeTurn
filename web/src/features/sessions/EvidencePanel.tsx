@@ -3,6 +3,8 @@ import { Archive, ArchiveRestore, CircleGauge, History, ServerCog } from 'lucide
 import type { EventResponse, SessionDetailResponse } from '../../api/types'
 import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime, shortId } from '../../lib/format'
+import { SessionChanges } from './SessionChanges'
+import { ToolTrace } from './ToolTrace'
 
 export function EvidencePanel({
   session,
@@ -75,6 +77,22 @@ export function EvidencePanel({
         </dl>
       </section>
 
+      <section className="border-b border-[#31414b]/70 p-4">
+        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
+          <History className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
+          Tool Trace
+        </h3>
+        <ToolTrace events={events} />
+      </section>
+
+      <section className="border-b border-[#31414b]/70 p-4">
+        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
+          <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
+          Changes
+        </h3>
+        <SessionChanges sessionId={session.id} />
+      </section>
+
       <section className="p-4">
         <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
           <History className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
@@ -86,7 +104,7 @@ export function EvidencePanel({
               <span className="mt-1 size-1.5 shrink-0 bg-[#52636d]" />
               <div className="min-w-0">
                 <p className="truncate font-mono text-[#aab7bf]">{event.type}</p>
-                <p className="mt-0.5 text-[#63747f]">#{event.sequence}</p>
+                <p className="mt-0.5 text-[#93a6af]">#{event.sequence}</p>
               </div>
             </li>
           ))}

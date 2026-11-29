@@ -1,0 +1,61 @@
+import hashlib
+import json
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from pydantic import Field
+
+from codeturn.domain.base import DomainModel
+from codeturn.domain.enums import PolicyDecision, ToolCallStatus, ToolRisk
+from codeturn.domain.errors import ErrorCode
+from codeturn.domain.workspace import WorkspaceRef
+
+
+class ToolExecutionScope(DomainModel):
+    session_id: UUID
+    turn_id: UUID
+    tool_call_id: UUID
+    workspace_ref: WorkspaceRef | None = None
+    allowed_paths: tuple[str, ...] = ()
+    test_command: tuple[str, ...] = ()
+
+
+class Observation(DomainModel):
+    status: ToolCallStatus
+    summary: str = Field(min_length=1, max_length=8000)
+    structured_data: dict[str, Any] = Field(default_factory=dict)
+    artifact_refs: tuple[UUID, ...] = Field(default=(), max_length=256)
+    truncated: bool = False
+    duration_ms: int = Field(default=0, ge=0)
+    error_code: ErrorCode | None = None
+    made_progress: bool = False
+
+
+class PreparedToolCall(DomainModel):
+    tool_name: str
+    decision: PolicyDecision
+    risk: ToolRisk
+    arguments_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    arguments_preview: dict[str, Any] = Field(default_factory=dict)
+    reason: str = Field(min_length=1, max_length=8000)
+    error_code: ErrorCode | None = None
+
+
+class ToolEvidence(DomainModel):
+    tool_call_id: UUID
+    tool_name: str
+    arguments_digest: str
+    observation: Observation
+    recorded_at: datetime
+
+
+def arguments_digest(arguments: dict[str, Any]) -> str:
+    canonical = json.dumps(
+        arguments,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()

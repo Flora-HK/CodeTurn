@@ -1,10 +1,12 @@
 from codeturn.api.schemas import (
+    ArtifactResponse,
     EventResponse,
     MessageResponse,
     SessionDetailResponse,
     SessionResponse,
     TurnResponse,
 )
+from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import Message
 from codeturn.domain.session import AgentSession
@@ -92,4 +94,17 @@ def event_response(event: SessionEvent) -> EventResponse:
         payload=event.payload,
         causation_id=event.causation_id,
         correlation_id=event.correlation_id,
+    )
+
+
+def artifact_response(artifact: ArtifactRef) -> ArtifactResponse:
+    return ArtifactResponse(
+        artifact_id=artifact.artifact_id,
+        session_id=artifact.session_id,
+        turn_id=artifact.turn_id,
+        kind=artifact.kind,
+        media_type=artifact.media_type,
+        size_bytes=artifact.size_bytes,
+        sha256=artifact.sha256,
+        created_at=artifact.created_at,
     )

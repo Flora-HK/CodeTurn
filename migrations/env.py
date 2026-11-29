@@ -15,6 +15,21 @@ if config.config_file_name is not None:
 target_metadata = metadata
 
 
+def include_object(
+    object_: object,
+    name: str | None,
+    type_: str,
+    reflected: bool,
+    compare_to: object | None,
+) -> bool:
+    _ = object_, reflected, compare_to
+    return not (
+        type_ == "table"
+        and name is not None
+        and name.startswith("legacy_repairpilot_")
+    )
+
+
 def _database_url() -> str:
     settings = Settings()
     if settings.database_url is None:
@@ -32,6 +47,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -42,6 +58,7 @@ def do_run_migrations(connection: object) -> None:
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()

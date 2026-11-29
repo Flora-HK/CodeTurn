@@ -1,4 +1,5 @@
 import type {
+  ArtifactResponse,
   EventResponse,
   SendMessageResponse,
   SessionDetailResponse,
@@ -80,6 +81,10 @@ export function getSession(sessionId: string): Promise<SessionDetailResponse> {
 export function createSession(input: {
   mode: SessionMode
   title: string
+  repository_path?: string
+  base_commit?: string
+  test_command?: string[]
+  allowed_paths?: string[]
 }): Promise<SessionResponse> {
   return request<SessionResponse>('/sessions', {
     method: 'POST',
@@ -119,4 +124,25 @@ export function setSessionArchived(
       body: JSON.stringify({ expected_session_version: expectedSessionVersion }),
     },
   )
+}
+
+export function listSessionArtifacts(
+  sessionId: string,
+): Promise<ArtifactResponse[]> {
+  return request<ArtifactResponse[]>(`/sessions/${sessionId}/artifacts`)
+}
+
+export async function readArtifactText(
+  sessionId: string,
+  artifactId: string,
+): Promise<string> {
+  const headers = new Headers(operatorHeaders())
+  const response = await fetch(
+    `${API_PREFIX}/sessions/${sessionId}/artifacts/${artifactId}`,
+    { headers },
+  )
+  if (!response.ok) {
+    throw new ApiError(response.status, `HTTP_${response.status}`, '证据读取失败')
+  }
+  return response.text()
 }
