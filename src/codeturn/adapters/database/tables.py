@@ -1,0 +1,105 @@
+from sqlalchemy import (
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+
+metadata = MetaData()
+
+agent_sessions = Table(
+    "agent_sessions",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("mode", String(16), nullable=False),
+    Column("title", String(200), nullable=False),
+    Column("repository_ref", String(1024), nullable=True),
+    Column("base_commit", String(128), nullable=True),
+    Column("workspace_ref", JSONB, nullable=True),
+    Column("status", String(32), nullable=False),
+    Column("active_turn_id", Uuid, nullable=True),
+    Column("session_context_artifact_id", Uuid, nullable=True),
+    Column("last_event_sequence", Integer, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+agent_turns = Table(
+    "agent_turns",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "session_id",
+        Uuid,
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("user_message_id", Uuid, nullable=False),
+    Column("status", String(32), nullable=False),
+    Column("base_commit", String(128), nullable=True),
+    Column("result_commit", String(128), nullable=True),
+    Column("current_step", Integer, nullable=False),
+    Column("tool_call_count", Integer, nullable=False),
+    Column("last_event_sequence", Integer, nullable=False),
+    Column("budget", JSONB, nullable=False),
+    Column("budget_usage", JSONB, nullable=False),
+    Column("pending_approval", JSONB, nullable=True),
+    Column("outcome", JSONB, nullable=True),
+    Column("failure_code", String(64), nullable=True),
+    Column("version", Integer, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("completed_at", DateTime(timezone=True), nullable=True),
+    Column("lease_owner", Uuid, nullable=True),
+    Column("lease_expires_at", DateTime(timezone=True), nullable=True),
+)
+
+agent_messages = Table(
+    "agent_messages",
+    metadata,
+    Column("message_id", Uuid, primary_key=True),
+    Column(
+        "session_id",
+        Uuid,
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("turn_id", Uuid, ForeignKey("agent_turns.id", ondelete="CASCADE"), nullable=False),
+    Column("role", String(16), nullable=False),
+    Column("content", String(200_000), nullable=False),
+    Column("event_sequence", Integer, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("session_id", "event_sequence", name="uq_codeturn_messages_session_seq"),
+)
+
+agent_events = Table(
+    "agent_events",
+    metadata,
+    Column("event_id", Uuid, primary_key=True),
+    Column(
+        "session_id",
+        Uuid,
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("turn_id", Uuid, nullable=True, index=True),
+    Column("step_id", Uuid, nullable=True, index=True),
+    Column("sequence", Integer, nullable=False),
+    Column("type", String(64), nullable=False),
+    Column("schema_version", String(32), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("payload", JSONB, nullable=False),
+    Column("causation_id", Uuid, nullable=True),
+    Column("correlation_id", Uuid, nullable=True),
+    UniqueConstraint("session_id", "sequence", name="uq_codeturn_events_session_seq"),
+)

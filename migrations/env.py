@@ -5,8 +5,8 @@ from alembic import context
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlalchemy.pool import NullPool
 
-from repairpilot.adapters.database.tables import metadata
-from repairpilot.config.settings import Settings
+from codeturn.adapters.database.tables import metadata
+from codeturn.config.settings import Settings
 
 config = context.config
 if config.config_file_name is not None:
@@ -18,10 +18,10 @@ target_metadata = metadata
 def _database_url() -> str:
     settings = Settings()
     if settings.database_url is None:
-        raise RuntimeError("REPAIRPILOT_DATABASE_URL is required")
+        raise RuntimeError("CODETURN_DATABASE_URL is required")
     value = settings.database_url.get_secret_value()
     if not value.startswith("postgresql+asyncpg://"):
-        raise RuntimeError("REPAIRPILOT_DATABASE_URL must use asyncpg")
+        raise RuntimeError("CODETURN_DATABASE_URL must use asyncpg")
     return value
 
 

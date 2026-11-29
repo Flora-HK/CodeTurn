@@ -1,19 +1,104 @@
-import type { components } from './schema'
+export type SessionMode = 'CHAT' | 'PROJECT'
+export type SessionStatus = 'ACTIVE' | 'ARCHIVED'
+export type TurnStatus =
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'WAITING_APPROVAL'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED'
 
-export type RunResponse = components['schemas']['RunResponse']
-export type RunListResponse = components['schemas']['RunListResponse']
-export type RunStatus = components['schemas']['RunStatus']
-export type EventResponse = components['schemas']['EventResponse']
-export type ArtifactResponse = components['schemas']['ArtifactResponse']
+export type Budget = {
+  max_steps: number
+  max_tool_calls: number
+  max_input_tokens: number
+  max_output_tokens: number
+  max_cost_usd: string
+  max_wall_time_seconds: number
+  no_progress_limit: number
+}
 
-export const TERMINAL_STATUSES: ReadonlySet<RunStatus> = new Set([
-  'COMPLETED',
-  'FAILED',
-  'CANCELLED',
-])
+export type BudgetUsage = {
+  steps_completed: number
+  tool_calls_completed: number
+  input_tokens: number
+  output_tokens: number
+  cost_usd: string
+  elapsed_seconds: number
+}
 
-export const TERMINAL_EVENTS: ReadonlySet<string> = new Set([
-  'RUN_COMPLETED',
-  'RUN_FAILED',
-  'RUN_CANCELLED',
+export type SessionResponse = {
+  id: string
+  mode: SessionMode
+  title: string
+  repository_ref: string | null
+  base_commit: string | null
+  workspace_state: string | null
+  status: SessionStatus
+  active_turn_id: string | null
+  session_context_artifact_id: string | null
+  last_event_sequence: number
+  version: number
+  created_at: string
+  updated_at: string
+}
+
+export type TurnResponse = {
+  id: string
+  session_id: string
+  user_message_id: string
+  status: TurnStatus
+  base_commit: string | null
+  result_commit: string | null
+  current_step: number
+  tool_call_count: number
+  last_event_sequence: number
+  budget: Budget
+  budget_usage: BudgetUsage
+  outcome: Record<string, unknown> | null
+  failure_code: string | null
+  version: number
+  created_at: string
+  updated_at: string
+  completed_at: string | null
+}
+
+export type MessageResponse = {
+  message_id: string
+  session_id: string
+  turn_id: string
+  role: 'USER' | 'ASSISTANT'
+  content: string
+  event_sequence: number
+  created_at: string
+}
+
+export type SessionDetailResponse = SessionResponse & {
+  latest_turn: TurnResponse | null
+  messages: MessageResponse[]
+}
+
+export type SendMessageResponse = {
+  session: SessionResponse
+  turn: TurnResponse
+}
+
+export type EventResponse = {
+  event_id: string
+  session_id: string
+  turn_id: string | null
+  step_id: string | null
+  sequence: number
+  type: string
+  schema_version: string
+  created_at: string
+  payload: Record<string, unknown>
+  causation_id: string | null
+  correlation_id: string | null
+}
+
+export const ACTIVE_TURN_STATUSES: ReadonlySet<TurnStatus> = new Set([
+  'QUEUED',
+  'RUNNING',
+  'WAITING_APPROVAL',
 ])

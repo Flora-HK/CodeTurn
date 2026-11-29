@@ -1,0 +1,105 @@
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from uuid import uuid4
+
+from fastapi import FastAPI
+
+from codeturn.adapters.database.engine import create_database_engine, create_session_factory
+from codeturn.adapters.database.session_store import PostgresSessionRepository
+from codeturn.adapters.model.mock import DemoModelProvider, ScriptedModelProvider
+from codeturn.adapters.model.openai_compatible import OpenAICompatibleProvider
+from codeturn.api.app import create_app
+from codeturn.application.session_service import SessionService
+from codeturn.config.settings import Settings, get_settings
+from codeturn.domain.model import ModelResponse
+from codeturn.ports.model_provider import ModelProvider
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationServices:
+    session_service: SessionService
+    dispose: Callable[[], Any]
+
+
+def build_application_services(
+    settings: Settings,
+    *,
+    provider: ModelProvider | None = None,
+) -> ApplicationServices:
+    engine = create_database_engine(settings)
+    sessions = create_session_factory(engine)
+    repository = PostgresSessionRepository(sessions)
+    selected_provider = provider or provider_from_settings(settings)
+    service = SessionService(
+        repository=repository,
+        provider=selected_provider,
+        clock=lambda: datetime.now(UTC),
+        id_factory=uuid4,
+        run_scheduled_turns=True,
+    )
+
+    async def dispose() -> None:
+        await service.shutdown()
+        await engine.dispose()
+
+    return ApplicationServices(session_service=service, dispose=dispose)
+
+
+def create_api_app(
+    settings: Settings | None = None,
+    *,
+    provider: ModelProvider | None = None,
+) -> FastAPI:
+    app_settings = settings or get_settings()
+    services = build_application_services(app_settings, provider=provider)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        _ = app
+        try:
+            yield
+        finally:
+            await services.dispose()
+
+    return create_app(
+        app_settings,
+        session_service=services.session_service,
+        lifespan=lifespan,
+    )
+
+
+def provider_from_settings(settings: Settings) -> ModelProvider:
+    configured = (
+        settings.model_base_url,
+        settings.model_api_key,
+        settings.model_name,
+    )
+    if not any(configured):
+        return DemoModelProvider()
+    if not all(configured):
+        raise ValueError("model base URL, API key and name must be configured together")
+    assert settings.model_base_url is not None
+    assert settings.model_api_key is not None
+    assert settings.model_name is not None
+    return OpenAICompatibleProvider(
+        base_url=settings.model_base_url,
+        api_key=settings.model_api_key.get_secret_value(),
+        model=settings.model_name,
+        temperature=settings.model_temperature,
+        json_mode=settings.model_json_mode,
+        timeout_seconds=settings.model_timeout_seconds,
+        input_cost_per_million_usd=settings.model_input_cost_per_million_usd,
+        output_cost_per_million_usd=settings.model_output_cost_per_million_usd,
+    )
+
+
+def mock_provider_with_responses(*responses: str) -> ScriptedModelProvider:
+    return ScriptedModelProvider(
+        tuple(
+            ModelResponse(content=content, input_tokens=1, output_tokens=1)
+            for content in responses
+        )
+    )

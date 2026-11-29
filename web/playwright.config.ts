@@ -8,12 +8,27 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:5173',
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: 'pnpm dev --host 127.0.0.1',
-    port: 5173,
-    reuseExistingServer: true,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command:
+        '.venv\\Scripts\\uvicorn.exe codeturn.composition:create_api_app --factory --host 127.0.0.1 --port 8000',
+      cwd: '..',
+      url: 'http://127.0.0.1:8000/api/v1/sessions',
+      reuseExistingServer: true,
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        CODETURN_DATABASE_URL:
+          'postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test',
+      },
+    },
+    {
+      command: 'pnpm dev --host 127.0.0.1',
+      port: 5173,
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },

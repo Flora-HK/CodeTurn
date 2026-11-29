@@ -1,9 +1,9 @@
 import { operatorHeaders } from './client'
-import { TERMINAL_EVENTS, type EventResponse } from './types'
+import type { EventResponse } from './types'
 
 const API_PREFIX = '/api/v1'
 
-export type StreamState = 'connecting' | 'live' | 'reconnecting' | 'closed'
+export type StreamState = 'connecting' | 'live' | 'reconnecting'
 
 export function parseSseFrames(buffer: string): {
   events: EventResponse[]
@@ -23,14 +23,14 @@ export function parseSseFrames(buffer: string): {
     try {
       events.push(JSON.parse(data) as EventResponse)
     } catch {
-      // Ignore malformed frames and keep the stream recoverable via REST.
+      // Ignore malformed frames; REST remains the recovery path.
     }
   }
   return { events, rest }
 }
 
-export async function* streamRunEvents(options: {
-  runId: string
+export async function* streamSessionEvents(options: {
+  sessionId: string
   afterSequence: number
   signal: AbortSignal
   onState: (state: StreamState) => void
@@ -42,7 +42,7 @@ export async function* streamRunEvents(options: {
     options.onState(attempts === 0 ? 'connecting' : 'reconnecting')
     try {
       const response = await fetch(
-        `${API_PREFIX}/agent/runs/${options.runId}/events/stream?after_sequence=${afterSequence}`,
+        `${API_PREFIX}/sessions/${options.sessionId}/events/stream?after_sequence=${afterSequence}`,
         {
           headers: {
             Accept: 'text/event-stream',
@@ -69,10 +69,6 @@ export async function* streamRunEvents(options: {
           if (event.sequence <= afterSequence) continue
           afterSequence = event.sequence
           yield event
-          if (TERMINAL_EVENTS.has(event.type)) {
-            options.onState('closed')
-            return
-          }
         }
       }
     } catch (error) {

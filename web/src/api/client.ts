@@ -1,13 +1,13 @@
 import type {
-  ArtifactResponse,
   EventResponse,
-  RunListResponse,
-  RunResponse,
-  RunStatus,
+  SendMessageResponse,
+  SessionDetailResponse,
+  SessionMode,
+  SessionResponse,
 } from './types'
 
 const API_PREFIX = '/api/v1'
-const TOKEN_KEY = 'repairpilot.operator-token'
+const TOKEN_KEY = 'codeturn.operator-token'
 
 export class ApiError extends Error {
   status: number
@@ -39,17 +39,19 @@ export function operatorHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+function idempotencyKey(): string {
+  return crypto.randomUUID()
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
+  if (init.body) headers.set('Content-Type', 'application/json')
+  headers.set('Idempotency-Key', headers.get('Idempotency-Key') ?? idempotencyKey())
   for (const [name, value] of Object.entries(operatorHeaders())) {
     headers.set(name, value)
   }
-
-  const response = await fetch(`${API_PREFIX}${path}`, {
-    ...init,
-    headers,
-  })
+  const response = await fetch(`${API_PREFIX}${path}`, { ...init, headers })
   if (!response.ok) {
     let code = `HTTP_${response.status}`
     let message = response.statusText || '请求失败'
@@ -67,42 +69,54 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
-export function listRuns(
-  status: RunStatus | null,
-  cursor: string | null,
-  limit = 20,
-): Promise<RunListResponse> {
-  const params = new URLSearchParams({ limit: String(limit) })
-  if (status) params.set('status', status)
-  if (cursor) params.set('cursor', cursor)
-  return request<RunListResponse>(`/agent/runs?${params.toString()}`)
+export function listSessions(): Promise<SessionResponse[]> {
+  return request<SessionResponse[]>('/sessions')
 }
 
-export function getRun(runId: string): Promise<RunResponse> {
-  return request<RunResponse>(`/agent/runs/${runId}`)
+export function getSession(sessionId: string): Promise<SessionDetailResponse> {
+  return request<SessionDetailResponse>(`/sessions/${sessionId}`)
 }
 
-export function listRunEvents(runId: string, afterSequence = 0): Promise<EventResponse[]> {
+export function createSession(input: {
+  mode: SessionMode
+  title: string
+}): Promise<SessionResponse> {
+  return request<SessionResponse>('/sessions', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function sendSessionMessage(
+  sessionId: string,
+  input: { content: string; expected_session_version: number },
+): Promise<SendMessageResponse> {
+  return request<SendMessageResponse>(`/sessions/${sessionId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function listSessionEvents(
+  sessionId: string,
+  afterSequence = 0,
+  limit = 500,
+): Promise<EventResponse[]> {
   return request<EventResponse[]>(
-    `/agent/runs/${runId}/events?after_sequence=${afterSequence}&limit=500`,
+    `/sessions/${sessionId}/events?after_sequence=${afterSequence}&limit=${limit}`,
   )
 }
 
-export function listRunArtifacts(runId: string): Promise<ArtifactResponse[]> {
-  return request<ArtifactResponse[]>(`/agent/runs/${runId}/artifacts`)
-}
-
-export async function fetchArtifactBlob(
-  runId: string,
-  artifactId: string,
-): Promise<Blob> {
-  const headers = new Headers(operatorHeaders())
-  const response = await fetch(
-    `${API_PREFIX}/agent/runs/${runId}/artifacts/${artifactId}`,
-    { headers },
+export function setSessionArchived(
+  sessionId: string,
+  archived: boolean,
+  expectedSessionVersion: number,
+): Promise<SessionResponse> {
+  return request<SessionResponse>(
+    `/sessions/${sessionId}/${archived ? 'archive' : 'unarchive'}`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ expected_session_version: expectedSessionVersion }),
+    },
   )
-  if (!response.ok) {
-    throw new ApiError(response.status, `HTTP_${response.status}`, '产物下载失败')
-  }
-  return response.blob()
 }

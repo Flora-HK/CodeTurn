@@ -1,8 +1,8 @@
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 
 import { AppShell } from './app/AppShell'
-import { RunDetailPage } from './features/runs/RunDetailPage'
-import { RunsPage } from './features/runs/RunsPage'
+import { SessionPage } from './features/sessions/SessionPage'
+import { SessionsPage } from './features/sessions/SessionsPage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -10,23 +10,23 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/runs' })
+    throw redirect({ to: '/sessions' })
   },
 })
 
-const runsRoute = createRoute({
+const sessionsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/runs',
-  component: RunsPage,
+  path: '/sessions',
+  component: SessionsPage,
 })
 
-const runRoute = createRoute({
+const sessionRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/runs/$runId',
-  component: RunDetailPage,
+  path: '/sessions/$sessionId',
+  component: SessionPage,
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, runsRoute, runRoute])
+const routeTree = rootRoute.addChildren([indexRoute, sessionsRoute, sessionRoute])
 
 export const router = createRouter({
   routeTree,

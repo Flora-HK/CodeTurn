@@ -1,48 +1,48 @@
-import { AlertTriangle, CheckCircle2, CircleDashed, LoaderCircle, ShieldAlert, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleDashed, LoaderCircle, Pause, ShieldAlert, XCircle } from 'lucide-react'
 
-import type { RunStatus } from '../api/types'
+import type { TurnStatus } from '../api/types'
 import { cn } from '../lib/cn'
-import { statusLabel } from '../lib/format'
+import { turnStatusLabel } from '../lib/format'
 
-const tones: Record<RunStatus, { className: string; icon: typeof CircleDashed }> = {
-  CREATED: {
-    className: 'border-slate-500/40 bg-slate-500/10 text-slate-300',
+const tones: Record<TurnStatus, { className: string; icon: typeof CircleDashed }> = {
+  QUEUED: {
+    className: 'border-[#70818c]/40 bg-[#70818c]/10 text-[#b8c4ca]',
     icon: CircleDashed,
   },
   RUNNING: {
-    className: 'border-sky-400/40 bg-sky-400/10 text-sky-300',
+    className: 'border-[#52a6a0]/50 bg-[#52a6a0]/10 text-[#80cbc5]',
     icon: LoaderCircle,
   },
   WAITING_APPROVAL: {
-    className: 'border-amber-400/40 bg-amber-400/10 text-amber-300',
+    className: 'border-[#e0a15c]/50 bg-[#e0a15c]/10 text-[#f0bd83]',
     icon: ShieldAlert,
   },
   COMPLETED: {
-    className: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300',
+    className: 'border-[#8eb39d]/45 bg-[#8eb39d]/10 text-[#b4d0bd]',
     icon: CheckCircle2,
   },
   FAILED: {
-    className: 'border-rose-400/40 bg-rose-400/10 text-rose-300',
+    className: 'border-[#df735f]/50 bg-[#df735f]/10 text-[#f09a89]',
     icon: XCircle,
   },
   CANCELLED: {
-    className: 'border-slate-400/30 bg-slate-400/10 text-slate-400',
-    icon: AlertTriangle,
+    className: 'border-[#8a9aa5]/40 bg-[#8a9aa5]/10 text-[#b5c0c7]',
+    icon: Pause,
   },
 }
 
-export function StatusBadge({ status }: { status: RunStatus }) {
+export function StatusBadge({ status }: { status: TurnStatus }) {
   const tone = tones[status]
   const Icon = tone.icon
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.08em]',
+        'inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium',
         tone.className,
       )}
     >
       <Icon className={cn('size-3.5', status === 'RUNNING' && 'animate-spin')} aria-hidden="true" />
-      {statusLabel(status)}
+      {turnStatusLabel(status)}
     </span>
   )
 }

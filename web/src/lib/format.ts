@@ -1,8 +1,8 @@
-import type { RunStatus } from '../api/types'
+import type { TurnStatus } from '../api/types'
 
 const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium',
-  timeStyle: 'medium',
+  timeStyle: 'short',
 })
 
 export function formatDateTime(value: string | null): string {
@@ -22,14 +22,14 @@ export function shortId(value: string): string {
   return value.slice(0, 8)
 }
 
-export function statusLabel(status: RunStatus): string {
+export function turnStatusLabel(status: TurnStatus): string {
   return {
-    CREATED: '已创建',
-    RUNNING: '运行中',
+    QUEUED: '排队中',
+    RUNNING: '执行中',
     WAITING_APPROVAL: '等待审批',
     COMPLETED: '已完成',
     FAILED: '失败',
-    CANCELLED: '已取消',
+    CANCELLED: '已停止',
   }[status]
 }
 

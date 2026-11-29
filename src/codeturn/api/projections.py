@@ -1,0 +1,95 @@
+from codeturn.api.schemas import (
+    EventResponse,
+    MessageResponse,
+    SessionDetailResponse,
+    SessionResponse,
+    TurnResponse,
+)
+from codeturn.domain.event import SessionEvent
+from codeturn.domain.message import Message
+from codeturn.domain.session import AgentSession
+from codeturn.domain.turn import AgentTurn
+
+
+def session_response(session: AgentSession) -> SessionResponse:
+    return SessionResponse(
+        id=session.id,
+        mode=session.mode,
+        title=session.title,
+        repository_ref=session.repository_ref,
+        base_commit=session.base_commit,
+        workspace_state=(
+            session.workspace_ref.state if session.workspace_ref is not None else None
+        ),
+        status=session.status,
+        active_turn_id=session.active_turn_id,
+        session_context_artifact_id=session.session_context_artifact_id,
+        last_event_sequence=session.last_event_sequence,
+        version=session.version,
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+    )
+
+
+def turn_response(turn: AgentTurn) -> TurnResponse:
+    return TurnResponse(
+        id=turn.id,
+        session_id=turn.session_id,
+        user_message_id=turn.user_message_id,
+        status=turn.status,
+        base_commit=turn.base_commit,
+        result_commit=turn.result_commit,
+        current_step=turn.current_step,
+        tool_call_count=turn.tool_call_count,
+        last_event_sequence=turn.last_event_sequence,
+        budget=turn.budget,
+        budget_usage=turn.budget_usage,
+        outcome=turn.outcome.model_dump(mode="json") if turn.outcome is not None else None,
+        failure_code=turn.failure_code,
+        version=turn.version,
+        created_at=turn.created_at,
+        updated_at=turn.updated_at,
+        completed_at=turn.completed_at,
+    )
+
+
+def message_response(message: Message) -> MessageResponse:
+    return MessageResponse(
+        message_id=message.message_id,
+        session_id=message.session_id,
+        turn_id=message.turn_id,
+        role=message.role,
+        content=message.content,
+        event_sequence=message.event_sequence,
+        created_at=message.created_at,
+    )
+
+
+def session_detail_response(
+    session: AgentSession,
+    *,
+    turns: tuple[AgentTurn, ...],
+    messages: tuple[Message, ...],
+) -> SessionDetailResponse:
+    base = session_response(session)
+    return SessionDetailResponse(
+        **base.model_dump(),
+        latest_turn=turn_response(turns[-1]) if turns else None,
+        messages=tuple(message_response(message) for message in messages),
+    )
+
+
+def event_response(event: SessionEvent) -> EventResponse:
+    return EventResponse(
+        event_id=event.event_id,
+        session_id=event.session_id,
+        turn_id=event.turn_id,
+        step_id=event.step_id,
+        sequence=event.sequence,
+        type=event.type,
+        schema_version=event.schema_version,
+        created_at=event.created_at,
+        payload=event.payload,
+        causation_id=event.causation_id,
+        correlation_id=event.correlation_id,
+    )
