@@ -1,10 +1,12 @@
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from codeturn.api.routes import artifacts, health, sessions
+from codeturn.api.routes import artifacts, health, sessions, workspaces
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.errors import DomainError
@@ -14,15 +16,19 @@ def create_app(
     settings: Settings | None = None,
     *,
     session_service: SessionService | None = None,
+    repository_picker: Callable[[Path], Awaitable[Path | None]] | None = None,
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
 ) -> FastAPI:
     app_settings = settings or get_settings()
     app = FastAPI(title=app_settings.app_name, lifespan=lifespan)
     app.state.settings = app_settings
     app.state.session_service = session_service
+    app.state.repository_picker = repository_picker
+    app.state.repository_picker_lock = asyncio.Lock()
     app.include_router(sessions.router, prefix=app_settings.api_prefix)
     app.include_router(artifacts.router, prefix=app_settings.api_prefix)
     app.include_router(health.router, prefix=app_settings.api_prefix)
+    app.include_router(workspaces.router, prefix=app_settings.api_prefix)
 
     @app.exception_handler(DomainError)
     async def domain_error_handler(

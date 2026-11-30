@@ -164,6 +164,11 @@ class ArtifactResponse(ApiModel):
     created_at: datetime
 
 
+class PickRepositoryResponse(ApiModel):
+    repository_path: str | None
+    cancelled: bool
+
+
 class ErrorDetail(ApiModel):
     code: str
     message: str
