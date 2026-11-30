@@ -20,8 +20,10 @@ Session
 
 ## 已实现能力
 
-- CHAT Session 和 PROJECT Session。
-- 一个 Project Session 绑定一个 Git 仓库和一个持久隔离 Workspace。
+- 统一的新聊天入口和 Workspace Session。
+- 一个 Workspace Session 可绑定 Git 仓库；未选择仓库时创建独立默认 Workspace。
+- 第一条提示词自动生成会话标题，并支持手动重命名。
+- 本地后端可唤起 Windows 文件夹选择器选择允许根目录内的 Git 仓库。
 - 同一 Session 连续多轮对话，最多一个活动 Turn，其余 FIFO 排队。
 - Mock/Demo Provider 与 OpenAI-compatible Provider。
 - 内置 `list_files`、`search_code`、`read_file`、`git_diff`、`apply_patch`、
@@ -97,6 +99,8 @@ CODETURN_MODEL_API_KEY
 CODETURN_MODEL_NAME
 ```
 
+普通自动化测试可设置 `CODETURN_MODEL_PROVIDER=mock` 强制使用确定性 Demo Provider。
+
 ## CLI
 
 ```powershell
@@ -111,8 +115,10 @@ uv run codeturn eval --suite v1
 
 ```text
 POST   /api/v1/sessions
+POST   /api/v1/sessions/start
 GET    /api/v1/sessions
 GET    /api/v1/sessions/{session_id}
+PATCH  /api/v1/sessions/{session_id}
 POST   /api/v1/sessions/{session_id}/messages
 POST   /api/v1/sessions/{session_id}/archive
 POST   /api/v1/sessions/{session_id}/unarchive
@@ -122,6 +128,7 @@ GET    /api/v1/sessions/{session_id}/events
 GET    /api/v1/sessions/{session_id}/events/stream
 GET    /api/v1/sessions/{session_id}/artifacts
 GET    /api/v1/sessions/{session_id}/artifacts/{artifact_id}
+POST   /api/v1/workspaces/pick-repository
 ```
 
 写请求要求 `Idempotency-Key`。非回环监听要求 Bearer Token。公开响应不包含
