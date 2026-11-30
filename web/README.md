@@ -4,7 +4,6 @@ RepairPilot Run API 的只读 React 控制台。
 
 ```powershell
 pnpm install
-pnpm types:api
 pnpm dev
 ```
 

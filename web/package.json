@@ -1,5 +1,5 @@
 {
-  "name": "repairpilot-console",
+  "name": "codeturn-console",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,7 +11,6 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "types:api": "openapi-typescript ../tests/contract/api/openapi-v1.json -o src/api/schema.d.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -40,7 +39,6 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "jsdom": "^31.0.1",
-    "openapi-typescript": "^7.13.0",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",

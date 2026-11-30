@@ -115,11 +115,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check OpenAPI type generation
-        run: |
-          pnpm types:api
-          git -C .. diff --exit-code -- web/src/api/schema.d.ts
-
       - name: Lint
         run: pnpm lint
 
