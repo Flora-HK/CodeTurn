@@ -21,39 +21,43 @@ export function CompactionNode({
     enabled: Boolean(artifactId),
   })
   const summary = parseSummary(summaryQuery.data)
+
   return (
-    <li className="relative grid grid-cols-[2.3rem_minmax(0,1fr)] gap-3 sm:grid-cols-[2.8rem_minmax(0,1fr)] sm:gap-4">
-      <span className="relative z-10 grid size-9 place-items-center rounded-lg bg-panel-muted text-ink-muted sm:size-11">
-        <Layers3 className="size-4" aria-hidden="true" />
-      </span>
-      <div className="rounded-lg bg-panel-muted p-3">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-ink">上下文已压缩</span>
-          <span className="font-mono text-[11px] text-ink-muted">#{event.sequence}</span>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
-          <span className="inline-flex items-center gap-1">
-            <Archive className="size-3" aria-hidden="true" />
-            {String(event.payload.summary_artifact_id ?? 'summary artifact')}
+    <section className="mt-2 rounded-lg bg-panel p-3" aria-label="上下文压缩摘要">
+      <div className="flex items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+          <Layers3 className="size-4 text-ink-muted" aria-hidden="true" />
+          上下文已压缩
+        </span>
+        <span className="font-mono text-[11px] text-ink-muted">
+          #{event.sequence}
+        </span>
+      </div>
+      <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+        {event.type}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <Archive className="size-3 shrink-0" aria-hidden="true" />
+          <span className="break-all">
+            {String(event.payload.summary_artifact_id ?? '摘要产物')}
           </span>
-          {source.length === 2 ? (
-            <span>
-              事件 {String(source[0])}–{String(source[1])}
-            </span>
-          ) : null}
-        </div>
-        {summary ? (
-          <div className="mt-3 space-y-1 border-t border-line pt-2 text-[11px] leading-5 text-ink-muted">
-            <p className="line-clamp-2">目标：{summary.goal}</p>
-            {summary.open_questions.length > 0 ? (
-              <p className="line-clamp-2">
-                未解决：{summary.open_questions.join('；')}
-              </p>
-            ) : null}
-          </div>
+        </span>
+        {source.length === 2 ? (
+          <span>
+            事件 {String(source[0])}–{String(source[1])}
+          </span>
         ) : null}
       </div>
-    </li>
+      {summary ? (
+        <div className="mt-3 space-y-1 border-t border-line pt-2 text-[11px] leading-5 text-ink-muted">
+          <p>目标：{summary.goal}</p>
+          {summary.open_questions.length > 0 ? (
+            <p>未解决：{summary.open_questions.join('；')}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   )
 }
 

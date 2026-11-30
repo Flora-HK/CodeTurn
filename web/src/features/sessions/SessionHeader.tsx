@@ -4,6 +4,7 @@ import type { RefObject } from 'react'
 import type { SessionDetailResponse } from '../../api/types'
 import { StatusBadge } from '../../components/StatusBadge'
 import type { StreamState } from '../../api/sse'
+import { turnStatusLabel } from '../../lib/format'
 
 export function SessionHeader({
   session,
@@ -35,14 +36,25 @@ export function SessionHeader({
           ) : (
             <span className="font-mono">{session.repository_ref}</span>
           )}
+          {session.latest_turn ? (
+            <span className="md:hidden">
+              {' '}
+              · {turnStatusLabel(session.latest_turn.status)}
+            </span>
+          ) : null}
         </p>
       </div>
 
       {session.latest_turn ? (
-        <StatusBadge status={session.latest_turn.status} />
+        <span className="hidden md:inline-flex">
+          <StatusBadge status={session.latest_turn.status} />
+        </span>
       ) : null}
 
-      <span className="hidden items-center gap-1.5 text-xs text-ink-muted sm:inline-flex">
+      <span
+        className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-muted"
+        role="status"
+      >
         <span
           className={`size-1.5 rounded-full ${
             streamState === 'live'
@@ -51,20 +63,22 @@ export function SessionHeader({
           }`}
           aria-hidden="true"
         />
-        {streamLabel}
+        <span>{streamLabel}</span>
       </span>
 
       {onOpenEvidence ? (
         <button
           ref={evidenceTriggerRef}
           type="button"
-          className="ui-button-secondary ui-button-small shrink-0"
+          className="ui-button-secondary ui-button-small min-w-11 shrink-0"
+          aria-label="执行记录"
+          title="执行记录"
           aria-expanded={evidenceOpen}
           aria-haspopup="dialog"
           onClick={onOpenEvidence}
         >
           <PanelRight className="size-4" aria-hidden="true" />
-          执行记录
+          <span className="hidden min-[380px]:inline">执行记录</span>
         </button>
       ) : null}
     </header>

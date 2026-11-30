@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 
 import type { EventResponse } from '../../api/types'
 import { formatDateTime } from '../../lib/format'
+import { CompactionNode } from './CompactionNode'
 import { summarizeTurn } from './session-turns'
 
 const EVENT_LABELS: Record<string, string> = {
@@ -24,8 +25,10 @@ const EVENT_LABELS: Record<string, string> = {
 
 export function TurnActivitySummary({
   events,
+  sessionId,
 }: {
   events: EventResponse[]
+  sessionId: string
 }) {
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
@@ -63,23 +66,29 @@ export function TurnActivitySummary({
               key={event.event_id}
               className="rounded-md px-2 py-1.5 text-xs"
             >
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-medium text-ink">
-                  {EVENT_LABELS[event.type] ?? event.type}
-                </span>
-                <span className="font-mono text-[11px] text-ink-muted">
-                  {event.type}
-                </span>
-                <span className="ml-auto font-mono text-[11px] text-ink-muted">
-                  #{event.sequence}
-                </span>
-              </div>
-              <time
-                className="mt-0.5 block text-[11px] text-ink-muted"
-                dateTime={event.created_at}
-              >
-                {formatDateTime(event.created_at)}
-              </time>
+              {event.type === 'CONTEXT_COMPACTED' ? (
+                <CompactionNode event={event} sessionId={sessionId} />
+              ) : (
+                <>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-medium text-ink">
+                      {EVENT_LABELS[event.type] ?? event.type}
+                    </span>
+                    <span className="font-mono text-[11px] text-ink-muted">
+                      {event.type}
+                    </span>
+                    <span className="ml-auto font-mono text-[11px] text-ink-muted">
+                      #{event.sequence}
+                    </span>
+                  </div>
+                  <time
+                    className="mt-0.5 block text-[11px] text-ink-muted"
+                    dateTime={event.created_at}
+                  >
+                    {formatDateTime(event.created_at)}
+                  </time>
+                </>
+              )}
               <details className="mt-1">
                 <summary className="flex min-h-11 cursor-pointer items-center text-[11px] text-ink-muted">
                   查看原始事件数据

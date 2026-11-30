@@ -46,12 +46,12 @@ export function ChatStream({
     >
       <ol className="mx-auto w-full max-w-3xl space-y-8">
         {turns.map((turn) => (
-          <TurnBlock key={turn.turnId} turn={turn} />
+          <TurnBlock key={turn.turnId} turn={turn} sessionId={session.id} />
         ))}
         {orphanEvents.length > 0 ? (
           <li>
             <p className="mb-1 text-xs font-medium text-ink-muted">会话事件</p>
-            <TurnActivitySummary events={orphanEvents} />
+            <TurnActivitySummary events={orphanEvents} sessionId={session.id} />
           </li>
         ) : null}
       </ol>
@@ -59,7 +59,13 @@ export function ChatStream({
   )
 }
 
-function TurnBlock({ turn }: { turn: ConversationTurn }) {
+function TurnBlock({
+  turn,
+  sessionId,
+}: {
+  turn: ConversationTurn
+  sessionId: string
+}) {
   const userMessages = turn.messages.filter(
     (message) => message.role === 'USER',
   )
@@ -72,7 +78,7 @@ function TurnBlock({ turn }: { turn: ConversationTurn }) {
       {userMessages.map((message) => (
         <MessageBubble key={message.message_id} message={message} />
       ))}
-      <TurnActivitySummary events={turn.events} />
+      <TurnActivitySummary events={turn.events} sessionId={sessionId} />
       {assistantMessages.map((message) => (
         <MessageBubble key={message.message_id} message={message} />
       ))}
