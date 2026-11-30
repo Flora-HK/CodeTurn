@@ -64,6 +64,7 @@
   --color-danger-ui: var(--color-danger);
   --color-focus-ui: var(--color-focus);
   --color-scrim-ui: var(--color-scrim);
+  --shadow-overlay-ui: var(--shadow-overlay);
 }
 
 * {

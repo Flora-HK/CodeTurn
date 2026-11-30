@@ -1,107 +1,161 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Archive, Bot, MessageSquare, Plus } from 'lucide-react'
+import { Archive, Bot, LoaderCircle, MessageSquare } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { listSessions } from '../../api/client'
-import { EmptyState, ErrorState, LoadingState } from '../../components/AsyncState'
-import { formatDateTime, shortId } from '../../lib/format'
+import type { SessionStatus } from '../../api/types'
+import { formatDateTime } from '../../lib/format'
 
-export function SessionIndex({ activeSessionId }: { activeSessionId?: string }) {
-  const [view, setView] = useState<'ACTIVE' | 'ARCHIVED' | 'ALL'>('ACTIVE')
+export function SessionIndex({
+  activeSessionId,
+}: {
+  activeSessionId?: string
+}) {
+  const [view, setView] = useState<Extract<SessionStatus, 'ACTIVE' | 'ARCHIVED'>>(
+    'ACTIVE',
+  )
   const query = useQuery({
     queryKey: ['sessions'],
     queryFn: listSessions,
     refetchInterval: 5_000,
   })
+
   const visible = useMemo(
     () =>
-      (query.data ?? []).filter(
-        (session) => view === 'ALL' || session.status === view,
-      ),
+      [...(query.data ?? [])]
+        .filter((session) => session.status === view)
+        .sort((left, right) => right.updated_at.localeCompare(left.updated_at)),
     [query.data, view],
   )
 
   return (
-    <aside className="flex min-h-0 flex-col border border-[#31414b]/80 bg-[#111920]/92">
-      <div className="flex items-center justify-between border-b border-[#31414b]/75 px-4 py-3">
-        <div>
-          <h2 className="text-sm font-semibold text-[#dfe5e7]">会话</h2>
-          <p className="mt-0.5 text-[11px] text-[#70818c]">同一仓库，连续演进</p>
-        </div>
-        <Link
-          to="/sessions"
-          className="grid size-9 place-items-center border border-[#40515c] text-[#aab7bf] transition hover:border-[#52a6a0]/70 hover:text-[#80cbc5]"
-          aria-label="新建会话"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-        </Link>
+    <section className="flex min-h-0 flex-1 flex-col" aria-label="最近会话">
+      <div className="flex items-center justify-between px-4 py-2">
+        <h2 className="text-xs font-semibold text-ink">最近会话</h2>
+        <span className="text-xs text-ink-muted">{visible.length}</span>
       </div>
-      <div className="flex border-b border-[#31414b]/70 px-3 py-2" aria-label="会话视图">
-        {(['ACTIVE', 'ARCHIVED', 'ALL'] as const).map((value) => (
+
+      <div
+        className="mx-3 grid grid-cols-2 rounded-lg bg-panel-muted p-1"
+        aria-label="会话视图"
+      >
+        {(['ACTIVE', 'ARCHIVED'] as const).map((value) => (
           <button
             key={value}
             type="button"
-            className={`min-h-8 flex-1 text-[10px] ${
-              view === value
-                ? 'bg-[#52a6a0]/12 text-[#a6e2de]'
-                : 'text-[#93a6af] hover:text-[#dfe5e7]'
-            }`}
+            className="segmented-button"
             aria-pressed={view === value}
             onClick={() => setView(value)}
           >
-            {value === 'ACTIVE' ? '活跃' : value === 'ARCHIVED' ? '归档' : '全部'}
+            {value === 'ACTIVE' ? '活跃' : '归档'}
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {query.isPending ? <LoadingState label="正在读取会话" /> : null}
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {query.isPending ? (
+          <p
+            className="flex min-h-16 items-center justify-center gap-2 px-3 text-xs text-ink-muted"
+            role="status"
+          >
+            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            正在读取会话
+          </p>
+        ) : null}
+
         {query.isError ? (
-          <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
-        ) : null}
-        {!query.isPending && !query.isError && visible.length === 0 ? (
-          <EmptyState
-            title={view === 'ARCHIVED' ? '没有归档会话' : '还没有会话'}
-            detail="创建一个会话，开始第一轮执行。"
-          />
-        ) : null}
-        {visible.map((session) => {
-          const selected = session.id === activeSessionId
-          return (
-            <Link
-              key={session.id}
-              to="/sessions/$sessionId"
-              params={{ sessionId: session.id }}
-              className={`block border-b border-[#26333c]/80 px-4 py-3.5 transition ${
-                selected
-                  ? 'bg-[#183039] shadow-[inset_2px_0_0_#52a6a0]'
-                  : 'hover:bg-[#162028]'
-              }`}
+          <div className="px-2 py-3 text-xs" role="alert">
+            <p className="text-danger-ui">{query.error.message}</p>
+            <button
+              type="button"
+              className="ui-button-secondary ui-button-small mt-2 w-full"
+              onClick={() => void query.refetch()}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-[#dce3e5]">{session.title}</p>
-                  <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#a0b2ba]">
-                    {session.mode === 'CHAT' ? (
-                      <MessageSquare className="size-3" aria-hidden="true" />
-                    ) : (
-                      <Bot className="size-3" aria-hidden="true" />
-                    )}
-                    {session.mode === 'CHAT' ? '普通会话' : session.repository_ref}
-                  </p>
-                </div>
-                {session.status === 'ARCHIVED' ? (
-                  <Archive className="mt-0.5 size-3.5 text-[#63747f]" aria-hidden="true" />
-                ) : null}
-              </div>
-              <div className="mt-2 flex items-center justify-between text-[10px] text-[#93a6af]">
-                <span className="font-mono">{shortId(session.id)}</span>
-                <span>{formatDateTime(session.updated_at)}</span>
-              </div>
-            </Link>
-          )
-        })}
+              重试
+            </button>
+          </div>
+        ) : null}
+
+        {!query.isPending && !query.isError && visible.length === 0 ? (
+          <div className="px-3 py-6 text-center">
+            <p className="text-xs font-medium text-ink">
+              {view === 'ARCHIVED' ? '没有归档会话' : '还没有会话'}
+            </p>
+            <p className="mt-1 text-xs leading-5 text-ink-muted">
+              {view === 'ARCHIVED'
+                ? '归档的会话会显示在这里。'
+                : '创建任务后，会话会显示在这里。'}
+            </p>
+            {view === 'ACTIVE' ? (
+              <Link
+                to="/sessions"
+                className="ui-button-secondary ui-button-small mt-3 w-full"
+              >
+                新建任务
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+
+        <ol className="space-y-1">
+          {visible.map((session) => {
+            const selected = session.id === activeSessionId
+            return (
+              <li key={session.id}>
+                <Link
+                  to="/sessions/$sessionId"
+                  params={{ sessionId: session.id }}
+                  className={`block min-h-16 rounded-lg px-3 py-2.5 transition-colors ${
+                    selected
+                      ? 'bg-panel-muted text-ink'
+                      : 'text-ink hover:bg-panel'
+                  }`}
+                  aria-current={selected ? 'page' : undefined}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {session.title}
+                      </p>
+                      <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                        {session.mode === 'CHAT' ? (
+                          <MessageSquare
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Bot
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">
+                          {session.mode === 'CHAT'
+                            ? '普通会话'
+                            : session.repository_ref}
+                        </span>
+                      </p>
+                    </div>
+                    {session.status === 'ARCHIVED' ? (
+                      <Archive
+                        className="mt-0.5 size-3.5 shrink-0 text-ink-muted"
+                        aria-label="已归档"
+                      />
+                    ) : null}
+                  </div>
+                  <time
+                    className="mt-1.5 block text-xs text-ink-muted"
+                    dateTime={session.updated_at}
+                  >
+                    {formatDateTime(session.updated_at)}
+                  </time>
+                </Link>
+              </li>
+            )
+          })}
+        </ol>
       </div>
-    </aside>
+    </section>
   )
 }

@@ -19,7 +19,7 @@ export function OperatorTokenDialog() {
       <Dialog.Trigger asChild>
         <button
           type="button"
-          className="console-button console-button-quiet"
+          className="ui-button-secondary w-full"
           aria-label="操作员令牌"
         >
           <KeyRound className="size-4" aria-hidden="true" />
@@ -27,14 +27,14 @@ export function OperatorTokenDialog() {
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 border border-slate-700 bg-slate-900 p-6 shadow-2xl shadow-black/40">
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim-ui" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-panel p-6 text-ink shadow-overlay-ui">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <Dialog.Title className="text-lg font-semibold text-slate-100">
+              <Dialog.Title className="text-lg font-semibold text-ink">
                 操作员认证
               </Dialog.Title>
-              <Dialog.Description className="mt-2 text-sm leading-6 text-slate-400">
+              <Dialog.Description className="mt-2 text-sm leading-6 text-ink-muted">
                 令牌仅保存在当前标签页的会话存储中，并以 Bearer 请求头发送。
               </Dialog.Description>
             </div>
@@ -44,10 +44,10 @@ export function OperatorTokenDialog() {
               </button>
             </Dialog.Close>
           </div>
-          <label className="mt-6 block text-xs font-medium uppercase tracking-[0.12em] text-slate-400">
+          <label className="mt-6 block text-xs font-medium text-ink-muted">
             操作员令牌
             <input
-              className="console-input mt-2"
+              className="ui-input mt-2"
               type="password"
               autoComplete="off"
               value={value}
@@ -57,11 +57,11 @@ export function OperatorTokenDialog() {
           </label>
           <div className="mt-6 flex justify-end gap-3">
             <Dialog.Close asChild>
-              <button type="button" className="console-button console-button-quiet">
+              <button type="button" className="ui-button-secondary">
                 取消
               </button>
             </Dialog.Close>
-            <button type="button" className="console-button" onClick={save}>
+            <button type="button" className="ui-button" onClick={save}>
               保存令牌
             </button>
           </div>
