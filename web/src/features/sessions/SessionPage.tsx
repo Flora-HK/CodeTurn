@@ -8,6 +8,7 @@ import {
   cancelSessionTurn,
   decideSessionApproval,
   listSessionEvents,
+  renameSession,
   sendSessionMessage,
   setSessionArchived,
 } from '../../api/client'
@@ -16,6 +17,7 @@ import { ErrorState, LoadingState } from '../../components/AsyncState'
 import { ChatStream } from './ChatStream'
 import { ApprovalCard } from './ApprovalCard'
 import { EvidenceDrawer } from './EvidenceDrawer'
+import { RenameSessionDialog } from './RenameSessionDialog'
 import { SessionHeader } from './SessionHeader'
 import { rememberLastSession } from './session-preference'
 import { useSessionEventStream } from './useSessionEventStream'
@@ -25,6 +27,7 @@ export function SessionPage() {
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState('')
   const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const [renameOpen, setRenameOpen] = useState(false)
   const evidenceTriggerRef = useRef<HTMLButtonElement>(null)
   const sessionQuery = useQuery({
     queryKey: ['session', sessionId],
@@ -102,9 +105,28 @@ export function SessionPage() {
       ])
     },
   })
+  const renameMutation = useMutation({
+    mutationFn: (title: string) =>
+      renameSession(sessionId, {
+        title,
+        expected_session_version: sessionQuery.data?.version ?? 0,
+      }),
+    onSuccess: async () => {
+      setRenameOpen(false)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['session', sessionId] }),
+        queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+      ])
+    },
+  })
 
   const lastEventType = stream.events.at(-1)?.type
   useEffect(() => {
+    if (lastEventType === 'SESSION_TITLE_UPDATED') {
+      void queryClient.invalidateQueries({ queryKey: ['session', sessionId] })
+      void queryClient.invalidateQueries({ queryKey: ['sessions'] })
+      return
+    }
     if (lastEventType !== 'TURN_COMPLETED' && lastEventType !== 'TURN_FAILED') return
     void queryClient.invalidateQueries({ queryKey: ['session', sessionId] })
     void queryClient.invalidateQueries({ queryKey: ['sessions'] })
@@ -145,6 +167,7 @@ export function SessionPage() {
           evidenceTriggerRef={evidenceTriggerRef}
           evidenceOpen={evidenceOpen}
           onOpenEvidence={() => setEvidenceOpen(true)}
+          onRename={() => setRenameOpen(true)}
         />
         <ChatStream session={session} events={stream.events} />
         <form
@@ -225,6 +248,26 @@ export function SessionPage() {
         cancelling={cancelMutation.isPending}
         onCancel={() => cancelMutation.mutate()}
       />
+      {renameOpen ? (
+        <RenameSessionDialog
+          key={`${session.id}:${session.version}:${renameOpen}`}
+          session={session}
+          open={renameOpen}
+          onOpenChange={(open) => {
+            setRenameOpen(open)
+            if (!open) renameMutation.reset()
+          }}
+          onRename={(title) => renameMutation.mutate(title)}
+          busy={renameMutation.isPending}
+          error={
+            renameMutation.isError
+              ? (renameMutation.error as { status?: number }).status === 409
+                ? '会话已更新，请刷新后重试'
+                : renameMutation.error.message
+              : null
+          }
+        />
+      ) : null}
     </div>
   )
 }

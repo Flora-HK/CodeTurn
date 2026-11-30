@@ -1,4 +1,4 @@
-import { PanelRight } from 'lucide-react'
+import { PanelRight, Pencil } from 'lucide-react'
 import type { RefObject } from 'react'
 
 import type { SessionDetailResponse } from '../../api/types'
@@ -12,12 +12,14 @@ export function SessionHeader({
   evidenceTriggerRef,
   evidenceOpen = false,
   onOpenEvidence,
+  onRename,
 }: {
   session: SessionDetailResponse
   streamState: StreamState
   evidenceTriggerRef?: RefObject<HTMLButtonElement | null>
   evidenceOpen?: boolean
   onOpenEvidence?: () => void
+  onRename?: () => void
 }) {
   const streamLabel =
     streamState === 'live'
@@ -67,6 +69,18 @@ export function SessionHeader({
         />
         <span>{streamLabel}</span>
       </span>
+
+      {onRename ? (
+        <button
+          type="button"
+          className="icon-button shrink-0"
+          aria-label="重命名会话"
+          title="重命名会话"
+          onClick={onRename}
+        >
+          <Pencil className="size-4" aria-hidden="true" />
+        </button>
+      ) : null}
 
       {onOpenEvidence ? (
         <button
