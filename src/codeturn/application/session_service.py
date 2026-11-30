@@ -6,6 +6,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from codeturn.application.errors import IdempotencyKeyInvalid
+from codeturn.application.session_titles import generate_session_title
 from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.budgets import TurnBudget
 from codeturn.domain.checkpoint import TurnCheckpoint
@@ -58,6 +59,8 @@ class SessionService:
         *,
         repository: SessionRepository,
         provider: ModelProvider,
+        title_provider: ModelProvider | None = None,
+        generate_titles: bool = False,
         clock: Callable[[], datetime],
         id_factory: Callable[[], UUID] = uuid4,
         run_scheduled_turns: bool = False,
@@ -72,6 +75,8 @@ class SessionService:
     ) -> None:
         self._repository = repository
         self._provider = provider
+        self._title_provider = title_provider or provider
+        self._generate_titles = generate_titles
         self._clock = clock
         self._id_factory = id_factory
         self._run_scheduled_turns = run_scheduled_turns
@@ -97,6 +102,7 @@ class SessionService:
         self._idempotent: dict[str, tuple[str, object]] = {}
         self._cancel_requested: set[UUID] = set()
         self._heartbeats: dict[UUID, asyncio.Task[None]] = {}
+        self._title_tasks: set[asyncio.Task[None]] = set()
 
     async def create_session(
         self,
@@ -296,7 +302,63 @@ class SessionService:
         self._remember("START_SESSION", idempotency_key, request_hash, result)
         if self._run_scheduled_turns:
             self._schedule(session.id)
+        if self._generate_titles:
+            self._schedule_title_generation(session.id, initial_message, session.title)
         return result
+
+    async def rename_session(
+        self,
+        session_id: UUID,
+        *,
+        title: str,
+        expected_session_version: int,
+        idempotency_key: str,
+    ) -> AgentSession:
+        normalized = " ".join(title.strip().split())
+        if not normalized:
+            raise ValueError("session title cannot be empty")
+        request_hash = self._request_hash(
+            {
+                "session_id": str(session_id),
+                "title": normalized,
+                "expected_session_version": expected_session_version,
+            }
+        )
+        cached = self._replay("RENAME_SESSION", idempotency_key, request_hash)
+        if isinstance(cached, AgentSession):
+            return cached
+
+        current = await self.get_session(session_id)
+        if current.version != expected_session_version:
+            raise VersionConflict("session version conflict")
+        now = self._clock()
+        updated = current.model_copy(
+            update={
+                "title": normalized,
+                "updated_at": now,
+                "version": current.version + 1,
+                "last_event_sequence": current.last_event_sequence + 1,
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session_id,
+            sequence=updated.last_event_sequence,
+            type=EventType.SESSION_TITLE_UPDATED,
+            created_at=now,
+            payload={
+                "old_title": current.title,
+                "title": normalized,
+                "source": "MANUAL",
+            },
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=current.last_event_sequence,
+            session=updated,
+        )
+        self._remember("RENAME_SESSION", idempotency_key, request_hash, updated)
+        return updated
 
     async def get_session(self, session_id: UUID) -> AgentSession:
         session = await self._repository.get_session(session_id)
@@ -627,6 +689,12 @@ class SessionService:
         while self._scheduled:
             await asyncio.gather(*tuple(self._scheduled.values()), return_exceptions=True)
 
+    async def wait_for_title_tasks(self) -> None:
+        while self._title_tasks:
+            tasks = tuple(self._title_tasks)
+            await asyncio.gather(*tasks, return_exceptions=True)
+            self._title_tasks.difference_update(tasks)
+
     async def shutdown(self) -> None:
         for task in tuple(self._heartbeats.values()):
             task.cancel()
@@ -639,12 +707,76 @@ class SessionService:
             task.cancel()
         if self._scheduled:
             await asyncio.gather(*tuple(self._scheduled.values()), return_exceptions=True)
+        for task in tuple(self._title_tasks):
+            task.cancel()
+        if self._title_tasks:
+            await asyncio.gather(*tuple(self._title_tasks), return_exceptions=True)
+        self._title_tasks.clear()
 
     def _schedule(self, session_id: UUID) -> None:
         if session_id in self._scheduled:
             return
         task = asyncio.create_task(self._drain_session(session_id))
         self._scheduled[session_id] = task
+
+    def _schedule_title_generation(
+        self,
+        session_id: UUID,
+        prompt: str,
+        initial_title: str,
+    ) -> None:
+        task = asyncio.create_task(
+            self._generate_title(session_id, prompt, initial_title)
+        )
+        self._title_tasks.add(task)
+        task.add_done_callback(self._title_tasks.discard)
+
+    async def _generate_title(
+        self,
+        session_id: UUID,
+        prompt: str,
+        initial_title: str,
+    ) -> None:
+        try:
+            title = await generate_session_title(self._title_provider, prompt)
+            if title is None:
+                return
+            for _ in range(3):
+                current = await self.get_session(session_id)
+                if current.title != initial_title:
+                    return
+                now = self._clock()
+                updated = current.model_copy(
+                    update={
+                        "title": title,
+                        "updated_at": now,
+                        "version": current.version + 1,
+                        "last_event_sequence": current.last_event_sequence + 1,
+                    }
+                )
+                event = SessionEvent(
+                    event_id=self._id_factory(),
+                    session_id=session_id,
+                    sequence=updated.last_event_sequence,
+                    type=EventType.SESSION_TITLE_UPDATED,
+                    created_at=now,
+                    payload={
+                        "old_title": current.title,
+                        "title": title,
+                        "source": "AUTO",
+                    },
+                )
+                try:
+                    await self._repository.apply_event(
+                        event,
+                        expected_sequence=current.last_event_sequence,
+                        session=updated,
+                    )
+                    return
+                except VersionConflict:
+                    await asyncio.sleep(0)
+        except Exception:
+            return
 
     async def _drain_session(self, session_id: UUID) -> None:
         try:

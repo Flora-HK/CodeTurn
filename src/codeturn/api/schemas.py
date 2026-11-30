@@ -52,6 +52,11 @@ class StartSessionRequest(ApiModel):
     provider_profile: str = Field(default="default", min_length=1, max_length=128)
 
 
+class RenameSessionRequest(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    expected_session_version: int = Field(gt=0)
+
+
 class SendMessageRequest(ApiModel):
     content: str = Field(min_length=1, max_length=200_000)
     expected_session_version: int = Field(gt=0)

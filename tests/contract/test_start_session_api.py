@@ -62,3 +62,14 @@ def test_start_session_api_atomically_creates_first_turn() -> None:
         assert [message["content"] for message in detail.json()["messages"]] == [
             "请列出当前目录"
         ]
+
+        renamed = client.patch(
+            f"/api/v1/sessions/{started['session']['id']}",
+            headers={"Idempotency-Key": "rename-session-api-0001"},
+            json={
+                "title": "手动名称",
+                "expected_session_version": started["session"]["version"],
+            },
+        )
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json()["title"] == "手动名称"

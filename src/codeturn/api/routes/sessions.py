@@ -18,6 +18,7 @@ from codeturn.api.schemas import (
     CreateSessionRequest,
     EventResponse,
     ExpectedVersionRequest,
+    RenameSessionRequest,
     SendMessageRequest,
     SendMessageResponse,
     SessionDetailResponse,
@@ -83,6 +84,25 @@ async def start_session(
 async def list_sessions(request: Request):
     sessions = await _service(request).list_sessions()
     return [session_response(session) for session in sessions]
+
+
+@router.patch("/{session_id}", response_model=SessionResponse)
+async def rename_session(
+    session_id: UUID,
+    body: RenameSessionRequest,
+    request: Request,
+    idempotency_key: IdempotencyHeader = None,
+) -> JSONResponse:
+    session = await _service(request).rename_session(
+        session_id,
+        title=body.title,
+        expected_session_version=body.expected_session_version,
+        idempotency_key=_key(idempotency_key),
+    )
+    return JSONResponse(
+        status_code=200,
+        content=session_response(session).model_dump(mode="json"),
+    )
 
 
 @router.get("/{session_id}", response_model=SessionDetailResponse)

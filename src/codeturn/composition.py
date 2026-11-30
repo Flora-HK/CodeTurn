@@ -49,6 +49,7 @@ def build_application_services(
     repository = PostgresSessionRepository(sessions)
     lease_store = PostgresLeaseStore(sessions)
     selected_provider = provider or provider_from_settings(settings)
+    title_provider = provider or provider_from_settings(settings)
     workspace_runtime = None
     tool_runtime = None
     artifact_store = None
@@ -110,6 +111,8 @@ def build_application_services(
     service = SessionService(
         repository=repository,
         provider=selected_provider,
+        title_provider=title_provider,
+        generate_titles=True,
         clock=lambda: datetime.now(UTC),
         id_factory=uuid4,
         run_scheduled_turns=True,
