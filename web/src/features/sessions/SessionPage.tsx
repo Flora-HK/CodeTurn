@@ -17,6 +17,7 @@ import { ChatStream } from './ChatStream'
 import { EvidencePanel } from './EvidencePanel'
 import { ApprovalCard } from './ApprovalCard'
 import { SessionIndex } from './SessionIndex'
+import { rememberLastSession } from './session-preference'
 import { useSessionEventStream } from './useSessionEventStream'
 
 export function SessionPage() {
@@ -106,6 +107,12 @@ export function SessionPage() {
     void queryClient.invalidateQueries({ queryKey: ['session', sessionId] })
     void queryClient.invalidateQueries({ queryKey: ['sessions'] })
   }, [lastEventType, queryClient, sessionId])
+
+  useEffect(() => {
+    if (sessionQuery.data?.status === 'ACTIVE') {
+      rememberLastSession(sessionId)
+    }
+  }, [sessionId, sessionQuery.data?.status])
 
   if (sessionQuery.isPending) {
     return <LoadingState label="正在恢复会话" />

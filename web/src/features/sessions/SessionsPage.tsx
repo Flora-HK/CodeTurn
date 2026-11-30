@@ -1,17 +1,18 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowUpRight,
   FolderGit2,
   MessageSquarePlus,
-  ShieldCheck,
-  Workflow,
+  Terminal,
 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 
-import { createSession } from '../../api/client'
+import { createSession, listSessions } from '../../api/client'
 import type { SessionMode } from '../../api/types'
-import { SessionIndex } from './SessionIndex'
+import { formatDateTime } from '../../lib/format'
+
+const TEST_COMMAND = ['python', '-m', 'pytest', '-q']
 
 export function SessionsPage() {
   const navigate = useNavigate()
@@ -19,6 +20,10 @@ export function SessionsPage() {
   const [title, setTitle] = useState('')
   const [mode, setMode] = useState<SessionMode>('CHAT')
   const [repositoryPath, setRepositoryPath] = useState('')
+  const recentQuery = useQuery({
+    queryKey: ['sessions'],
+    queryFn: listSessions,
+  })
   const mutation = useMutation({
     mutationFn: createSession,
     onSuccess: async (session) => {
@@ -30,6 +35,11 @@ export function SessionsPage() {
     },
   })
 
+  const formDisabled =
+    mutation.isPending ||
+    !title.trim() ||
+    (mode === 'PROJECT' && !repositoryPath.trim())
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const normalized = title.trim()
@@ -40,160 +50,145 @@ export function SessionsPage() {
       ...(mode === 'PROJECT'
         ? {
             repository_path: repositoryPath.trim(),
-            test_command: ['python', '-m', 'pytest', '-q'],
+            test_command: TEST_COMMAND,
           }
         : {}),
     })
   }
 
+  const recentSessions =
+    recentQuery.data
+      ?.filter((session) => session.status === 'ACTIVE')
+      .sort((left, right) => right.updated_at.localeCompare(left.updated_at))
+      .slice(0, 3) ?? []
+
   return (
-    <div className="grid min-h-[calc(100vh-6.5rem)] gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
-      <SessionIndex />
-      <section className="relative overflow-hidden border border-[#31414b]/80 bg-[#111920]/90">
-        <div className="absolute inset-0 opacity-25 [background-image:linear-gradient(rgba(112,129,140,0.11)_1px,transparent_1px),linear-gradient(90deg,rgba(112,129,140,0.11)_1px,transparent_1px)] [background-size:42px_42px]" />
-        <div className="relative flex min-h-full flex-col justify-between p-6 sm:p-10 lg:p-12">
-          <div className="max-w-3xl">
-            <p className="text-sm font-medium text-[#80cbc5]">从一段意图开始</p>
-            <h1 className="mt-4 text-[clamp(2.3rem,6vw,5.4rem)] font-semibold leading-[0.94] tracking-[-0.055em] text-[#ece7db]">
-              让每一轮执行
-              <br />
-              都有迹可循。
-            </h1>
-            <p className="mt-6 max-w-[48rem] text-base leading-7 text-[#9aa8b0]">
-              CodeTurn 把对话、模型决策、工具调用和测试证据放在同一条 Session
-              时间线上。Project Session 会复用隔离 Workspace，普通会话不创建仓库副本。
-            </p>
-          </div>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+        <header className="mb-8">
+          <p className="text-sm text-ink-muted">CodeTurn 会话工作台</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">
+            新建任务
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
+            描述要完成的工作，或绑定仓库后在隔离工作区内持续执行。
+          </p>
+        </header>
 
-          <div className="mt-12 grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <form onSubmit={submit} className="border border-[#3b4c57] bg-[#0c141a]/90 p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-4">
-                <label
-                  htmlFor="new-session-title"
-                  className="text-sm font-medium text-[#dce3e5]"
-                >
-                  新建会话
-                </label>
-                <div className="flex border border-[#40515c] p-0.5" aria-label="会话类型">
-                  <ModeButton
-                    active={mode === 'CHAT'}
-                    onClick={() => setMode('CHAT')}
-                    icon={MessageSquarePlus}
-                    label="普通"
-                  />
-                  <ModeButton
-                    active={mode === 'PROJECT'}
-                    onClick={() => setMode('PROJECT')}
-                    icon={FolderGit2}
-                    label="仓库"
-                  />
-                </div>
-              </div>
-              <p className="mt-1 text-xs leading-5 text-[#788892]">
-                {mode === 'CHAT'
-                  ? '用于技术问答、方案讨论和文档草拟，不创建仓库副本。'
-                  : '绑定允许根目录内的 Git 仓库，创建持久隔离 Workspace。'}
-              </p>
-              <div className="mt-5 space-y-3">
-                {mode === 'PROJECT' ? (
-                  <label className="block text-xs text-[#aab7bf]">
-                    仓库相对路径
-                    <input
-                      className="console-input mt-1.5"
-                      value={repositoryPath}
-                      onChange={(event) => setRepositoryPath(event.target.value)}
-                      placeholder="例如：company/service"
-                    />
-                  </label>
-                ) : null}
-                <input
-                  id="new-session-title"
-                  className="console-input flex-1"
-                  value={title}
-                  maxLength={200}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="例如：梳理 FastAPI 服务边界"
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  className="console-button"
-                  disabled={
-                    mutation.isPending ||
-                    !title.trim() ||
-                    (mode === 'PROJECT' && !repositoryPath.trim())
-                  }
-                >
-                  <MessageSquarePlus className="size-4" aria-hidden="true" />
-                  {mutation.isPending ? '正在创建' : '创建会话'}
-                </button>
-              </div>
-              {mutation.isError ? (
-                <p className="mt-3 text-sm text-[#f09a89]" role="alert">
-                  {mutation.error.message}
-                </p>
-              ) : null}
-            </form>
-
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-              <Feature
-                icon={Workflow}
-                title="Turn 是执行单位"
-                detail="排队、运行、审批和终态都可恢复。"
-              />
-              <Feature
-                icon={ShieldCheck}
-                title="写操作需确认"
-                detail="Capability 和 Policy 决定工具是否可执行。"
-              />
+        <form
+          onSubmit={submit}
+          className="rounded-xl border border-line bg-panel p-5 sm:p-6"
+        >
+          <fieldset>
+            <legend className="text-sm font-medium">会话类型</legend>
+            <div className="mt-2 inline-grid grid-cols-2 rounded-lg bg-panel-muted p-1">
+              <button
+                type="button"
+                className="segmented-button"
+                aria-pressed={mode === 'CHAT'}
+                onClick={() => setMode('CHAT')}
+              >
+                <MessageSquarePlus className="size-4" aria-hidden="true" />
+                普通
+              </button>
+              <button
+                type="button"
+                className="segmented-button"
+                aria-pressed={mode === 'PROJECT'}
+                onClick={() => setMode('PROJECT')}
+              >
+                <FolderGit2 className="size-4" aria-hidden="true" />
+                仓库
+              </button>
             </div>
+          </fieldset>
+
+          <div className="mt-6 space-y-5">
+            <label className="block text-sm font-medium">
+              任务标题
+              <input
+                className="ui-input mt-2"
+                value={title}
+                maxLength={200}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="例如：梳理当前仓库的登录流程"
+                autoFocus
+              />
+            </label>
+
+            {mode === 'PROJECT' ? (
+              <div className="space-y-3 rounded-lg bg-panel-muted p-4">
+                <label className="block text-sm font-medium">
+                  仓库相对路径
+                  <input
+                    className="ui-input mt-2"
+                    value={repositoryPath}
+                    onChange={(event) => setRepositoryPath(event.target.value)}
+                    placeholder="例如：projects/repairpilot"
+                  />
+                </label>
+                <p className="flex items-start gap-2 text-xs leading-5 text-ink-muted">
+                  <Terminal
+                    className="mt-0.5 size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  测试命令：<span className="font-mono">python -m pytest -q</span>
+                </p>
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              className="ui-button w-full sm:w-auto"
+              disabled={formDisabled}
+            >
+              <MessageSquarePlus className="size-4" aria-hidden="true" />
+              {mutation.isPending ? '正在创建任务' : '创建会话'}
+            </button>
+
+            {mutation.isError ? (
+              <p className="text-sm text-danger-ui" role="alert">
+                {mutation.error.message}
+              </p>
+            ) : null}
           </div>
-        </div>
-      </section>
-    </div>
-  )
-}
+        </form>
 
-function Feature({
-  icon: Icon,
-  title,
-  detail,
-}: {
-  icon: typeof ArrowUpRight
-  title: string
-  detail: string
-}) {
-  return (
-    <div className="border border-[#31414b]/70 bg-[#0c141a]/70 p-4">
-      <Icon className="size-5 text-[#80cbc5]" aria-hidden="true" />
-      <h2 className="mt-3 text-sm font-medium text-[#dce3e5]">{title}</h2>
-      <p className="mt-1 text-xs leading-5 text-[#788892]">{detail}</p>
+        {recentSessions.length > 0 ? (
+          <section className="mt-8" aria-labelledby="recent-sessions-title">
+            <h2 id="recent-sessions-title" className="text-sm font-semibold">
+              最近会话
+            </h2>
+            <ul className="mt-3 space-y-2">
+              {recentSessions.map((session) => (
+                <li key={session.id}>
+                  <Link
+                    to="/sessions/$sessionId"
+                    params={{ sessionId: session.id }}
+                    className="flex min-h-14 items-center justify-between gap-4 rounded-lg bg-panel px-4 py-3 transition-colors hover:bg-panel-muted"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">
+                        {session.title}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        {session.mode === 'CHAT'
+                          ? '普通会话'
+                          : session.repository_ref}{' '}
+                        · {formatDateTime(session.updated_at)}
+                      </span>
+                    </span>
+                    <ArrowUpRight
+                      className="size-4 shrink-0 text-ink-muted"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
     </div>
-  )
-}
-
-function ModeButton({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-}: {
-  active: boolean
-  onClick: () => void
-  icon: typeof MessageSquarePlus
-  label: string
-}) {
-  return (
-    <button
-      type="button"
-      className={`inline-flex min-h-8 items-center gap-1.5 px-2.5 text-xs ${
-        active ? 'bg-[#52a6a0]/16 text-[#a6e2de]' : 'text-[#788892] hover:text-[#c4ced3]'
-      }`}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      <Icon className="size-3.5" aria-hidden="true" />
-      {label}
-    </button>
   )
 }

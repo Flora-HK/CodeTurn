@@ -1,6 +1,7 @@
-import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 
 import { AppShell } from './app/AppShell'
+import { SessionEntryPage } from './features/sessions/SessionEntryPage'
 import { SessionPage } from './features/sessions/SessionPage'
 import { SessionsPage } from './features/sessions/SessionsPage'
 
@@ -9,9 +10,7 @@ const rootRoute = createRootRoute({ component: AppShell })
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/sessions' })
-  },
+  component: SessionEntryPage,
 })
 
 const sessionsRoute = createRoute({
