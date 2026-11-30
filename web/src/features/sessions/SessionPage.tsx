@@ -89,7 +89,7 @@ export function SessionPage() {
   const cancelMutation = useMutation({
     mutationFn: () => {
       const turn = sessionQuery.data?.latest_turn
-      if (!turn) throw new Error('没有活动 Turn')
+      if (!turn) throw new Error('没有活动轮次')
       return cancelSessionTurn(sessionId, turn.id, {
         expected_turn_version: turn.version,
         reason: 'operator_cancelled',

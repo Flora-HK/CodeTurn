@@ -76,7 +76,7 @@ export function summarizeTurn(events: EventResponse[]): {
 
   const toolCount = toolLabels.size
   if (toolCount === 0) {
-    return { toolCount, text: 'Turn 已记录' }
+    return { toolCount, text: '本轮已记录' }
   }
 
   const segments = [`${toolCount} 个工具`]

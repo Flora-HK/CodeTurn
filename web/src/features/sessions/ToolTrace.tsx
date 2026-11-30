@@ -16,8 +16,8 @@ export function ToolTrace({ events }: { events: EventResponse[] }) {
 
   if (traces.length === 0) {
     return (
-      <p className="mt-3 border border-dashed border-[#31414b] px-3 py-4 text-xs leading-5 text-[#788892]">
-        尚无工具调用。提出仓库问题后，读取、搜索和 Diff 会出现在这里。
+      <p className="mt-3 rounded-lg bg-panel-muted p-3 text-xs leading-5 text-ink-muted">
+        尚无工具调用。提出仓库问题后，读取、搜索和变更会出现在这里。
       </p>
     )
   }
@@ -32,30 +32,32 @@ export function ToolTrace({ events }: { events: EventResponse[] }) {
               ? CircleEllipsis
               : XCircle
         return (
-          <li key={item.id} className="border border-[#31414b]/70 bg-[#0c141a]/55 p-3">
+          <li key={item.id} className="rounded-lg bg-panel-muted p-3">
             <div className="flex items-start gap-2">
               <Icon
                 className={`mt-0.5 size-3.5 shrink-0 ${
                   item.status === 'SUCCEEDED'
-                    ? 'text-[#8eb39d]'
+                    ? 'text-success-ui'
                     : item.status === 'RUNNING'
-                      ? 'text-[#80cbc5]'
-                      : 'text-[#f09a89]'
+                      ? 'text-accent-ui'
+                      : 'text-danger-ui'
                 }`}
                 aria-hidden="true"
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-mono text-[11px] text-[#c4ced3]">
+                  <span className="truncate font-mono text-[11px] text-ink">
                     {item.name}
                   </span>
-                  <span className="text-[9px] text-[#788892]">{item.status}</span>
+                  <span className="text-[11px] text-ink-muted">
+                    {toolStatusLabel(item.status)}
+                  </span>
                 </div>
-                <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#788892]">
+                <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-ink-muted">
                   {item.summary}
                 </p>
                 {item.artifactCount > 0 ? (
-                  <p className="mt-1 flex items-center gap-1 text-[10px] text-[#80cbc5]">
+                  <p className="mt-1 flex items-center gap-1 text-[11px] text-accent-ui">
                     <TerminalSquare className="size-3" aria-hidden="true" />
                     {item.artifactCount} 个证据文件
                   </p>
@@ -110,4 +112,13 @@ function buildTrace(events: EventResponse[]): TraceItem[] {
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+}
+
+function toolStatusLabel(status: TraceItem['status']): string {
+  return {
+    RUNNING: '执行中',
+    SUCCEEDED: '已完成',
+    FAILED: '失败',
+    DENIED: '已拒绝',
+  }[status]
 }

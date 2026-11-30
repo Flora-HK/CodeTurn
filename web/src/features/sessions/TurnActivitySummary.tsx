@@ -17,9 +17,9 @@ const EVENT_LABELS: Record<string, string> = {
   OBSERVATION_RECORDED: '记录执行结果',
   CONTEXT_COMPACTION_STARTED: '开始压缩上下文',
   CONTEXT_COMPACTED: '上下文已压缩',
-  TURN_COMPLETED: 'Turn 完成',
-  TURN_FAILED: 'Turn 失败',
-  TURN_CANCELLED: 'Turn 已停止',
+  TURN_COMPLETED: '本轮完成',
+  TURN_FAILED: '本轮失败',
+  TURN_CANCELLED: '本轮已停止',
 }
 
 export function TurnActivitySummary({

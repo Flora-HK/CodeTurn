@@ -47,7 +47,7 @@ export function EvidencePanel(props: EvidencePanelProps) {
           测试
         </Tabs.Trigger>
         <Tabs.Trigger value="trace" className={TAB_TRIGGER_CLASS}>
-          Trace
+          轨迹
         </Tabs.Trigger>
       </Tabs.List>
 
@@ -88,12 +88,12 @@ function OverviewTab({
         <div className="flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-xs font-semibold">
             <CircleGauge className="size-4 text-accent-ui" aria-hidden="true" />
-            当前 Turn
+            当前轮次
           </h2>
           {turn ? <StatusBadge status={turn.status} /> : null}
         </div>
         <dl className="mt-3 space-y-2.5 text-xs">
-          <Fact label="Turn" value={turn ? shortId(turn.id) : '尚未开始'} mono />
+          <Fact label="轮次" value={turn ? shortId(turn.id) : '尚未开始'} mono />
           <Fact label="步骤" value={turn ? `${used} / ${limit}` : '0'} mono />
           <Fact
             label="工具调用"
@@ -101,7 +101,7 @@ function OverviewTab({
             mono
           />
           <Fact
-            label="Token"
+            label="Token 用量"
             value={
               turn
                 ? String(
@@ -144,9 +144,12 @@ function OverviewTab({
           会话绑定
         </h2>
         <dl className="mt-3 space-y-2.5 text-xs">
-          <Fact label="模式" value={session.mode} mono />
           <Fact
-            label="Workspace"
+            label="模式"
+            value={session.mode === 'CHAT' ? '普通会话' : '仓库会话'}
+          />
+          <Fact
+            label="工作区"
             value={session.workspace_state ?? '不适用'}
             mono
           />
@@ -160,7 +163,7 @@ function OverviewTab({
       </section>
 
       <section>
-        <h2 className="text-xs font-semibold">Artifact</h2>
+        <h2 className="text-xs font-semibold">产物</h2>
         <ArtifactPanel sessionId={session.id} />
       </section>
 
@@ -186,7 +189,7 @@ function OverviewTab({
             disabled={cancelling}
           >
             <Square className="size-3.5" aria-hidden="true" />
-            {cancelling ? '正在停止' : '停止当前 Turn'}
+            {cancelling ? '正在停止' : '停止当前轮次'}
           </button>
         ) : null}
       </section>

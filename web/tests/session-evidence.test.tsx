@@ -5,6 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventResponse } from '../src/api/types'
 import { ToolTrace } from '../src/features/sessions/ToolTrace'
 import { CompactionNode } from '../src/features/sessions/CompactionNode'
+import {
+  latestTestEvidence,
+  parseDiffPaths,
+} from '../src/features/sessions/session-evidence'
 
 const sessionId = '10000000-0000-4000-8000-000000000001'
 const turnId = '20000000-0000-4000-8000-000000000001'
@@ -58,7 +62,66 @@ describe('ToolTrace', () => {
 
     expect(screen.getByText('read_file')).toBeVisible()
     expect(screen.getByText('read 12 lines from service.py')).toBeVisible()
-    expect(screen.getByText('SUCCEEDED')).toBeVisible()
+    expect(screen.getByText('已完成')).toBeVisible()
+  })
+})
+
+describe('session evidence helpers', () => {
+  it('extracts affected paths from a real diff', () => {
+    expect(
+      parseDiffPaths(
+        'diff --git a/src/value.py b/src/value.py\n' +
+          'diff --git a/tests/test_value.py b/tests/test_value.py\n',
+      ),
+    ).toEqual(['src/value.py', 'tests/test_value.py'])
+  })
+
+  it('reads the latest test command and result without inventing values', () => {
+    expect(
+      latestTestEvidence([
+        {
+          ...events[0]!,
+          event_id: 'event-test-start',
+          sequence: 10,
+          type: 'TOOL_STARTED',
+          payload: {
+            tool_call_id: 'test-call',
+            tool_name: 'run_tests',
+            arguments: {
+              command: ['python', '-m', 'pytest', '-q'],
+            },
+          },
+        },
+        {
+          ...events[1]!,
+          event_id: 'event-test-finish',
+          sequence: 11,
+          type: 'TOOL_FINISHED',
+          payload: {
+            tool_call_id: 'test-call',
+            tool_name: 'run_tests',
+            observation: {
+              summary: '8 项测试通过',
+              artifact_refs: ['test-log-1'],
+              structured_data: {
+                exit_code: 0,
+                tests_passed: 8,
+                tests_failed: 0,
+                timed_out: false,
+              },
+            },
+          },
+        },
+      ]),
+    ).toMatchObject({
+      command: 'python -m pytest -q',
+      exitCode: '0',
+      passed: '8',
+      failed: '0',
+      timedOut: '否',
+      summary: '8 项测试通过',
+      artifactCount: 1,
+    })
   })
 })
 
@@ -103,7 +166,7 @@ describe('CompactionNode', () => {
       </QueryClientProvider>,
     )
     expect(screen.getByText('上下文已压缩')).toBeVisible()
-    expect(screen.getByText(/Event 1–10/)).toBeVisible()
+    expect(screen.getByText(/事件 1–10/)).toBeVisible()
     expect(await screen.findByText(/保留公共 API/)).toBeVisible()
     expect(screen.getByText(/为什么 fixture 失败/)).toBeVisible()
   })
