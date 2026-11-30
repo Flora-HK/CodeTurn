@@ -9,15 +9,15 @@ export function AppShell() {
   }
 
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div className="h-dvh max-h-dvh bg-canvas text-ink">
       <a className="skip-link" href="#main-content">
         跳到主要内容
       </a>
-      <div className="grid min-h-dvh grid-cols-1 min-[1200px]:grid-cols-[248px_minmax(0,1fr)]">
+      <div className="grid h-full grid-cols-1 min-[1200px]:grid-cols-[248px_minmax(0,1fr)]">
         <aside className="hidden min-h-0 border-r border-line min-[1200px]:block">
           <SessionRail activeSessionId={sessionId} />
         </aside>
-        <div className="flex min-h-dvh min-w-0 flex-col">
+        <div className="flex h-full min-h-0 min-w-0 flex-col">
           <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-3 min-[1200px]:hidden">
             <Link
               to="/"

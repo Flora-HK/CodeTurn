@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import type { EventResponse, SessionDetailResponse } from '../src/api/types'
 import { ChatStream } from '../src/features/sessions/ChatStream'
@@ -71,15 +72,28 @@ const events: EventResponse[] = [
   },
 ]
 
+afterEach(cleanup)
+
 describe('ChatStream', () => {
-  it('renders conversation and execution evidence on one sequence spine', () => {
-    render(<ChatStream session={session} events={events} streamState="live" />)
+  it('groups a Turn and reveals every original event on demand', async () => {
+    const user = userEvent.setup()
+    render(<ChatStream session={session} events={events} />)
 
     expect(screen.getByText('What is a Turn?')).toBeVisible()
     expect(
       screen.getByText('A Turn is one complete user request lifecycle.'),
     ).toBeVisible()
-    expect(screen.getByText('开始执行')).toBeVisible()
-    expect(screen.getByText('实时连接')).toBeVisible()
+
+    const summary = screen.getByRole('button', {
+      name: /展开执行摘要/,
+    })
+    expect(summary).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('TURN_STARTED')).not.toBeInTheDocument()
+
+    await user.click(summary)
+
+    expect(summary).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('TURN_STARTED')).toBeVisible()
+    expect(screen.getByText('TURN_COMPLETED')).toBeVisible()
   })
 })

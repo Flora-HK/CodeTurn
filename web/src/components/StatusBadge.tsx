@@ -6,27 +6,27 @@ import { turnStatusLabel } from '../lib/format'
 
 const tones: Record<TurnStatus, { className: string; icon: typeof CircleDashed }> = {
   QUEUED: {
-    className: 'border-[#70818c]/40 bg-[#70818c]/10 text-[#b8c4ca]',
+    className: 'border-line bg-panel-muted text-ink-muted',
     icon: CircleDashed,
   },
   RUNNING: {
-    className: 'border-[#52a6a0]/50 bg-[#52a6a0]/10 text-[#80cbc5]',
+    className: 'border-accent-ui bg-accent-ui-soft text-accent-ui',
     icon: LoaderCircle,
   },
   WAITING_APPROVAL: {
-    className: 'border-[#e0a15c]/50 bg-[#e0a15c]/10 text-[#f0bd83]',
+    className: 'border-warning-ui bg-panel text-warning-ui',
     icon: ShieldAlert,
   },
   COMPLETED: {
-    className: 'border-[#8eb39d]/45 bg-[#8eb39d]/10 text-[#b4d0bd]',
+    className: 'border-success-ui bg-panel text-success-ui',
     icon: CheckCircle2,
   },
   FAILED: {
-    className: 'border-[#df735f]/50 bg-[#df735f]/10 text-[#f09a89]',
+    className: 'border-danger-ui bg-panel text-danger-ui',
     icon: XCircle,
   },
   CANCELLED: {
-    className: 'border-[#8a9aa5]/40 bg-[#8a9aa5]/10 text-[#b5c0c7]',
+    className: 'border-line bg-panel-muted text-ink-muted',
     icon: Pause,
   },
 }
@@ -37,7 +37,7 @@ export function StatusBadge({ status }: { status: TurnStatus }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
         tone.className,
       )}
     >

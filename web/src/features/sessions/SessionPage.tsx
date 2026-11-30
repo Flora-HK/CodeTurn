@@ -16,7 +16,7 @@ import { ErrorState, LoadingState } from '../../components/AsyncState'
 import { ChatStream } from './ChatStream'
 import { EvidencePanel } from './EvidencePanel'
 import { ApprovalCard } from './ApprovalCard'
-import { SessionIndex } from './SessionIndex'
+import { SessionHeader } from './SessionHeader'
 import { rememberLastSession } from './session-preference'
 import { useSessionEventStream } from './useSessionEventStream'
 
@@ -135,17 +135,14 @@ export function SessionPage() {
   }
 
   return (
-    <div className="grid min-h-[calc(100vh-6.5rem)] gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_19rem]">
-      <div className="hidden min-h-0 xl:block">
-        <SessionIndex activeSessionId={sessionId} />
-      </div>
-      <div className="flex min-h-[calc(100vh-6.5rem)] min-w-0 flex-col border border-[#31414b]/80">
-        <ChatStream
-          session={session}
-          events={stream.events}
-          streamState={stream.streamState}
-        />
-        <form onSubmit={submit} className="border-t border-[#31414b]/80 bg-[#111920] p-3 sm:p-4">
+    <div className="flex h-full min-h-0 min-[1280px]:grid min-[1280px]:grid-cols-[minmax(0,1fr)_380px]">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <SessionHeader session={session} streamState={stream.streamState} />
+        <ChatStream session={session} events={stream.events} />
+        <form
+          onSubmit={submit}
+          className="border-t border-line bg-panel p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4"
+        >
           {session.latest_turn?.pending_approval ? (
             <div className="mb-3">
               <ApprovalCard
@@ -156,21 +153,25 @@ export function SessionPage() {
             </div>
           ) : null}
           {session.status === 'ARCHIVED' ? (
-            <p className="mb-3 text-xs text-[#e0a15c]">
+            <p className="mb-3 text-xs text-warning-ui">
               会话已归档。重新打开后可继续发送消息。
             </p>
           ) : null}
           <label htmlFor="session-message" className="sr-only">
             发送消息
           </label>
-          <div className="flex items-end gap-3 border border-[#40515c] bg-[#0c141a] p-2 focus-within:border-[#52a6a0]">
+          <div className="flex items-end gap-3 rounded-xl border border-line bg-canvas p-2 focus-within:ring-2 focus-within:ring-focus-ui">
             <textarea
               id="session-message"
-              className="min-h-12 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-[#e6ebed] outline-none placeholder:text-[#5f707a]"
+              className="min-h-11 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-ink outline-none placeholder:text-ink-muted"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
+                if (
+                  event.key === 'Enter' &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
                   event.preventDefault()
                   event.currentTarget.form?.requestSubmit()
                 }
@@ -181,7 +182,7 @@ export function SessionPage() {
             />
             <button
               type="submit"
-              className="grid size-11 shrink-0 place-items-center border border-[#52a6a0]/55 bg-[#52a6a0]/15 text-[#9ee7e1] disabled:opacity-40"
+              className="ui-button size-11 shrink-0 p-0"
               disabled={
                 session.status === 'ARCHIVED' || sendMutation.isPending || !draft.trim()
               }
@@ -195,13 +196,13 @@ export function SessionPage() {
             </button>
           </div>
           {sendMutation.isError ? (
-            <p className="mt-2 text-xs text-[#f09a89]" role="alert">
+            <p className="mt-2 text-xs text-danger-ui" role="alert">
               {sendMutation.error.message}
             </p>
           ) : null}
         </form>
-      </div>
-      <div className="min-h-0 xl:sticky xl:top-[5.25rem] xl:h-[calc(100vh-6.5rem)]">
+      </section>
+      <div className="hidden min-h-0 min-[1280px]:block">
         <EvidencePanel
           session={session}
           events={stream.events}
