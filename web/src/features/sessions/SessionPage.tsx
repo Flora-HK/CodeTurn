@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 
 import {
   getSession,
@@ -14,8 +14,8 @@ import {
 import { ACTIVE_TURN_STATUSES } from '../../api/types'
 import { ErrorState, LoadingState } from '../../components/AsyncState'
 import { ChatStream } from './ChatStream'
-import { EvidencePanel } from './EvidencePanel'
 import { ApprovalCard } from './ApprovalCard'
+import { EvidenceDrawer } from './EvidenceDrawer'
 import { SessionHeader } from './SessionHeader'
 import { rememberLastSession } from './session-preference'
 import { useSessionEventStream } from './useSessionEventStream'
@@ -24,6 +24,8 @@ export function SessionPage() {
   const { sessionId } = useParams({ strict: false }) as { sessionId: string }
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState('')
+  const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const evidenceTriggerRef = useRef<HTMLButtonElement>(null)
   const sessionQuery = useQuery({
     queryKey: ['session', sessionId],
     queryFn: () => getSession(sessionId),
@@ -135,9 +137,15 @@ export function SessionPage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 min-[1280px]:grid min-[1280px]:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="flex h-full min-h-0 min-[1280px]:grid min-[1280px]:grid-cols-[minmax(0,1fr)_auto]">
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <SessionHeader session={session} streamState={stream.streamState} />
+        <SessionHeader
+          session={session}
+          streamState={stream.streamState}
+          evidenceTriggerRef={evidenceTriggerRef}
+          evidenceOpen={evidenceOpen}
+          onOpenEvidence={() => setEvidenceOpen(true)}
+        />
         <ChatStream session={session} events={stream.events} />
         <form
           onSubmit={submit}
@@ -202,20 +210,21 @@ export function SessionPage() {
           ) : null}
         </form>
       </section>
-      <div className="hidden min-h-0 min-[1280px]:block">
-        <EvidencePanel
-          session={session}
-          events={stream.events}
-          archiving={archiveMutation.isPending}
-          onToggleArchive={() => archiveMutation.mutate()}
-          canCancel={
-            session.latest_turn !== null &&
-            ACTIVE_TURN_STATUSES.has(session.latest_turn.status)
-          }
-          cancelling={cancelMutation.isPending}
-          onCancel={() => cancelMutation.mutate()}
-        />
-      </div>
+      <EvidenceDrawer
+        open={evidenceOpen}
+        onOpenChange={setEvidenceOpen}
+        triggerRef={evidenceTriggerRef}
+        session={session}
+        events={stream.events}
+        archiving={archiveMutation.isPending}
+        onToggleArchive={() => archiveMutation.mutate()}
+        canCancel={
+          session.latest_turn !== null &&
+          ACTIVE_TURN_STATUSES.has(session.latest_turn.status)
+        }
+        cancelling={cancelMutation.isPending}
+        onCancel={() => cancelMutation.mutate()}
+      />
     </div>
   )
 }

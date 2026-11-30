@@ -1,8 +1,8 @@
+import * as Tabs from '@radix-ui/react-tabs'
 import {
   Archive,
   ArchiveRestore,
   CircleGauge,
-  History,
   ServerCog,
   Square,
 } from 'lucide-react'
@@ -10,22 +10,14 @@ import {
 import type { EventResponse, SessionDetailResponse } from '../../api/types'
 import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime, shortId } from '../../lib/format'
-import { SessionChanges } from './SessionChanges'
-import { TestsPanel } from './TestsPanel'
 import { ArtifactPanel } from './ArtifactPanel'
 import { BudgetPanel } from './BudgetPanel'
-import { TracePanel } from './TracePanel'
+import { SessionChanges } from './SessionChanges'
+import { TestsPanel } from './TestsPanel'
 import { ToolTrace } from './ToolTrace'
+import { TracePanel } from './TracePanel'
 
-export function EvidencePanel({
-  session,
-  events,
-  archiving,
-  onToggleArchive,
-  canCancel,
-  cancelling,
-  onCancel,
-}: {
+type EvidencePanelProps = {
   session: SessionDetailResponse
   events: EventResponse[]
   archiving: boolean
@@ -33,22 +25,149 @@ export function EvidencePanel({
   canCancel: boolean
   cancelling: boolean
   onCancel: () => void
-}) {
+}
+
+const TAB_TRIGGER_CLASS =
+  'min-h-11 border-b-2 border-transparent px-2 text-xs font-medium text-ink-muted data-[state=active]:border-accent-ui data-[state=active]:text-ink'
+
+export function EvidencePanel(props: EvidencePanelProps) {
+  return (
+    <Tabs.Root defaultValue="overview" className="flex min-h-0 flex-1 flex-col">
+      <Tabs.List
+        aria-label="执行记录分类"
+        className="grid grid-cols-4 border-b border-line px-2"
+      >
+        <Tabs.Trigger value="overview" className={TAB_TRIGGER_CLASS}>
+          概览
+        </Tabs.Trigger>
+        <Tabs.Trigger value="changes" className={TAB_TRIGGER_CLASS}>
+          变更
+        </Tabs.Trigger>
+        <Tabs.Trigger value="tests" className={TAB_TRIGGER_CLASS}>
+          测试
+        </Tabs.Trigger>
+        <Tabs.Trigger value="trace" className={TAB_TRIGGER_CLASS}>
+          Trace
+        </Tabs.Trigger>
+      </Tabs.List>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Tabs.Content value="overview" className="p-4">
+          <OverviewTab {...props} />
+        </Tabs.Content>
+        <Tabs.Content value="changes" className="p-4">
+          <ChangesTab session={props.session} />
+        </Tabs.Content>
+        <Tabs.Content value="tests" className="p-4">
+          <TestsTab events={props.events} />
+        </Tabs.Content>
+        <Tabs.Content value="trace" className="p-4">
+          <TraceTab events={props.events} />
+        </Tabs.Content>
+      </div>
+    </Tabs.Root>
+  )
+}
+
+function OverviewTab({
+  session,
+  archiving,
+  onToggleArchive,
+  canCancel,
+  cancelling,
+  onCancel,
+}: EvidencePanelProps) {
   const turn = session.latest_turn
   const used = turn?.budget_usage.steps_completed ?? 0
   const limit = turn?.budget.max_steps ?? 0
   const progress = limit > 0 ? Math.min(100, (used / limit) * 100) : 0
 
   return (
-    <aside className="min-h-0 overflow-y-auto border border-[#31414b]/80 bg-[#111920]/92">
-      <div className="border-b border-[#31414b]/75 px-4 py-4">
+    <div className="space-y-6">
+      <section>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-[#dfe5e7]">会话证据</h2>
+          <h2 className="flex items-center gap-2 text-xs font-semibold">
+            <CircleGauge className="size-4 text-accent-ui" aria-hidden="true" />
+            当前 Turn
+          </h2>
           {turn ? <StatusBadge status={turn.status} /> : null}
         </div>
+        <dl className="mt-3 space-y-2.5 text-xs">
+          <Fact label="Turn" value={turn ? shortId(turn.id) : '尚未开始'} mono />
+          <Fact label="步骤" value={turn ? `${used} / ${limit}` : '0'} mono />
+          <Fact
+            label="工具调用"
+            value={String(turn?.tool_call_count ?? 0)}
+            mono
+          />
+          <Fact
+            label="Token"
+            value={
+              turn
+                ? String(
+                    turn.budget_usage.input_tokens +
+                      turn.budget_usage.output_tokens,
+                  )
+                : '0'
+            }
+            mono
+          />
+        </dl>
+        <div
+          className="mt-3 h-1 overflow-hidden rounded-full bg-panel-muted"
+          role="progressbar"
+          aria-label="步骤预算使用进度"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+        >
+          <div
+            className="h-full rounded-full bg-accent-ui"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      </section>
+
+      <section>
+        <h2 className="flex items-center gap-2 text-xs font-semibold">
+          <CircleGauge className="size-4 text-accent-ui" aria-hidden="true" />
+          预算
+        </h2>
+        <div className="mt-3">
+          <BudgetPanel turn={turn} />
+        </div>
+      </section>
+
+      <section>
+        <h2 className="flex items-center gap-2 text-xs font-semibold">
+          <ServerCog className="size-4 text-accent-ui" aria-hidden="true" />
+          会话绑定
+        </h2>
+        <dl className="mt-3 space-y-2.5 text-xs">
+          <Fact label="模式" value={session.mode} mono />
+          <Fact
+            label="Workspace"
+            value={session.workspace_state ?? '不适用'}
+            mono
+          />
+          <Fact
+            label="事件序号"
+            value={String(session.last_event_sequence)}
+            mono
+          />
+          <Fact label="更新时间" value={formatDateTime(session.updated_at)} />
+        </dl>
+      </section>
+
+      <section>
+        <h2 className="text-xs font-semibold">Artifact</h2>
+        <ArtifactPanel sessionId={session.id} />
+      </section>
+
+      <section className="space-y-2 border-t border-line pt-4">
         <button
           type="button"
-          className="console-button console-button-quiet console-button-small mt-4 w-full"
+          className="ui-button-secondary ui-button-small w-full"
           onClick={onToggleArchive}
           disabled={archiving}
         >
@@ -62,7 +181,7 @@ export function EvidencePanel({
         {canCancel ? (
           <button
             type="button"
-            className="console-button console-button-quiet console-button-small mt-2 w-full"
+            className="ui-button-secondary ui-button-small w-full"
             onClick={onCancel}
             disabled={cancelling}
           >
@@ -70,99 +189,74 @@ export function EvidencePanel({
             {cancelling ? '正在停止' : '停止当前 Turn'}
           </button>
         ) : null}
-      </div>
-
-      <section className="border-b border-[#31414b]/70 p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <CircleGauge className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          当前 Turn
-        </h3>
-        <dl className="mt-3 space-y-2.5 text-xs">
-          <Fact label="Turn" value={turn ? shortId(turn.id) : '尚未开始'} mono />
-          <Fact label="步骤" value={turn ? `${used} / ${limit}` : '0'} mono />
-          <Fact label="工具调用" value={String(turn?.tool_call_count ?? 0)} mono />
-          <Fact
-            label="Token"
-            value={turn ? `${turn.budget_usage.input_tokens + turn.budget_usage.output_tokens}` : '0'}
-            mono
-          />
-        </dl>
-        <div className="mt-3 h-1 bg-[#26333c]">
-          <div className="h-full bg-[#52a6a0]" style={{ width: `${progress}%` }} />
-        </div>
       </section>
-
-      <section className="border-b border-[#31414b]/70 p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <CircleGauge className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          Budget
-        </h3>
-        <div className="mt-3">
-          <BudgetPanel turn={turn} />
-        </div>
-      </section>
-
-      <section className="border-b border-[#31414b]/70 p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          Session 绑定
-        </h3>
-        <dl className="mt-3 space-y-2.5 text-xs">
-          <Fact label="模式" value={session.mode} mono />
-          <Fact label="Workspace" value={session.workspace_state ?? '不适用'} mono />
-          <Fact label="Event 序号" value={String(session.last_event_sequence)} mono />
-          <Fact label="更新时间" value={formatDateTime(session.updated_at)} />
-        </dl>
-      </section>
-
-      <section className="border-b border-[#31414b]/70 p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          Artifacts
-        </h3>
-        <ArtifactPanel sessionId={session.id} />
-      </section>
-
-      <section className="border-b border-[#31414b]/70 p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <History className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          Tool Trace
-        </h3>
-        <ToolTrace events={events} />
-      </section>
-
-      <section className="border-b border-[#31414b]/70 p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          Changes
-        </h3>
-        <SessionChanges sessionId={session.id} />
-      </section>
-
-      <section className="border-b border-[#31414b]/70 p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <ServerCog className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          Tests
-        </h3>
-        <TestsPanel events={events} />
-      </section>
-
-      <section className="p-4">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[#aab7bf]">
-          <History className="size-3.5 text-[#80cbc5]" aria-hidden="true" />
-          Trace
-        </h3>
-        <TracePanel events={events} />
-      </section>
-    </aside>
+    </div>
   )
 }
 
-function Fact({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+function ChangesTab({ session }: { session: SessionDetailResponse }) {
+  const turn = session.latest_turn
+  return (
+    <div>
+      <dl className="space-y-2 text-xs">
+        <Fact
+          label="结果提交"
+          value={turn?.result_commit ? shortId(turn.result_commit) : '尚未产生'}
+          mono
+        />
+        <Fact
+          label="基线提交"
+          value={
+            turn?.base_commit
+              ? shortId(turn.base_commit)
+              : session.base_commit
+                ? shortId(session.base_commit)
+                : '不适用'
+          }
+          mono
+        />
+      </dl>
+      <SessionChanges sessionId={session.id} />
+    </div>
+  )
+}
+
+function TestsTab({ events }: { events: EventResponse[] }) {
+  return <TestsPanel events={events} />
+}
+
+function TraceTab({ events }: { events: EventResponse[] }) {
+  return (
+    <div className="space-y-6">
+      <section>
+        <h2 className="text-xs font-semibold">工具调用</h2>
+        <ToolTrace events={events} />
+      </section>
+      <section>
+        <h2 className="text-xs font-semibold">原始事件</h2>
+        <TracePanel events={events} />
+      </section>
+    </div>
+  )
+}
+
+function Fact({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string
+  value: string
+  mono?: boolean
+}) {
   return (
     <div className="flex items-start justify-between gap-4">
-      <dt className="text-[#70818c]">{label}</dt>
-      <dd className={`max-w-[11rem] truncate text-right text-[#c4ced3] ${mono ? 'font-mono text-[11px]' : ''}`}>
+      <dt className="text-ink-muted">{label}</dt>
+      <dd
+        className={`max-w-[11rem] break-words text-right text-ink ${
+          mono ? 'font-mono text-[11px]' : ''
+        }`}
+      >
         {value}
       </dd>
     </div>
