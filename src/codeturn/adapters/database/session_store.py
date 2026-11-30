@@ -29,6 +29,22 @@ class PostgresSessionRepository:
             await db.execute(insert(agent_sessions).values(self._session_values(session)))
             await db.execute(insert(agent_events).values(self._event_values(event)))
 
+    async def create_started_session(
+        self,
+        session: AgentSession,
+        events: tuple[SessionEvent, ...],
+        turn: AgentTurn,
+        user_message: Message,
+    ) -> None:
+        async with self._session_factory() as db, db.begin():
+            await db.execute(insert(agent_sessions).values(self._session_values(session)))
+            await db.execute(insert(agent_turns).values(self._turn_values(turn)))
+            await db.execute(
+                insert(agent_messages).values(self._message_values(user_message))
+            )
+            for event in events:
+                await db.execute(insert(agent_events).values(self._event_values(event)))
+
     async def get_session(self, session_id: UUID) -> AgentSession | None:
         async with self._session_factory() as db:
             row = (

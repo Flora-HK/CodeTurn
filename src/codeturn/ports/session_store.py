@@ -15,6 +15,14 @@ class SessionRepository(Protocol):
         event: SessionEvent,
     ) -> None: ...
 
+    async def create_started_session(
+        self,
+        session: AgentSession,
+        events: tuple[SessionEvent, ...],
+        turn: AgentTurn,
+        user_message: Message,
+    ) -> None: ...
+
     async def get_session(self, session_id: UUID) -> AgentSession | None: ...
 
     async def list_sessions(self) -> tuple[AgentSession, ...]: ...

@@ -7,6 +7,7 @@ def test_session_openapi_exposes_required_routes() -> None:
     paths = app.openapi()["paths"]
     assert {
         "/api/v1/sessions",
+        "/api/v1/sessions/start",
         "/api/v1/sessions/{session_id}/messages",
         "/api/v1/sessions/{session_id}/archive",
         "/api/v1/sessions/{session_id}/unarchive",

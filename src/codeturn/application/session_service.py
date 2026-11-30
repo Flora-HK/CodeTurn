@@ -24,6 +24,7 @@ from codeturn.domain.session import (
     AgentSession,
     create_chat_session,
     create_project_session,
+    create_workspace_session,
     transition_session,
 )
 from codeturn.domain.turn import AgentTurn, new_turn, transition_turn
@@ -40,6 +41,12 @@ from codeturn.runtime.turn_runner import TurnRunner
 
 
 class SendMessageResult:
+    def __init__(self, *, session: AgentSession, turn: AgentTurn) -> None:
+        self.session = session
+        self.turn = turn
+
+
+class StartSessionResult:
     def __init__(self, *, session: AgentSession, turn: AgentTurn) -> None:
         self.session = session
         self.turn = turn
@@ -169,6 +176,127 @@ class SessionService:
             raise
         self._remember("CREATE_SESSION", idempotency_key, request_hash, stored)
         return stored
+
+    async def start_session(
+        self,
+        *,
+        title: str,
+        repository_ref: str | None,
+        test_command: tuple[str, ...],
+        initial_message: str,
+        allowed_paths: tuple[str, ...] = (),
+        provider_profile: str = "default",
+        idempotency_key: str,
+    ) -> StartSessionResult:
+        request_hash = self._request_hash(
+            {
+                "title": title,
+                "repository_ref": repository_ref,
+                "test_command": list(test_command),
+                "initial_message": initial_message,
+                "allowed_paths": list(allowed_paths),
+                "provider_profile": provider_profile,
+            }
+        )
+        cached = self._replay("START_SESSION", idempotency_key, request_hash)
+        if isinstance(cached, StartSessionResult):
+            return cached
+        if self._workspace_runtime is None or not test_command:
+            raise ValueError("workspace session requires workspace runtime and test command")
+
+        workspace = await self._workspace_runtime.create(
+            WorkspaceSpec(
+                repository_ref=repository_ref,
+                allowed_paths=allowed_paths,
+            )
+        )
+        now = self._clock()
+        message_id = self._id_factory()
+        initial_session = create_workspace_session(
+            session_id=self._id_factory(),
+            title=title,
+            repository_ref=repository_ref,
+            base_commit=workspace.base_commit,
+            workspace_ref=workspace,
+            test_command=test_command,
+            allowed_paths=allowed_paths,
+            provider_profile=provider_profile,
+            created_at=now,
+        )
+        turn = new_turn(
+            turn_id=self._id_factory(),
+            session_id=initial_session.id,
+            user_message_id=message_id,
+            created_at=now,
+            base_commit=workspace.base_commit,
+        )
+        user_message = UserMessage(
+            message_id=message_id,
+            session_id=initial_session.id,
+            turn_id=turn.id,
+            content=initial_message,
+            event_sequence=2,
+            created_at=now,
+        )
+        turn = turn.model_copy(update={"last_event_sequence": 3})
+        session = initial_session.model_copy(
+            update={
+                "active_turn_id": turn.id,
+                "last_event_sequence": 3,
+                "version": 2,
+                "updated_at": now,
+            }
+        )
+        events = (
+            SessionEvent(
+                event_id=self._id_factory(),
+                session_id=session.id,
+                sequence=1,
+                type=EventType.SESSION_CREATED,
+                created_at=now,
+                payload={
+                    "mode": session.mode.value,
+                    "title": session.title,
+                    "repository_ref": session.repository_ref,
+                },
+            ),
+            SessionEvent(
+                event_id=self._id_factory(),
+                session_id=session.id,
+                turn_id=turn.id,
+                sequence=2,
+                type=EventType.USER_MESSAGE_RECORDED,
+                created_at=now,
+                payload={
+                    "message_id": str(message_id),
+                    "content": initial_message,
+                },
+            ),
+            SessionEvent(
+                event_id=self._id_factory(),
+                session_id=session.id,
+                turn_id=turn.id,
+                sequence=3,
+                type=EventType.TURN_QUEUED,
+                created_at=now,
+                payload={"user_message_id": str(message_id)},
+            ),
+        )
+        try:
+            await self._repository.create_started_session(
+                session,
+                events,
+                turn,
+                user_message,
+            )
+        except Exception:
+            await self._workspace_runtime.destroy(workspace)
+            raise
+        result = StartSessionResult(session=session, turn=turn)
+        self._remember("START_SESSION", idempotency_key, request_hash, result)
+        if self._run_scheduled_turns:
+            self._schedule(session.id)
+        return result
 
     async def get_session(self, session_id: UUID) -> AgentSession:
         session = await self._repository.get_session(session_id)

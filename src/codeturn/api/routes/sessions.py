@@ -22,6 +22,8 @@ from codeturn.api.schemas import (
     SendMessageResponse,
     SessionDetailResponse,
     SessionResponse,
+    StartSessionRequest,
+    StartSessionResponse,
     TurnResponse,
 )
 from codeturn.api.streaming import SessionEventStreamer
@@ -54,6 +56,27 @@ async def create_session(
         status_code=201,
         content=session_response(session).model_dump(mode="json"),
     )
+
+
+@router.post("/start", status_code=201, response_model=StartSessionResponse)
+async def start_session(
+    body: StartSessionRequest,
+    request: Request,
+    idempotency_key: IdempotencyHeader = None,
+) -> JSONResponse:
+    result = await _service(request).start_session(
+        title=body.title,
+        repository_ref=_repository_ref(body.repository_path),
+        test_command=body.test_command,
+        initial_message=body.initial_message,
+        provider_profile=body.provider_profile,
+        idempotency_key=_key(idempotency_key),
+    )
+    response = StartSessionResponse(
+        session=session_response(result.session),
+        turn=turn_response(result.turn),
+    )
+    return JSONResponse(status_code=201, content=response.model_dump(mode="json"))
 
 
 @router.get("", response_model=list[SessionResponse])

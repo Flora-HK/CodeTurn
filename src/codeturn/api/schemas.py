@@ -41,6 +41,17 @@ class CreateSessionRequest(ApiModel):
         return self
 
 
+class StartSessionRequest(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    repository_path: str | None = Field(default=None, max_length=1024)
+    test_command: tuple[str, ...] = Field(
+        default=("python", "-m", "pytest", "-q"),
+        max_length=64,
+    )
+    initial_message: str = Field(min_length=1, max_length=200_000)
+    provider_profile: str = Field(default="default", min_length=1, max_length=128)
+
+
 class SendMessageRequest(ApiModel):
     content: str = Field(min_length=1, max_length=200_000)
     expected_session_version: int = Field(gt=0)
@@ -114,6 +125,11 @@ class SessionDetailResponse(SessionResponse):
 
 
 class SendMessageResponse(ApiModel):
+    session: SessionResponse
+    turn: TurnResponse
+
+
+class StartSessionResponse(ApiModel):
     session: SessionResponse
     turn: TurnResponse
 

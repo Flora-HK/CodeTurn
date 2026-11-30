@@ -31,6 +31,28 @@ class InMemorySessionRepository:
             self._sessions[session.id] = session
             self._events[session.id] = [event]
 
+    async def create_started_session(
+        self,
+        session: AgentSession,
+        events: tuple[SessionEvent, ...],
+        turn: AgentTurn,
+        user_message: Message,
+    ) -> None:
+        async with self._lock:
+            if session.id in self._sessions:
+                raise VersionConflict("session already exists")
+            if user_message.session_id != session.id or turn.session_id != session.id:
+                raise VersionConflict("message and turn must belong to the session")
+            if user_message.turn_id != turn.id:
+                raise VersionConflict("user message must belong to the first turn")
+            self._validate_event_chain(session.id, events, 0)
+            if not events or events[-1].sequence != session.last_event_sequence:
+                raise VersionConflict("event sequence does not match session projection")
+            self._sessions[session.id] = session
+            self._turns[turn.id] = turn
+            self._messages[user_message.message_id] = user_message
+            self._events[session.id] = list(events)
+
     async def get_session(self, session_id: UUID) -> AgentSession | None:
         async with self._lock:
             return self._sessions.get(session_id)
