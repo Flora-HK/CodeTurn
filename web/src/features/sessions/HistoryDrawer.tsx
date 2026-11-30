@@ -1,10 +1,26 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { History, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 
-export function HistoryDrawer({ children }: { children: ReactNode }) {
+export function HistoryDrawer({
+  children,
+  currentPath,
+}: {
+  children: ReactNode
+  currentPath: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [openedAtPath, setOpenedAtPath] = useState(currentPath)
+  const visible = open && openedAtPath === currentPath
+
   return (
-    <Dialog.Root>
+    <Dialog.Root
+      open={visible}
+      onOpenChange={(nextOpen) => {
+        setOpenedAtPath(currentPath)
+        setOpen(nextOpen)
+      }}
+    >
       <Dialog.Trigger asChild>
         <button type="button" className="ui-button-secondary">
           <History className="size-4" aria-hidden="true" />

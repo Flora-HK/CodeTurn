@@ -189,24 +189,23 @@ async function mockSessionWorkspace(
   )
 }
 
-test('person creates a session, sends a Chinese message, and opens Turn evidence', async ({
+test('person starts a new chat from the central composer and opens Turn evidence', async ({
   page,
 }, testInfo) => {
-  const suffix = `${testInfo.project.name}-${Date.now()}`
-  const title = `运行记录 ${suffix}`
-  const created = await page.request.post('/api/v1/sessions', {
-    headers: { 'Idempotency-Key': `create-ui-session-${suffix}` },
-    data: { mode: 'CHAT', title },
-  })
-  expect(created.ok()).toBeTruthy()
-  const session = (await created.json()) as { id: string }
-
-  await page.goto(`/sessions/${session.id}`)
-  await expect(page.getByRole('heading', { name: title })).toBeVisible()
-
   const message = '请解释 Turn 与 Event 的关系。'
-  await page.getByRole('textbox', { name: '发送消息' }).fill(message)
-  await page.getByRole('button', { name: '发送消息' }).click()
+  const title = '请解释 Turn 与 Event 的关系'
+  await page.goto('/sessions')
+  await expect(page.getByRole('heading', { name: '新聊天' })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: '仓库', exact: true }),
+  ).toHaveCount(0)
+
+  await page.getByRole('textbox', { name: '首条消息' }).fill(message)
+  await page.getByRole('button', { name: '开始会话' }).click()
+  await expect(page).toHaveURL(/\/sessions\/[0-9a-f-]+$/)
+  await expect(page.getByRole('heading', { name: title })).toBeVisible({
+    timeout: 30_000,
+  })
 
   await expect(page.getByText(message, { exact: true })).toBeVisible()
   await expect(
@@ -215,6 +214,17 @@ test('person creates a session, sends a Chinese message, and opens Turn evidence
       .first(),
   ).toBeVisible()
   await expect(page.getByText('实时连接').first()).toBeVisible()
+  const historyLink = page
+    .getByRole('link', { name: new RegExp(title) })
+    .first()
+  const historyTrigger = page.getByRole('button', { name: '历史会话' })
+  if (await historyTrigger.isVisible()) {
+    await historyTrigger.click()
+    await expect(historyLink).toBeVisible()
+    await page.keyboard.press('Escape')
+  } else {
+    await expect(historyLink).toBeVisible()
+  }
 
   const summary = page.getByRole('button', { name: /展开执行摘要/ }).first()
   await summary.click()
@@ -235,7 +245,6 @@ test('person creates a session, sends a Chinese message, and opens Turn evidence
 test('person creates a project session and inspects its evidence drawer', async ({
   page,
 }, testInfo) => {
-  const title = `仓库任务 ${testInfo.project.name}-${Date.now()}`
   const repo = mkdtempSync(join('E:/Projects', 'codeturn-e2e-'))
   try {
     mkdirSync(join(repo, 'src'))
@@ -251,13 +260,28 @@ test('person creates a project session and inspects its evidence drawer', async 
     execFileSync('git', ['-C', repo, 'add', '.'])
     execFileSync('git', ['-C', repo, 'commit', '-m', 'initial'])
 
+    await page.route(
+      '**/api/v1/workspaces/pick-repository',
+      async (route) => {
+        await route.fulfill({
+          json: {
+            repository_path: basename(repo),
+            cancelled: false,
+          },
+        })
+      },
+    )
     await page.goto('/sessions')
-    await page.getByRole('button', { name: '仓库' }).click()
-    await page.getByLabel('仓库相对路径').fill(basename(repo))
-    await page.getByRole('textbox', { name: '任务标题' }).fill(title)
-    await page.getByRole('button', { name: '创建会话' }).click()
+    await page.getByRole('button', { name: '选择仓库' }).click()
+    await expect(page.getByText(basename(repo))).toBeVisible()
+    await page
+      .getByRole('textbox', { name: '首条消息' })
+      .fill('请分析这个仓库的目录结构。')
+    await page.getByRole('button', { name: '开始会话' }).click()
 
-    await expect(page.getByRole('heading', { name: title })).toBeVisible({
+    await expect(
+      page.getByRole('heading', { name: '请分析这个仓库的目录结构' }),
+    ).toBeVisible({
       timeout: 30_000,
     })
 
@@ -267,10 +291,6 @@ test('person creates a project session and inspects its evidence drawer', async 
     await expect(drawer.getByText('READY', { exact: true })).toBeVisible()
     await drawer.getByRole('button', { name: '关闭执行记录' }).click()
 
-    await page
-      .getByRole('textbox', { name: '发送消息' })
-      .fill('请分析这个仓库的目录结构。')
-    await page.getByRole('button', { name: '发送消息' }).click()
     await expect(page.getByText(/隔离仓库中的可见文件/).first()).toBeVisible({
       timeout: 30_000,
     })
@@ -436,7 +456,7 @@ test('restores the last valid active session with replace navigation', async ({
   await expect(page).toHaveURL(/\/sessions$/)
 })
 
-test('opens the new task page when no active session exists', async ({
+test('opens the new chat page when no active session exists', async ({
   page,
 }, testInfo) => {
   await page.route('**/api/v1/sessions', async (route) => {
@@ -449,10 +469,164 @@ test('opens the new task page when no active session exists', async ({
 
   await page.goto('/')
   await expect(page).toHaveURL(/\/sessions$/)
-  await expect(page.getByRole('heading', { name: '新建任务' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '新聊天' })).toBeVisible()
   await page.screenshot({
-    path: testInfo.outputPath('new-task.png'),
+    path: testInfo.outputPath('new-chat.png'),
     fullPage: true,
+  })
+})
+
+test('restores the unsent prompt and repository draft', async ({ page }) => {
+  await mockSessionWorkspace(page)
+  await page.route(
+    '**/api/v1/workspaces/pick-repository',
+    async (route) => {
+      await route.fulfill({
+        json: {
+          repository_path: 'company/demo',
+          cancelled: false,
+        },
+      })
+    },
+  )
+
+  await page.goto('/sessions')
+  await page.getByRole('textbox', { name: '首条消息' }).fill('先保留这段草稿')
+  await page.getByRole('button', { name: '选择仓库' }).click()
+  await expect(page.getByText('company/demo')).toBeVisible()
+
+  await page.goto(`/sessions/${FIXED_SESSION_ID}`)
+  const historyTrigger = page.getByRole('button', { name: '历史会话' })
+  if (await historyTrigger.isVisible()) {
+    await historyTrigger.click()
+  }
+  await page.getByRole('link', { name: '新聊天' }).click()
+  await expect(page).toHaveURL(/\/sessions$/)
+
+  await expect(page.getByRole('textbox', { name: '首条消息' })).toHaveValue(
+    '先保留这段草稿',
+  )
+  await expect(page.getByText('company/demo')).toBeVisible()
+})
+
+test('preserves the new chat draft when atomic start fails', async ({ page }) => {
+  await page.route('**/api/v1/sessions', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: [] })
+    } else {
+      await route.continue()
+    }
+  })
+  await page.route('**/api/v1/sessions/start', async (route) => {
+    await route.fulfill({
+      status: 500,
+      json: {
+        error: {
+          code: "INTERNAL_ERROR",
+          message: "暂时无法创建会话",
+        },
+      },
+    })
+  })
+
+  await page.goto('/sessions')
+  await page.getByRole('textbox', { name: '首条消息' }).fill('不要丢掉这段内容')
+  await page.getByRole('button', { name: '开始会话' }).click()
+
+  await expect(page.getByText('暂时无法创建会话')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '首条消息' })).toHaveValue(
+    '不要丢掉这段内容',
+  )
+  await expect(page.getByRole('heading', { name: '新聊天' })).toBeVisible()
+})
+
+test('renames a session and updates history', async ({ page }) => {
+  const session = makeSession({
+    title: '临时标题',
+    latest_turn: null,
+    messages: [],
+  })
+  await mockSessionWorkspace(page, session, [session])
+  await page.unroute(`**/api/v1/sessions/${session.id}`)
+  await page.route(`**/api/v1/sessions/${session.id}`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON() as {
+        title: string
+        expected_session_version: number
+      }
+      session.title = body.title
+      session.version = body.expected_session_version + 1
+      await route.fulfill({ json: session })
+      return
+    }
+    await route.fulfill({ json: session })
+  })
+
+  await page.goto(`/sessions/${session.id}`)
+  await page.getByRole('button', { name: '重命名会话' }).click()
+  const input = page.getByRole('textbox', { name: '会话名称' })
+  await input.fill('手动名称')
+  await page.getByRole('button', { name: '保存名称' }).click()
+
+  await expect(page.getByRole('heading', { name: '手动名称' })).toBeVisible()
+  const historyTrigger = page.getByRole('button', { name: '历史会话' })
+  if (await historyTrigger.isVisible()) {
+    await historyTrigger.click()
+  }
+  await expect(
+    page.getByRole('link', { name: /手动名称/ }).first(),
+  ).toBeVisible()
+})
+
+test('refreshes an automatic title when its event arrives', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', '标题事件只需单次覆盖')
+  const session = makeSession({ title: '临时标题' })
+  await mockSessionWorkspace(page, session, [session])
+  await page.unroute(`**/api/v1/sessions/${session.id}`)
+  await page.route(`**/api/v1/sessions/${session.id}`, async (route) => {
+    await route.fulfill({ json: session })
+  })
+  await page.unroute(`**/api/v1/sessions/${session.id}/events?*`)
+  await page.route(
+    `**/api/v1/sessions/${session.id}/events?*`,
+    async (route) => {
+      await route.fulfill({ json: makeEvents(session.id) })
+    },
+  )
+  await page.unroute(`**/api/v1/sessions/${session.id}/events/stream?*`)
+  await page.route(
+    `**/api/v1/sessions/${session.id}/events/stream?*`,
+    async (route) => {
+      session.title = '自动标题'
+      await route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+        body: `data: ${JSON.stringify({
+          event_id: 'event-title',
+          session_id: session.id,
+          turn_id: null,
+          step_id: null,
+          sequence: 6,
+          type: 'SESSION_TITLE_UPDATED',
+          schema_version: 'codeturn-v1',
+          created_at: NOW,
+          payload: {
+            old_title: '临时标题',
+            title: '自动标题',
+            source: 'AUTO',
+          },
+          causation_id: null,
+          correlation_id: null,
+        })}\n\n`,
+      })
+    },
+  )
+
+  await page.goto(`/sessions/${session.id}`)
+  await expect(page.getByRole('heading', { name: '自动标题' })).toBeVisible({
+    timeout: 10_000,
   })
 })
 

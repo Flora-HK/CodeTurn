@@ -1,4 +1,9 @@
-import { Link, Outlet, useParams } from '@tanstack/react-router'
+import {
+  Link,
+  Outlet,
+  useParams,
+  useRouterState,
+} from '@tanstack/react-router'
 
 import { HistoryDrawer } from '../features/sessions/HistoryDrawer'
 import { SessionRail } from '../features/sessions/SessionRail'
@@ -7,6 +12,9 @@ export function AppShell() {
   const { sessionId } = useParams({ strict: false }) as {
     sessionId?: string
   }
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
 
   return (
     <div className="h-dvh max-h-dvh bg-canvas text-ink">
@@ -32,7 +40,7 @@ export function AppShell() {
               </span>
               <span className="truncate text-sm font-semibold">CodeTurn</span>
             </Link>
-            <HistoryDrawer>
+            <HistoryDrawer currentPath={pathname}>
               <SessionRail activeSessionId={sessionId} />
             </HistoryDrawer>
           </header>

@@ -10,7 +10,7 @@ describe('HistoryDrawer', () => {
   it('opens from the Chinese trigger and returns focus after Escape', async () => {
     const user = userEvent.setup()
     render(
-      <HistoryDrawer>
+      <HistoryDrawer currentPath="/sessions/example">
         <p>最近会话内容</p>
       </HistoryDrawer>,
     )
