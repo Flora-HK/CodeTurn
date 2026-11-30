@@ -1,7 +1,6 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -10,13 +9,14 @@ from codeturn.api.routes import artifacts, health, sessions, workspaces
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.errors import DomainError
+from codeturn.ports.repository_picker import RepositoryPicker
 
 
 def create_app(
     settings: Settings | None = None,
     *,
     session_service: SessionService | None = None,
-    repository_picker: Callable[[Path], Awaitable[Path | None]] | None = None,
+    repository_picker: RepositoryPicker | None = None,
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
 ) -> FastAPI:
     app_settings = settings or get_settings()

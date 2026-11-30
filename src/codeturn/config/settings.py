@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     model_base_url: str | None = None
     model_api_key: SecretStr | None = None
     model_name: str | None = None
+    model_provider: Literal["auto", "mock"] = "auto"
     model_temperature: float = Field(default=0.0, ge=0, le=2)
     model_json_mode: bool = True
     model_timeout_seconds: float = Field(default=60.0, gt=0)

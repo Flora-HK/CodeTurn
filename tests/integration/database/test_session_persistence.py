@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.model.mock import ScriptedModelProvider
 from codeturn.application.session_service import SessionService
-from codeturn.domain.enums import TurnStatus
+from codeturn.domain.enums import TurnStatus, WorkspaceState
 from codeturn.domain.model import ModelResponse
+from codeturn.domain.workspace import WorkspaceRef
 
 pytestmark = pytest.mark.integration
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
@@ -33,6 +34,20 @@ def ids():
         return UUID(int=value)
 
     return next_id
+
+
+class FakeWorkspaceRuntime:
+    async def create(self, spec):
+        assert spec.repository_ref is None
+        return WorkspaceRef(
+            workspace_id=UUID(int=99_001),
+            state=WorkspaceState.READY,
+            base_commit="a" * 40,
+            created_at=NOW,
+        )
+
+    async def destroy(self, workspace):
+        _ = workspace
 
 
 def test_postgres_session_event_and_message_round_trip(
@@ -83,5 +98,46 @@ def test_postgres_session_event_and_message_round_trip(
         assert [message.role.value for message in messages] == ["USER", "ASSISTANT"]
         assert [event.sequence for event in events] == list(range(1, len(events) + 1))
         assert events[-1].type.value == "TURN_COMPLETED"
+
+    asyncio.run(scenario())
+
+
+def test_postgres_atomic_start_round_trip(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async def scenario() -> None:
+        repository = PostgresSessionRepository(session_factory)
+        service = SessionService(
+            repository=repository,
+            provider=ScriptedModelProvider(()),
+            clock=Clock(),
+            id_factory=ids(),
+            workspace_runtime=FakeWorkspaceRuntime(),
+            run_scheduled_turns=False,
+        )
+
+        started = await service.start_session(
+            title="Default workspace",
+            repository_ref=None,
+            test_command=("python", "-m", "pytest", "-q"),
+            initial_message="Inspect this workspace",
+            idempotency_key="start-session-postgres-0001",
+        )
+
+        stored = await repository.get_session(started.session.id)
+        messages = await repository.list_messages(started.session.id)
+        turns = await repository.list_turns(started.session.id)
+        events = await repository.list_events(started.session.id)
+
+        assert stored is not None
+        assert stored.version == 2
+        assert stored.repository_ref is None
+        assert [message.content for message in messages] == ["Inspect this workspace"]
+        assert [turn.id for turn in turns] == [started.turn.id]
+        assert [event.type.value for event in events] == [
+            "SESSION_CREATED",
+            "USER_MESSAGE_RECORDED",
+            "TURN_QUEUED",
+        ]
 
     asyncio.run(scenario())

@@ -22,6 +22,7 @@ from codeturn.adapters.tools.files import WorkspaceFileHandlers
 from codeturn.adapters.tools.git import WorkspaceGitHandlers
 from codeturn.adapters.tools.tests import WorkspaceTestHandlers
 from codeturn.adapters.tools.wiring import build_workspace_tool_handlers
+from codeturn.adapters.workspace.folder_picker import WindowsRepositoryPicker
 from codeturn.adapters.workspace.handles import WorkspaceHandleStore
 from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
 from codeturn.api.app import create_app
@@ -151,11 +152,14 @@ def create_api_app(
     return create_app(
         app_settings,
         session_service=services.session_service,
+        repository_picker=WindowsRepositoryPicker(),
         lifespan=lifespan,
     )
 
 
 def provider_from_settings(settings: Settings) -> ModelProvider:
+    if settings.model_provider == "mock":
+        return DemoModelProvider()
     configured = (
         settings.model_base_url,
         settings.model_api_key,

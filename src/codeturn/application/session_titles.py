@@ -1,4 +1,5 @@
 import json
+from typing import cast
 
 from codeturn.domain.model import (
     ModelMessage,
@@ -44,7 +45,7 @@ def parse_generated_title(content: str) -> str | None:
         return None
     if not isinstance(value, dict):
         return None
-    raw_title = value.get("title")
+    raw_title = cast(dict[str, object], value).get("title")
     if not isinstance(raw_title, str):
         return None
     title = " ".join(raw_title.strip(' \t\r\n"\'“”').split())

@@ -1,13 +1,9 @@
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from codeturn.adapters.workspace.folder_picker import (
-    FolderPickerUnavailable,
-    pick_windows_folder,
-    repository_relative_path,
-)
 from codeturn.api.auth import require_operator_token
 from codeturn.api.schemas import PickRepositoryResponse
+from codeturn.ports.repository_picker import RepositoryPickerUnavailable
 
 router = APIRouter(
     prefix="/workspaces",
@@ -40,6 +36,17 @@ async def pick_repository(request: Request):
             },
         )
     lock = request.app.state.repository_picker_lock
+    picker = request.app.state.repository_picker
+    if picker is None:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": {
+                    "code": "PICKER_UNAVAILABLE",
+                    "message": "repository picker is unavailable",
+                }
+            },
+        )
     if lock.locked():
         return JSONResponse(
             status_code=409,
@@ -51,10 +58,9 @@ async def pick_repository(request: Request):
             },
         )
     async with lock:
-        picker = request.app.state.repository_picker or pick_windows_folder
         try:
-            selected = await picker(allowed_root)
-        except FolderPickerUnavailable as exc:
+            relative = await picker.pick(allowed_root)
+        except RepositoryPickerUnavailable as exc:
             return JSONResponse(
                 status_code=503,
                 content={
@@ -64,17 +70,6 @@ async def pick_repository(request: Request):
                     }
                 },
             )
-        if selected is None:
-            response = PickRepositoryResponse(
-                repository_path=None,
-                cancelled=True,
-            )
-            return JSONResponse(
-                status_code=200,
-                content=response.model_dump(mode="json"),
-            )
-        try:
-            relative = repository_relative_path(selected, allowed_root)
         except ValueError as exc:
             return JSONResponse(
                 status_code=400,
@@ -84,6 +79,15 @@ async def pick_repository(request: Request):
                         "message": str(exc),
                     }
                 },
+            )
+        if relative is None:
+            response = PickRepositoryResponse(
+                repository_path=None,
+                cancelled=True,
+            )
+            return JSONResponse(
+                status_code=200,
+                content=response.model_dump(mode="json"),
             )
         response = PickRepositoryResponse(
             repository_path=relative,

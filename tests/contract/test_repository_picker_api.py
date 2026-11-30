@@ -9,6 +9,14 @@ from codeturn.api.app import create_app
 from codeturn.config.settings import Settings
 
 
+class FakePicker:
+    def __init__(self, callback) -> None:
+        self._callback = callback
+
+    async def pick(self, initial_directory: Path):
+        return await self._callback(initial_directory)
+
+
 def make_repo(root: Path, name: str = "demo") -> Path:
     repo = root / name
     repo.mkdir(parents=True)
@@ -25,16 +33,16 @@ def test_repository_picker_returns_relative_git_root(tmp_path: Path) -> None:
     allowed_root = tmp_path / "projects"
     repo = make_repo(allowed_root)
 
-    async def picker(initial_directory: Path) -> Path:
+    async def picker(initial_directory: Path) -> str:
         assert initial_directory == allowed_root
-        return repo
+        return repo.relative_to(allowed_root).as_posix()
 
     app = create_app(
         Settings(
             _env_file=None,
             allowed_workspace_root=allowed_root,
         ),
-        repository_picker=picker,
+        repository_picker=FakePicker(picker),
     )
     with TestClient(app) as client:
         response = client.post("/api/v1/workspaces/pick-repository")
@@ -49,8 +57,6 @@ def test_repository_picker_returns_relative_git_root(tmp_path: Path) -> None:
 def test_repository_picker_cancel_and_invalid_selection(tmp_path: Path) -> None:
     allowed_root = tmp_path / "projects"
     allowed_root.mkdir()
-    plain = allowed_root / "plain"
-    plain.mkdir()
 
     async def cancelled(_: Path) -> None:
         return None
@@ -60,7 +66,7 @@ def test_repository_picker_cancel_and_invalid_selection(tmp_path: Path) -> None:
             _env_file=None,
             allowed_workspace_root=allowed_root,
         ),
-        repository_picker=cancelled,
+        repository_picker=FakePicker(cancelled),
     )
     with TestClient(app) as client:
         response = client.post("/api/v1/workspaces/pick-repository")
@@ -70,15 +76,15 @@ def test_repository_picker_cancel_and_invalid_selection(tmp_path: Path) -> None:
         "cancelled": True,
     }
 
-    async def invalid(_: Path) -> Path:
-        return plain
+    async def invalid(_: Path) -> str:
+        raise ValueError("selected path is not a git repository root")
 
     app = create_app(
         Settings(
             _env_file=None,
             allowed_workspace_root=allowed_root,
         ),
-        repository_picker=invalid,
+        repository_picker=FakePicker(invalid),
     )
     with TestClient(app) as client:
         response = client.post("/api/v1/workspaces/pick-repository")
@@ -94,10 +100,10 @@ def test_repository_picker_rejects_concurrent_requests(tmp_path: Path) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
 
-    async def slow_picker(_: Path) -> Path:
+    async def slow_picker(_: Path) -> str:
         started.set()
         await release.wait()
-        return repo
+        return repo.relative_to(allowed_root).as_posix()
 
     async def scenario() -> None:
         app = create_app(
@@ -105,7 +111,7 @@ def test_repository_picker_rejects_concurrent_requests(tmp_path: Path) -> None:
                 _env_file=None,
                 allowed_workspace_root=allowed_root,
             ),
-            repository_picker=slow_picker,
+            repository_picker=FakePicker(slow_picker),
         )
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
@@ -139,7 +145,7 @@ def test_repository_picker_is_rejected_for_non_loopback_application(
             api_token="test-token",
             allowed_workspace_root=tmp_path,
         ),
-        repository_picker=picker,
+        repository_picker=FakePicker(picker),
     )
     with TestClient(app) as client:
         response = client.post(

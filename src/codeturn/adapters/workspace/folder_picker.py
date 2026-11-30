@@ -4,10 +4,19 @@ from pathlib import Path
 
 from codeturn.adapters.workspace.handles import WorkspaceUnavailable
 from codeturn.adapters.workspace.snapshot import run_git
+from codeturn.ports.repository_picker import RepositoryPickerUnavailable
 
 
-class FolderPickerUnavailable(RuntimeError):
+class FolderPickerUnavailable(RepositoryPickerUnavailable):
     pass
+
+
+class WindowsRepositoryPicker:
+    async def pick(self, initial_directory: Path) -> str | None:
+        selected = await pick_windows_folder(initial_directory)
+        if selected is None:
+            return None
+        return repository_relative_path(selected, initial_directory)
 
 
 async def pick_windows_folder(initial_directory: Path) -> Path | None:

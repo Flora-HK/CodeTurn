@@ -25,6 +25,7 @@ export default defineConfig({
           'E:/Projects/codeturn-artifacts/e2e/workspaces',
         CODETURN_ARTIFACT_ROOT:
           'E:/Projects/codeturn-artifacts/e2e/artifacts',
+        CODETURN_MODEL_PROVIDER: 'mock',
       },
     },
     {
