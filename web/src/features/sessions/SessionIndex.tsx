@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Archive, Bot, LoaderCircle, MessageSquare } from 'lucide-react'
+import { Archive, LoaderCircle } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { listSessions } from '../../api/client'
@@ -92,7 +92,7 @@ export function SessionIndex({
                 to="/sessions"
                 className="ui-button-secondary ui-button-small mt-3 w-full"
               >
-                新建任务
+                新聊天
               </Link>
             ) : null}
           </div>
@@ -118,23 +118,10 @@ export function SessionIndex({
                       <p className="truncate text-sm font-medium">
                         {session.title}
                       </p>
-                      <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
-                        {session.mode === 'CHAT' ? (
-                          <MessageSquare
-                            className="size-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Bot
-                            className="size-3.5 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="truncate">
-                          {session.mode === 'CHAT'
-                            ? '普通会话'
-                            : session.repository_ref}
-                        </span>
+                      <p className="mt-1 min-w-0 truncate text-xs text-ink-muted">
+                        {session.mode === 'CHAT'
+                          ? '历史会话'
+                          : session.repository_ref ?? '默认工作区'}
                       </p>
                     </div>
                     {session.status === 'ARCHIVED' ? (

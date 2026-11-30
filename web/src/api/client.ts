@@ -1,10 +1,12 @@
 import type {
   ArtifactResponse,
   EventResponse,
+  PickRepositoryResponse,
   SendMessageResponse,
   SessionDetailResponse,
   SessionMode,
   SessionResponse,
+  StartSessionResponse,
 } from './types'
 
 const API_PREFIX = '/api/v1'
@@ -88,6 +90,34 @@ export function createSession(input: {
 }): Promise<SessionResponse> {
   return request<SessionResponse>('/sessions', {
     method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function startSession(input: {
+  title: string
+  repository_path?: string
+  test_command?: string[]
+  initial_message: string
+}): Promise<StartSessionResponse> {
+  return request<StartSessionResponse>('/sessions/start', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function pickRepository(): Promise<PickRepositoryResponse> {
+  return request<PickRepositoryResponse>('/workspaces/pick-repository', {
+    method: 'POST',
+  })
+}
+
+export function renameSession(
+  sessionId: string,
+  input: { title: string; expected_session_version: number },
+): Promise<SessionResponse> {
+  return request<SessionResponse>(`/sessions/${sessionId}`, {
+    method: 'PATCH',
     body: JSON.stringify(input),
   })
 }

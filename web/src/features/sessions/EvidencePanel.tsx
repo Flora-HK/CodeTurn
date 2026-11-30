@@ -145,10 +145,6 @@ function OverviewTab({
         </h2>
         <dl className="mt-3 space-y-2.5 text-xs">
           <Fact
-            label="模式"
-            value={session.mode === 'CHAT' ? '普通会话' : '仓库会话'}
-          />
-          <Fact
             label="工作区"
             value={session.workspace_state ?? '不适用'}
             mono

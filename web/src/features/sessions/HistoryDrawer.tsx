@@ -16,7 +16,7 @@ export function HistoryDrawer({ children }: { children: ReactNode }) {
         <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col bg-rail shadow-overlay-ui max-[767px]:w-screen">
           <Dialog.Title className="sr-only">历史会话</Dialog.Title>
           <Dialog.Description className="sr-only">
-            选择新建任务或继续最近的会话。
+            选择新聊天或继续最近的会话。
           </Dialog.Description>
           <Dialog.Close asChild>
             <button

@@ -92,6 +92,13 @@ export type SendMessageResponse = {
   turn: TurnResponse
 }
 
+export type StartSessionResponse = SendMessageResponse
+
+export type PickRepositoryResponse = {
+  repository_path: string | null
+  cancelled: boolean
+}
+
 export type EventResponse = {
   event_id: string
   session_id: string

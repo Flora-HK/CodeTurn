@@ -32,9 +32,11 @@ export function SessionHeader({
         <h1 className="truncate text-sm font-semibold">{session.title}</h1>
         <p className="mt-0.5 truncate text-xs text-ink-muted">
           {session.mode === 'CHAT' ? (
-            '普通会话'
+            '历史会话'
           ) : (
-            <span className="font-mono">{session.repository_ref}</span>
+            <span className={session.repository_ref ? 'font-mono' : ''}>
+              {session.repository_ref ?? '默认工作区'}
+            </span>
           )}
           {session.latest_turn ? (
             <span className="md:hidden">

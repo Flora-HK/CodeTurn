@@ -34,7 +34,7 @@ export function SessionRail({
       <div className="px-3 pb-3">
         <Link to="/sessions" className="ui-button w-full">
           <Plus className="size-4" aria-hidden="true" />
-          新建任务
+          新聊天
         </Link>
       </div>
 
