@@ -9,6 +9,7 @@ from codeturn.domain.session import (
     AgentSession,
     create_chat_session,
     create_project_session,
+    create_workspace_session,
     transition_session,
 )
 from codeturn.domain.turn import (
@@ -75,6 +76,23 @@ def test_project_session_requires_repository_and_workspace() -> None:
     )
     assert session.mode.value == "PROJECT"
     assert session.workspace_ref == workspace()
+
+
+def test_workspace_session_can_start_without_repository() -> None:
+    session = create_workspace_session(
+        session_id=SESSION_ID,
+        title="Start from a blank workspace",
+        repository_ref=None,
+        base_commit="a" * 40,
+        workspace_ref=workspace(),
+        test_command=("python", "-m", "pytest", "-q"),
+        created_at=NOW,
+    )
+
+    assert session.mode.value == "PROJECT"
+    assert session.repository_ref is None
+    assert session.workspace_ref == workspace()
+    assert session.capability.value == "EDIT"
 
 
 def test_session_archive_and_unarchive_round_trip() -> None:

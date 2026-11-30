@@ -42,10 +42,10 @@ class AgentSession(DomainModel):
             ):
                 raise ValueError("chat session cannot bind a repository or workspace")
         else:
-            if not self.repository_ref or not self.base_commit or self.workspace_ref is None:
-                raise ValueError("project session requires repository, commit and workspace")
+            if not self.base_commit or self.workspace_ref is None:
+                raise ValueError("workspace session requires commit and workspace")
             if not self.test_command:
-                raise ValueError("project session requires a test command")
+                raise ValueError("workspace session requires a test command")
             if self.base_commit != self.workspace_ref.base_commit:
                 raise ValueError("session and workspace base commits must match")
         return self
@@ -71,6 +71,31 @@ def create_project_session(
     session_id: UUID,
     title: str,
     repository_ref: str,
+    base_commit: str,
+    workspace_ref: WorkspaceRef,
+    test_command: tuple[str, ...],
+    allowed_paths: tuple[str, ...] = (),
+    provider_profile: str = "default",
+    created_at: datetime,
+) -> AgentSession:
+    return create_workspace_session(
+        session_id=session_id,
+        title=title,
+        repository_ref=repository_ref,
+        base_commit=base_commit,
+        workspace_ref=workspace_ref,
+        test_command=test_command,
+        allowed_paths=allowed_paths,
+        provider_profile=provider_profile,
+        created_at=created_at,
+    )
+
+
+def create_workspace_session(
+    *,
+    session_id: UUID,
+    title: str,
+    repository_ref: str | None,
     base_commit: str,
     workspace_ref: WorkspaceRef,
     test_command: tuple[str, ...],

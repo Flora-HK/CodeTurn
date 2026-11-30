@@ -48,6 +48,24 @@ def clone_snapshot(source: Path, destination: Path, base_commit: str | None) -> 
     return commit
 
 
+def initialize_empty_snapshot(destination: Path) -> str:
+    destination.mkdir(parents=True, exist_ok=True)
+    run_git("init", "-b", "main", cwd=destination)
+    run_git(
+        "-c",
+        "user.name=CodeTurn",
+        "-c",
+        "user.email=codeturn@example.invalid",
+        "commit",
+        "--allow-empty",
+        "--no-gpg-sign",
+        "-m",
+        "Initialize CodeTurn workspace",
+        cwd=destination,
+    )
+    return snapshot_commit(destination)
+
+
 def snapshot_commit(repo: Path) -> str:
     return run_git("rev-parse", "HEAD", cwd=repo)
 

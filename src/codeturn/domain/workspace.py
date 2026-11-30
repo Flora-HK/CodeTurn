@@ -15,6 +15,6 @@ class WorkspaceRef(DomainModel):
 
 
 class WorkspaceSpec(DomainModel):
-    repository_ref: str = Field(min_length=1, max_length=1024)
+    repository_ref: str | None = Field(default=None, min_length=1, max_length=1024)
     base_commit: str | None = Field(default=None, max_length=128)
     allowed_paths: tuple[str, ...] = Field(default=(), max_length=1000)

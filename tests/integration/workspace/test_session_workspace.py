@@ -89,6 +89,29 @@ def test_workspace_creates_snapshot_removes_origin_and_reuses_handle(
     asyncio.run(scenario())
 
 
+def test_workspace_creates_empty_git_snapshot(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        source_root = tmp_path / "sources"
+        source_root.mkdir()
+        runtime = LocalWorkspaceRuntime(
+            allowed_root=source_root,
+            workspace_root=tmp_path / "workspaces",
+            clock=lambda: NOW,
+            id_factory=ids(),
+        )
+
+        workspace = await runtime.create(WorkspaceSpec(repository_ref=None))
+        handle = runtime.handle_for(workspace)
+
+        assert workspace.state is WorkspaceState.READY
+        assert handle.repo_root.is_dir()
+        assert (handle.repo_root.parent / "tmp").is_dir()
+        assert git(handle.repo_root, "rev-parse", "--verify", "HEAD")
+        assert git(handle.repo_root, "status", "--porcelain") == ""
+
+    asyncio.run(scenario())
+
+
 class ArtifactStub:
     async def put(self, **values):
         content = values["content"]

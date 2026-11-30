@@ -10,7 +10,12 @@ from codeturn.adapters.workspace.handles import (
     WorkspaceHandleStore,
     WorkspaceUnavailable,
 )
-from codeturn.adapters.workspace.snapshot import clone_snapshot, commit_workspace, snapshot_commit
+from codeturn.adapters.workspace.snapshot import (
+    clone_snapshot,
+    commit_workspace,
+    initialize_empty_snapshot,
+    snapshot_commit,
+)
 from codeturn.domain.enums import WorkspaceState
 from codeturn.domain.workspace import WorkspaceRef, WorkspaceSpec
 
@@ -36,7 +41,11 @@ class LocalWorkspaceRuntime:
         self._handles = handles or WorkspaceHandleStore()
 
     async def create(self, spec: WorkspaceSpec) -> WorkspaceRef:
-        source = self._source_for(spec.repository_ref)
+        source = (
+            self._source_for(spec.repository_ref)
+            if spec.repository_ref is not None
+            else None
+        )
         workspace_id = self._id_factory()
         workspace_root = self._workspace_root / str(workspace_id)
         repo_root = workspace_root / "repo"
@@ -44,11 +53,15 @@ class LocalWorkspaceRuntime:
         if workspace_root.exists():
             raise WorkspaceUnavailable("workspace identifier already exists")
         try:
-            commit = await asyncio.to_thread(
-                clone_snapshot,
-                source,
-                repo_root,
-                spec.base_commit,
+            commit = (
+                await asyncio.to_thread(
+                    clone_snapshot,
+                    source,
+                    repo_root,
+                    spec.base_commit,
+                )
+                if source is not None
+                else await asyncio.to_thread(initialize_empty_snapshot, repo_root)
             )
             temp_root.mkdir(parents=True)
             self._handles.add(
