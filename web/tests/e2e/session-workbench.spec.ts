@@ -652,6 +652,12 @@ test('evidence drawer adapts, traps focus when modal, and restores focus', async
       'aria-selected',
       'true',
     )
+    if (expectedMode === 'push') {
+      await page.screenshot({
+        path: testInfo.outputPath('session-evidence-light.png'),
+        fullPage: true,
+      })
+    }
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
     await expect(trigger).toBeFocused()
