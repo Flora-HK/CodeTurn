@@ -5,7 +5,7 @@
 ![Version](https://img.shields.io/badge/version-0.2.0-2563eb?style=flat-square)
 ![API](https://img.shields.io/badge/OpenAPI-17_operations-0f766e?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-desktop_%2B_mobile-7c3aed?style=flat-square)
-![Verification](https://img.shields.io/badge/current_gate-126_passed-15803d?style=flat-square)
+![Verification](https://img.shields.io/badge/current_gate-128_passed-15803d?style=flat-square)
 
 ![CodeTurn 新聊天](docs/assets/codeturn/new-chat-light.png)
 
@@ -281,6 +281,18 @@ CodeTurn 使用模块化单体和轻量六边形边界：
 
 项目使用仓库内 `.venv` 和 `web/node_modules`，不向全局 Python 安装业务依赖。
 
+### 0. 一键预检与依赖准备
+
+```powershell
+.\scripts\reproduce.ps1 -Mode Check
+.\scripts\reproduce.ps1 -Mode Dependencies
+.\scripts\reproduce.ps1 -Mode Smoke
+```
+
+`Smoke` 运行完整的 API → Session → Turn → 多 Step Tool Loop → Event/SSE 冒烟链路；
+`Baseline` 继续执行静态检查、后端测试、前端测试、构建和浏览器 E2E。脚本不会读取或
+打印 `.env`、密钥或客户数据。
+
 ### 1. 安装依赖与配置
 
 ```powershell
@@ -550,12 +562,12 @@ E2E 覆盖：
 
 ### 当前验收基线
 
-2026-12-01 当前工作树：
+2026-12-03 当前分支 `task/codex/2026-12-03-t01-baseline`：
 
 | 范围 | 结果 |
 | --- | --- |
 | Unit + Contract + Component | 58 passed，1 skipped |
-| PostgreSQL + Docker Integration | 19 passed |
+| PostgreSQL + Docker Integration | 21 passed |
 | Web Vitest | 30 passed |
 | Playwright Desktop + Mobile | 19 passed，3 skipped |
 | Ruff / ty / Pyright | 通过 |
@@ -563,7 +575,8 @@ E2E 覆盖：
 | Alembic | 无待生成迁移 |
 | TypeScript + Vite build | 通过 |
 
-Windows 当前用户无法创建符号链接，因此一个符号链接安全用例在支持该能力的环境执行。Playwright 的 3 个 skipped 是只运行一次的重复响应式矩阵。
+Windows 当前用户无法创建符号链接，因此一个符号链接安全用例在支持该能力的环境执行。Playwright 的 3 个 skipped 是只运行一次的重复响应式矩阵。完整命令和实际输出摘要见
+[T01 基线证据](docs/evidence/codeturn-t01-baseline_2026-12-03.md)。
 
 这些数字是特定提交上的验收快照，不是永久容量或性能指标。
 
@@ -593,7 +606,7 @@ CodeTurn 当前定位是**可运行、可恢复、可通过自动化验收的本
 
 - 单操作员、本机、本地 Web。
 - 不提供多租户、团队权限或远程工作区。
-- 一个模型 Step 最多执行一次 Tool Call。
+- 一个模型决策最多选择一个 Action；一个 Turn 在预算内可循环多个 Model–Tool Step。
 - MCP、Skill 管理和 Repository 向量检索只有 Port 契约。
 - 不包含 MCP Server、Skill 市场或向量数据库。
 - 不提供后台常驻 Shell。
@@ -612,6 +625,7 @@ CodeTurn 当前定位是**可运行、可恢复、可通过自动化验收的本
 - [统一新聊天与仓库选择设计](docs/superpowers/specs/2026-11-30-unified-new-chat-title-and-repository-picker-design.md)
 - [Codex-inspired UI 设计](docs/superpowers/specs/2026-11-30-codeturn-codex-inspired-ui-design.md)
 - [架构约束](docs/engineering/architecture.md)
+- [验证证据](docs/evidence/README.md)
 - [Agent Protocol](docs/engineering/agent-protocol.md)
 - [Tool / Workspace / Sandbox](docs/engineering/tools-and-sandbox.md)
 - [开发任务分级与工作流](docs/engineering/development-workflow.md)

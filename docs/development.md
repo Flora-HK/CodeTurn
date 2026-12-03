@@ -10,6 +10,17 @@
 
 所有 Python 命令在仓库根目录运行。
 
+本地复现入口：
+
+```powershell
+.\scripts\reproduce.ps1 -Mode Check
+.\scripts\reproduce.ps1 -Mode Dependencies
+.\scripts\reproduce.ps1 -Mode Smoke
+```
+
+`Baseline` 模式继续运行完整静态门禁、后端测试、前端测试与构建。脚本只输出依赖状态，
+不输出 `.env`、密钥或客户数据。
+
 ## 配置
 
 复制 `.env.example` 为 `.env`。关键变量：

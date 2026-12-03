@@ -38,6 +38,7 @@ ADR 中出现的 `Run` 术语属于当前实现基线。CodeTurn 实施时由 Se
 
 ## 验证证据
 
+- [CodeTurn 验证证据目录](evidence/README.md)：当前 commit 的复现入口、测试结果和已知阻塞。
 - [V1 发布报告](evaluation/v1-release-report.md)：RepairPilot V1 的确定性任务、真实模型和
   Integration 基线。
 
