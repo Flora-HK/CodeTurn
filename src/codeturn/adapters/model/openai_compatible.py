@@ -4,10 +4,9 @@ from typing import Any, Literal
 import httpx
 
 from codeturn.domain.model import ModelRequest, ModelResponse
+from codeturn.ports.model_provider import ModelFailureKind, ModelProviderError
 
-
-class ProviderError(RuntimeError):
-    pass
+ProviderError = ModelProviderError
 
 
 class OpenAICompatibleProvider:
@@ -75,21 +74,26 @@ class OpenAICompatibleProvider:
                     },
                     json=payload,
                 )
-        except httpx.HTTPError as exc:
-            raise ProviderError("model request failed") from exc
+        except httpx.TimeoutException as exc:
+            raise ModelProviderError(ModelFailureKind.TIMEOUT) from exc
+        except httpx.RequestError as exc:
+            raise ModelProviderError(ModelFailureKind.CONNECTION) from exc
         if not response.is_success:
-            raise ProviderError(f"model provider returned HTTP {response.status_code}")
+            raise ModelProviderError(
+                _failure_kind(response.status_code),
+                status_code=response.status_code,
+            )
         try:
             body = response.json()
             content = body["choices"][0]["message"]["content"]
             input_tokens = body["usage"]["prompt_tokens"]
             output_tokens = body["usage"]["completion_tokens"]
         except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise ProviderError("model response is invalid") from exc
+            raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE) from exc
         if not isinstance(content, str) or not content:
-            raise ProviderError("model response content is invalid")
+            raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE)
         if not isinstance(input_tokens, int) or not isinstance(output_tokens, int):
-            raise ProviderError("model response usage is invalid")
+            raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE)
         return ModelResponse(
             content=content,
             input_tokens=input_tokens,
@@ -104,3 +108,15 @@ class OpenAICompatibleProvider:
         return (
             Decimal(input_tokens) * self._input_rate + Decimal(output_tokens) * self._output_rate
         ) / Decimal(1_000_000)
+
+
+def _failure_kind(status_code: int) -> ModelFailureKind:
+    if status_code == 429:
+        return ModelFailureKind.RATE_LIMIT
+    if status_code in {408, 504}:
+        return ModelFailureKind.TIMEOUT
+    if status_code in {401, 403}:
+        return ModelFailureKind.AUTHENTICATION
+    if status_code >= 500:
+        return ModelFailureKind.SERVER_ERROR
+    return ModelFailureKind.CLIENT_ERROR

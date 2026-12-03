@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     model_temperature: float = Field(default=0.0, ge=0, le=2)
     model_json_mode: bool = True
     model_timeout_seconds: float = Field(default=60.0, gt=0)
+    model_max_retries: int = Field(default=2, ge=0, le=10)
+    model_retry_base_delay_seconds: float = Field(default=0.25, ge=0, le=30)
+    model_retry_max_delay_seconds: float = Field(default=4.0, ge=0, le=120)
+    model_retry_jitter_ratio: float = Field(default=0.2, ge=0, le=1)
+    model_fallback_provider: Literal["mock", "none"] = "mock"
     model_input_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
     model_output_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
 

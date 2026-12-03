@@ -5,7 +5,7 @@
 ![Version](https://img.shields.io/badge/version-0.2.0-2563eb?style=flat-square)
 ![API](https://img.shields.io/badge/OpenAPI-17_operations-0f766e?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-desktop_%2B_mobile-7c3aed?style=flat-square)
-![Verification](https://img.shields.io/badge/current_gate-128_passed-15803d?style=flat-square)
+![Verification](https://img.shields.io/badge/current_gate-148_passed-15803d?style=flat-square)
 
 ![CodeTurn 新聊天](docs/assets/codeturn/new-chat-light.png)
 
@@ -60,7 +60,7 @@ Session
 | Session | 列表、详情、自动命名、手动重命名、归档、重开 |
 | Turn | FIFO 排队、单活动 Turn、取消、失败和终态恢复 |
 | Workspace | 仓库 Snapshot、默认空 Workspace、跨 Turn 持久复用 |
-| 模型 | Demo Provider、OpenAI-compatible Provider、自动标题生成 |
+| 模型 | Demo/OpenAI-compatible Provider、有界重试、确定性 Fallback、自动标题生成 |
 | 工具 | `list_files`、`search_code`、`read_file`、`git_diff`、`apply_patch`、`run_tests` |
 | 审批 | Patch/测试显式审批；批准后复用原 Tool Call 和参数 |
 | Event | 单调 sequence、REST 查询、SSE 续传、前端投影 |
@@ -384,7 +384,16 @@ CODETURN_MODEL_PROVIDER=auto
 CODETURN_MODEL_TEMPERATURE=0
 CODETURN_MODEL_JSON_MODE=1
 CODETURN_MODEL_TIMEOUT_SECONDS=60
+CODETURN_MODEL_MAX_RETRIES=2
+CODETURN_MODEL_RETRY_BASE_DELAY_SECONDS=0.25
+CODETURN_MODEL_RETRY_MAX_DELAY_SECONDS=4
+CODETURN_MODEL_RETRY_JITTER_RATIO=0.2
+CODETURN_MODEL_FALLBACK_PROVIDER=mock
 ```
+
+模型请求对 429、5xx、超时、连接错误和非法响应执行有界指数退避。认证和普通 4xx
+立即失败。重试只重复模型请求，不执行或重放 Tool；耗尽后可返回确定性降级响应或关闭
+Fallback。可靠性指标当前为进程内快照，属于本地验证，不是生产 SLA。
 
 自动化测试可强制使用 Demo Provider：
 
@@ -562,12 +571,12 @@ E2E 覆盖：
 
 ### 当前验收基线
 
-2026-12-03 当前分支 `task/codex/2026-12-03-t01-baseline`：
+2026-12-03 当前分支 `task/codex/2026-12-03-t02-model-reliability`：
 
 | 范围 | 结果 |
 | --- | --- |
-| Unit + Contract + Component | 58 passed，1 skipped |
-| PostgreSQL + Docker Integration | 21 passed |
+| Unit + Contract + Component | 77 passed，1 skipped |
+| PostgreSQL + Docker Integration | 22 passed |
 | Web Vitest | 30 passed |
 | Playwright Desktop + Mobile | 19 passed，3 skipped |
 | Ruff / ty / Pyright | 通过 |
@@ -576,7 +585,8 @@ E2E 覆盖：
 | TypeScript + Vite build | 通过 |
 
 Windows 当前用户无法创建符号链接，因此一个符号链接安全用例在支持该能力的环境执行。Playwright 的 3 个 skipped 是只运行一次的重复响应式矩阵。完整命令和实际输出摘要见
-[T01 基线证据](docs/evidence/codeturn-t01-baseline_2026-12-03.md)。
+[T01 基线证据](docs/evidence/codeturn-t01-baseline_2026-12-03.md) 与
+[T02 可靠性证据](docs/evidence/codeturn-t02-model-reliability_2026-12-03.md)。
 
 这些数字是特定提交上的验收快照，不是永久容量或性能指标。
 

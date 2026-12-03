@@ -33,6 +33,9 @@
 | `CODETURN_ARTIFACT_ROOT` | Artifact 根目录，必须位于 Workspace 根目录外 |
 | `CODETURN_API_TOKEN` | 非回环监听时的 Bearer Token |
 | `CODETURN_MODEL_*` | OpenAI-compatible Provider 配置 |
+| `CODETURN_MODEL_MAX_RETRIES` | 首次调用后的最大重试次数 |
+| `CODETURN_MODEL_RETRY_*` | 指数退避上限、初始延迟和抖动比例 |
+| `CODETURN_MODEL_FALLBACK_PROVIDER` | `mock` 使用确定性降级响应，`none` 关闭 |
 
 ## 数据库
 

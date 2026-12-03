@@ -13,8 +13,14 @@ from codeturn.adapters.database.checkpoint_store import PostgresCheckpointStore
 from codeturn.adapters.database.engine import create_database_engine, create_session_factory
 from codeturn.adapters.database.lease_store import PostgresLeaseStore
 from codeturn.adapters.database.session_store import PostgresSessionRepository
+from codeturn.adapters.model.fallback import FallbackModelProvider
 from codeturn.adapters.model.mock import DemoModelProvider, ScriptedModelProvider
 from codeturn.adapters.model.openai_compatible import OpenAICompatibleProvider
+from codeturn.adapters.model.resilient import (
+    ModelReliabilityMetrics,
+    ReliableModelProvider,
+    RetryPolicy,
+)
 from codeturn.adapters.model.summary import DeterministicContextSummarizer
 from codeturn.adapters.sandbox.docker import DockerSandboxProvider, SandboxLimits
 from codeturn.adapters.sandbox.policy import TestCommandPolicy
@@ -37,6 +43,7 @@ from codeturn.runtime.tools.registry import ToolRuntime
 @dataclass(frozen=True, slots=True)
 class ApplicationServices:
     session_service: SessionService
+    model_metrics: ModelReliabilityMetrics | None
     dispose: Callable[[], Any]
 
 
@@ -49,8 +56,13 @@ def build_application_services(
     sessions = create_session_factory(engine)
     repository = PostgresSessionRepository(sessions)
     lease_store = PostgresLeaseStore(sessions)
-    selected_provider = provider or provider_from_settings(settings)
-    title_provider = provider or provider_from_settings(settings)
+    raw_provider = provider or provider_from_settings(settings)
+    selected_provider = raw_provider
+    title_provider = raw_provider
+    model_metrics = None
+    if provider is None:
+        selected_provider = reliable_provider_from_settings(raw_provider, settings)
+        model_metrics = selected_provider.metrics
     workspace_runtime = None
     tool_runtime = None
     artifact_store = None
@@ -129,7 +141,11 @@ def build_application_services(
         await service.shutdown()
         await engine.dispose()
 
-    return ApplicationServices(session_service=service, dispose=dispose)
+    return ApplicationServices(
+        session_service=service,
+        model_metrics=model_metrics,
+        dispose=dispose,
+    )
 
 
 def create_api_app(
@@ -149,12 +165,14 @@ def create_api_app(
         finally:
             await services.dispose()
 
-    return create_app(
+    app = create_app(
         app_settings,
         session_service=services.session_service,
         repository_picker=WindowsRepositoryPicker(),
         lifespan=lifespan,
     )
+    app.state.model_metrics = services.model_metrics
+    return app
 
 
 def provider_from_settings(settings: Settings) -> ModelProvider:
@@ -181,6 +199,27 @@ def provider_from_settings(settings: Settings) -> ModelProvider:
         timeout_seconds=settings.model_timeout_seconds,
         input_cost_per_million_usd=settings.model_input_cost_per_million_usd,
         output_cost_per_million_usd=settings.model_output_cost_per_million_usd,
+    )
+
+
+def reliable_provider_from_settings(
+    primary: ModelProvider,
+    settings: Settings,
+) -> ReliableModelProvider:
+    fallback = (
+        FallbackModelProvider()
+        if settings.model_fallback_provider == "mock"
+        else None
+    )
+    return ReliableModelProvider(
+        primary,
+        policy=RetryPolicy(
+            max_attempts=settings.model_max_retries + 1,
+            initial_backoff_seconds=settings.model_retry_base_delay_seconds,
+            max_backoff_seconds=settings.model_retry_max_delay_seconds,
+            jitter_ratio=settings.model_retry_jitter_ratio,
+        ),
+        fallback=fallback,
     )
 
 

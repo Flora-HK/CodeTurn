@@ -27,6 +27,10 @@ QUEUED → RUNNING → COMPLETED
 
 模型不能请求审批、修改 Turn 状态或提升 Capability。审批由 Tool Policy 产生。
 
+传输级 Provider 重试属于同一个逻辑 Model Step，不额外产生 `MODEL_REQUESTED`，也不会重放
+已经执行的 Tool。重试耗尽后可使用确定性 Fallback；Fallback 返回的仍是
+`codeturn-v1` Decision。
+
 ## Event
 
 每个 Event 包含：

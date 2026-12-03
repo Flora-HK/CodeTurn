@@ -1,9 +1,9 @@
 # CodeTurn 当前进度
 
 > 最后更新：2026-12-03
-> 当前分支：`task/codex/2026-12-03-t01-baseline`
-> T01 基线 commit：`86c37fc03f0cc64198fba8fdc45e38f2cc36b00b`
-> 当前状态：CodeTurn V1.5 Session Runtime 本地可复现基线已验证
+> 当前分支：`task/codex/2026-12-03-t02-model-reliability`
+> T02 基线 commit：`40ffab7`
+> 当前状态：Session Runtime 与 LLM Provider 可靠性层本地验证通过
 
 ## T01 基线复现
 
@@ -12,6 +12,14 @@
 - 新增一条完整 API → Session → Turn → Tool Loop → Event/SSE 集成测试。
 - 建立 `docs/evidence/`，固化 commit、环境、命令、通过数和已知阻塞。
 - README 与进度文档已修正为：一个 Turn 支持多 Step Model–Tool Loop。
+
+## T02 LLM 调用可靠性
+
+- HTTP 429、5xx、超时、连接错误和非法模型响应使用有界指数退避。
+- 认证、普通 4xx 和未知异常立即失败；重试与 Fallback 不重放 Tool。
+- 重试耗尽后可使用确定性 Fallback，或配置为返回稳定 `MODEL_ERROR`。
+- 记录请求/尝试/失败分类、重试、Fallback、Token、成本和 P50/P95 延迟快照。
+- 已完成 9 类失败注入和 Turn 内重试纵向回归。
 
 ## 已实现
 
@@ -42,12 +50,14 @@
 - MCP、Skill 管理和 Repository 向量检索只有 Port 契约。
 - 真实模型评测需单独配置和显式运行，不进入普通 CI。
 - Windows 当前用户无法创建符号链接，相关安全测试在支持符号链接的环境执行。
+- 模型可靠性指标当前保存在进程内，持久化与 Prometheus/OpenTelemetry 属于 T03。
 
 ## 当前验证
 
 - 当前证据：[T01 baseline](evidence/codeturn-t01-baseline_2026-12-03.md)。
-- Unit + Contract + Component：`58 passed, 1 skipped`。
-- PostgreSQL + Docker + API + Workspace Integration：`21 passed`。
+- 当前证据：[T02 model reliability](evidence/codeturn-t02-model-reliability_2026-12-03.md)。
+- Unit + Contract + Component：`77 passed, 1 skipped`。
+- PostgreSQL + Docker + API + Workspace Integration：`22 passed`。
 - Web Vitest：`30 passed`。
 - Playwright 桌面 + 移动：`19 passed, 3 skipped`。
 - Ruff、ty、Pyright、import-linter、Alembic check、前端 lint/test/build：通过。

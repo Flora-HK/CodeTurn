@@ -1,0 +1,110 @@
+import asyncio
+from datetime import UTC, datetime
+from uuid import UUID
+
+from codeturn.adapters.model.resilient import ReliableModelProvider, RetryPolicy
+from codeturn.application.event_projection import InMemorySessionRepository
+from codeturn.application.session_service import SessionService
+from codeturn.domain.model import ModelRequest, ModelResponse
+from codeturn.ports.model_provider import ModelFailureKind, ModelProviderError
+
+NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.value = NOW
+
+    def __call__(self) -> datetime:
+        self.value += __import__("datetime").timedelta(microseconds=1)
+        return self.value
+
+
+def ids():
+    value = 0
+
+    def next_id() -> UUID:
+        nonlocal value
+        value += 1
+        return UUID(int=value)
+
+    return next_id
+
+
+class TransientProvider:
+    name = "transient"
+    model = "transient-v1"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def decide(self, request: ModelRequest) -> ModelResponse:
+        _ = request
+        self.calls += 1
+        if self.calls == 1:
+            raise ModelProviderError(ModelFailureKind.SERVER_ERROR)
+        return ModelResponse(
+            content=(
+                '{"type":"RESPOND","schema_version":"codeturn-v1",'
+                '"content":"Recovered after retry."}'
+            ),
+            input_tokens=9,
+            output_tokens=4,
+        )
+
+
+def test_turn_completes_after_retryable_provider_failure() -> None:
+    async def scenario() -> None:
+        primary = TransientProvider()
+        reliable = ReliableModelProvider(
+            primary,
+            policy=RetryPolicy(
+                max_attempts=2,
+                initial_backoff_seconds=0,
+                max_backoff_seconds=0,
+                jitter_ratio=0,
+            ),
+            sleep=_no_sleep,
+        )
+        repository = InMemorySessionRepository()
+        service = SessionService(
+            repository=repository,
+            provider=reliable,
+            clock=Clock(),
+            id_factory=ids(),
+            run_scheduled_turns=True,
+        )
+
+        session = await service.create_session(
+            mode="CHAT",
+            title="Retry",
+            idempotency_key="create-retry-chat-0001",
+        )
+        sent = await service.send_message(
+            session.id,
+            content="Recover from a transient provider failure",
+            expected_session_version=session.version,
+            idempotency_key="send-retry-chat-0001",
+        )
+        await service.wait_for_idle()
+
+        turn = await repository.get_turn(sent.turn.id)
+        messages = await repository.list_messages(session.id)
+        events = await repository.list_events(session.id)
+
+        assert turn is not None
+        assert turn.status.value == "COMPLETED"
+        assert messages[-1].content == "Recovered after retry."
+        assert sum(event.type.value == "MODEL_REQUESTED" for event in events) == 1
+        assert primary.calls == 2
+        metrics = reliable.metrics.snapshot()
+        assert metrics.requests == 1
+        assert metrics.provider_attempts == 2
+        assert metrics.retries == 1
+        assert metrics.failures_by_kind[ModelFailureKind.SERVER_ERROR] == 1
+
+    asyncio.run(scenario())
+
+
+async def _no_sleep(delay: float) -> None:
+    _ = delay

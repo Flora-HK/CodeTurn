@@ -10,6 +10,7 @@
 - 本地 Session 工作台。
 - MCP、Skill、Repository Search Port。
 - 20 个 Python 修复任务迁移到新评测链。
+- LLM Provider 有界重试、错误分类、确定性 Fallback 和进程内可靠性指标。
 
 ## 后续
 
