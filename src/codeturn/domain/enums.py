@@ -123,6 +123,16 @@ class ArtifactKind(StrEnum):
     DIFF = "DIFF"
     SUMMARY = "SUMMARY"
     MODEL_OUTPUT = "MODEL_OUTPUT"
+    REPOSITORY_INDEX = "REPOSITORY_INDEX"
+    REPOSITORY_MAP = "REPOSITORY_MAP"
+    SEARCH_EVIDENCE = "SEARCH_EVIDENCE"
+
+
+class RepositoryIndexStatus(StrEnum):
+    BUILDING = "BUILDING"
+    READY = "READY"
+    STALE = "STALE"
+    FAILED = "FAILED"
 
 
 class TestStatus(StrEnum):

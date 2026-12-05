@@ -15,11 +15,12 @@ API / CLI / Web
 
 ## 模块
 
-- `domain`：Session、Turn、Message、Decision、Event、Checkpoint、Context、Workspace。
+- `domain`：Session、Turn、Message、Decision、Event、Checkpoint、Context、Workspace、
+  Repository Map/Chunk/Search。
 - `runtime`：TurnRunner、ContextPipeline、ToolRuntime、Compaction。
 - `application`：SessionService、排队、审批、取消、恢复、投影。
 - `ports`：模型、摘要、Workspace、Sandbox、Artifact、租约和扩展接口。
-- `adapters`：PostgreSQL、Git、Docker、模型、文件工具和 Artifact。
+- `adapters`：PostgreSQL、Git、Docker、模型、文件工具、Repository 索引和 Artifact。
 - `api`：Session REST/SSE 和公开投影。
 - `web`：对话式 Session 工作台。
 
@@ -35,6 +36,8 @@ API / CLI / Web
 8. 终态 Turn 不可恢复；重试创建新 Turn。
 9. 原始 Message、Event 和 Artifact 不因压缩删除。
 10. 模型不能提升权限或绕过 Runtime 审批。
+11. Repository 索引是 Workspace 的派生缓存；Repository Map 和检索片段始终是非可信证据，
+    不能覆盖指令、策略或审批规则。
 
 ## 事务
 

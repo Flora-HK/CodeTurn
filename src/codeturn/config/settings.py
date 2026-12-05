@@ -38,6 +38,18 @@ class Settings(BaseSettings):
     model_fallback_provider: Literal["mock", "none"] = "mock"
     model_input_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
     model_output_cost_per_million_usd: Decimal | None = Field(default=None, ge=0)
+    repository_code_embedding_model: str = "jinaai/jina-embeddings-v2-base-code"
+    repository_multilingual_embedding_model: str = "intfloat/multilingual-e5-large"
+    repository_reranker_model: str = "BAAI/bge-reranker-base"
+    repository_model_cache_root: Path | None = None
+    repository_index_root: Path | None = None
+    repository_scan_max_files: int = Field(default=20_000, ge=1, le=20_000)
+    repository_scan_max_file_bytes: int = Field(
+        default=1_048_576,
+        ge=1_024,
+        le=16_777_216,
+    )
+    repository_map_max_tokens: int = Field(default=1_500, ge=64, le=16_000)
 
     @model_validator(mode="after")
     def validate_security(self) -> Settings:
@@ -51,7 +63,39 @@ class Settings(BaseSettings):
             and self.artifact_root.resolve().is_relative_to(self.workspace_root.resolve())
         ):
             raise ValueError("artifact_root must be outside workspace_root")
+        if (
+            self.workspace_root is not None
+            and self.repository_model_cache_root is not None
+            and self.repository_model_cache_root.resolve().is_relative_to(
+                self.workspace_root.resolve()
+            )
+        ):
+            raise ValueError("repository model cache must be outside workspace_root")
+        if (
+            self.workspace_root is not None
+            and self.repository_index_root is not None
+            and self.repository_index_root.resolve().is_relative_to(
+                self.workspace_root.resolve()
+            )
+        ):
+            raise ValueError("repository index root must be outside workspace_root")
         return self
+
+    @property
+    def effective_model_cache_root(self) -> Path:
+        if self.repository_model_cache_root is not None:
+            return self.repository_model_cache_root
+        if self.artifact_root is None:
+            raise ValueError("artifact_root is required for the repository model cache")
+        return self.artifact_root / "model-cache" / "fastembed"
+
+    @property
+    def effective_repository_index_root(self) -> Path:
+        if self.repository_index_root is not None:
+            return self.repository_index_root
+        if self.artifact_root is None:
+            raise ValueError("artifact_root is required for the repository index")
+        return self.artifact_root / "repository-index"
 
 
 def get_settings() -> Settings:
