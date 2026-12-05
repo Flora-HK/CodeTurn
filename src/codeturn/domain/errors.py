@@ -69,3 +69,11 @@ class WorkspaceEscape(DomainError):
 
 class WorkspaceUnavailable(DomainError):
     code = ErrorCode.WORKSPACE_UNAVAILABLE
+
+
+class EmbeddingUnavailable(DomainError):
+    code = ErrorCode.EMBEDDING_UNAVAILABLE
+
+
+class RerankerUnavailable(DomainError):
+    code = ErrorCode.RERANK_UNAVAILABLE

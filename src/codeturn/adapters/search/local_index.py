@@ -1,9 +1,11 @@
+import asyncio
 import hashlib
 import math
 import os
 import sqlite3
 import threading
 import time
+from array import array
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,9 +20,11 @@ from codeturn.adapters.search.cache import (
     RepositoryIndexRequirements,
 )
 from codeturn.adapters.search.chunker import RepositoryChunkConfig, RepositoryChunker
+from codeturn.adapters.search.fusion import RankedChannel, reciprocal_rank_fusion
 from codeturn.adapters.search.scanner import RepositoryScanner
 from codeturn.adapters.workspace.handles import WorkspaceHandleStore
 from codeturn.domain.enums import RepositoryIndexStatus
+from codeturn.domain.errors import DomainError, ErrorCode
 from codeturn.domain.extensions import (
     RepositoryChunk,
     RepositoryFileInfo,
@@ -28,6 +32,10 @@ from codeturn.domain.extensions import (
     RepositoryScanResult,
 )
 from codeturn.domain.workspace import WorkspaceRef
+from codeturn.ports.embedding import EmbeddingProvider
+
+CODE_EMBEDDING_MODEL = "jinaai/jina-embeddings-v2-base-code"
+MULTILINGUAL_EMBEDDING_MODEL = "intfloat/multilingual-e5-large"
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +47,46 @@ class RepositoryIndexBuildResult:
     duration_ms: int
 
 
+@dataclass(frozen=True, slots=True)
+class DenseHit:
+    chunk: RepositoryChunk
+    score: float
+    rank: int
+
+
+@dataclass(frozen=True, slots=True)
+class HybridHit:
+    chunk: RepositoryChunk
+    bm25_rank: int | None
+    code_dense_rank: int | None
+    multilingual_dense_rank: int | None
+    rrf_score: float
+
+    @property
+    def path(self) -> str:
+        return self.chunk.path
+
+    @property
+    def start_line(self) -> int:
+        return self.chunk.start_line
+
+    @property
+    def end_line(self) -> int:
+        return self.chunk.end_line
+
+    @property
+    def symbol(self) -> str | None:
+        return self.chunk.symbol
+
+
+@dataclass(frozen=True, slots=True)
+class HybridSearchResult:
+    hits: tuple[HybridHit, ...]
+    degraded: bool
+    missing_channels: tuple[str, ...]
+    candidate_counts: dict[str, int]
+
+
 class LocalRepositoryIndex:
     def __init__(
         self,
@@ -48,19 +96,23 @@ class LocalRepositoryIndex:
         scanner: RepositoryScanner | None = None,
         chunker: RepositoryChunker | None = None,
         bm25_config: BM25Config | None = None,
+        embedding_provider: EmbeddingProvider | None = None,
         requirements: RepositoryIndexRequirements | None = None,
         clock: Callable[[], datetime] | None = None,
+        rrf_k: int = 60,
     ) -> None:
         self._root = index_root.resolve()
         self._handles = handles
         self._scanner = scanner or RepositoryScanner(handles)
         self._chunker = chunker or RepositoryChunker(RepositoryChunkConfig())
         self._bm25_config = bm25_config or BM25Config()
+        self._embedding_provider = embedding_provider
         self._requirements = requirements or _default_requirements(self._bm25_config.version)
         self._cache = RepositoryIndexCache(self._root)
         self._clock = clock or (lambda: datetime.now(UTC))
         self._locks: defaultdict[UUID, threading.Lock] = defaultdict(threading.Lock)
         self._locks_guard = threading.Lock()
+        self._rrf_k = rrf_k
 
     def database_path(self, workspace_id: UUID) -> Path:
         return self._cache.index_directory(workspace_id) / "index.sqlite3"
@@ -132,6 +184,141 @@ class LocalRepositoryIndex:
                 language=language,
                 include_tests=include_tests,
             )
+
+    async def search_hybrid(
+        self,
+        workspace: WorkspaceRef,
+        query: str,
+        *,
+        limit: int,
+        timeout_seconds: float = 30.0,
+        paths: tuple[str, ...] = (),
+        language: str | None = None,
+        include_tests: bool = True,
+    ) -> HybridSearchResult:
+        await asyncio.to_thread(self.ensure, workspace)
+        provider = self._embedding_provider
+        database = self.database_path(workspace.workspace_id)
+        if provider is None:
+            raise DomainError(
+                "embedding provider is unavailable",
+                code=ErrorCode.EMBEDDING_UNAVAILABLE,
+            )
+        missing: list[str] = []
+        model_channel = {
+            CODE_EMBEDDING_MODEL: "code_dense",
+            MULTILINGUAL_EMBEDDING_MODEL: "multilingual_dense",
+        }
+        for model, channel in model_channel.items():
+            try:
+                await self._ensure_vectors_for_model(
+                    database,
+                    model,
+                    timeout_seconds=timeout_seconds,
+                )
+            except Exception:
+                missing.append(channel)
+        query_vectors: dict[str, tuple[float, ...]] = {}
+        for model, channel in model_channel.items():
+            if channel in missing:
+                continue
+            try:
+                query_vectors[model] = await provider.embed_query(
+                    model,
+                    query,
+                    timeout_seconds=timeout_seconds,
+                )
+            except Exception:
+                missing.append(channel)
+        try:
+            bm25_hits = await asyncio.to_thread(
+                self.search,
+                workspace,
+                query,
+                limit=40,
+                paths=paths,
+                language=language,
+                include_tests=include_tests,
+            )
+            bm25_error = False
+        except (OSError, sqlite3.DatabaseError, ValueError):
+            bm25_hits = ()
+            bm25_error = True
+            missing.append("bm25")
+        dense_hits: dict[str, tuple[DenseHit, ...]] = {}
+        for model, channel in model_channel.items():
+            vector = query_vectors.get(model)
+            if vector is None:
+                continue
+            try:
+                dense_hits[channel] = await asyncio.to_thread(
+                    self._dense_search,
+                    database,
+                    model,
+                    vector,
+                    40,
+                    paths,
+                    language,
+                    include_tests,
+                )
+            except sqlite3.DatabaseError:
+                missing.append(channel)
+        if bm25_error and not dense_hits:
+            raise DomainError(
+                "all repository search channels failed",
+                code=ErrorCode.REPOSITORY_SEARCH_FAILED,
+            )
+        channels = [
+            RankedChannel(
+                "bm25",
+                tuple(hit.chunk.chunk_id for hit in bm25_hits),
+            )
+        ]
+        channels.extend(
+            RankedChannel(
+                channel,
+                tuple(hit.chunk.chunk_id for hit in hits),
+            )
+            for channel, hits in dense_hits.items()
+        )
+        fused = reciprocal_rank_fusion(tuple(channels), k=self._rrf_k)
+        chunk_by_id: dict[str, RepositoryChunk] = {
+            hit.chunk.chunk_id: hit.chunk for hit in bm25_hits
+        }
+        for hits in dense_hits.values():
+            chunk_by_id.update({hit.chunk.chunk_id: hit.chunk for hit in hits})
+        bm25_ranks = {
+            hit.chunk.chunk_id: hit.rank for hit in bm25_hits
+        }
+        code_ranks = {
+            hit.chunk.chunk_id: hit.rank for hit in dense_hits.get("code_dense", ())
+        }
+        multilingual_ranks = {
+            hit.chunk.chunk_id: hit.rank
+            for hit in dense_hits.get("multilingual_dense", ())
+        }
+        hybrid_hits = tuple(
+            HybridHit(
+                chunk=chunk_by_id[chunk_id],
+                bm25_rank=bm25_ranks.get(chunk_id),
+                code_dense_rank=code_ranks.get(chunk_id),
+                multilingual_dense_rank=multilingual_ranks.get(chunk_id),
+                rrf_score=score,
+            )
+            for chunk_id, score in list(fused.items())[:limit]
+        )
+        return HybridSearchResult(
+            hits=hybrid_hits,
+            degraded=bool(missing),
+            missing_channels=tuple(sorted(set(missing))),
+            candidate_counts={
+                "bm25": len(bm25_hits),
+                "code_dense": len(dense_hits.get("code_dense", ())),
+                "multilingual_dense": len(
+                    dense_hits.get("multilingual_dense", ())
+                ),
+            },
+        )
 
     def _full_rebuild(
         self,
@@ -360,11 +547,145 @@ class LocalRepositoryIndex:
         with self._locks_guard:
             return self._locks[workspace_id]
 
+    async def _ensure_vectors_for_model(
+        self,
+        database: Path,
+        model: str,
+        *,
+        timeout_seconds: float,
+    ) -> None:
+        provider = self._embedding_provider
+        if provider is None:
+            raise DomainError(
+                "embedding provider is unavailable",
+                code=ErrorCode.EMBEDDING_UNAVAILABLE,
+            )
+        connection = _open_database(database)
+        try:
+            rows = connection.execute(
+                """
+                SELECT c.chunk_id, c.content
+                FROM chunks c
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM vectors v
+                    WHERE v.chunk_id = c.chunk_id AND v.model = ?
+                )
+                ORDER BY c.path, c.start_line
+                """,
+                (model,),
+            ).fetchall()
+        finally:
+            connection.close()
+        if not rows:
+            return
+        prefix = "passage: " if model == MULTILINGUAL_EMBEDDING_MODEL else ""
+        vectors = await provider.embed_documents(
+            model,
+            tuple(row[1] for row in rows),
+            timeout_seconds=timeout_seconds,
+            prefix=prefix,
+        )
+        if len(vectors) != len(rows):
+            raise DomainError(
+                "embedding result count mismatch",
+                code=ErrorCode.EMBEDDING_UNAVAILABLE,
+            )
+        expected_dimension = 768 if model == CODE_EMBEDDING_MODEL else 1024
+        if any(len(vector) != expected_dimension for vector in vectors):
+            raise DomainError(
+                "embedding dimension mismatch",
+                code=ErrorCode.EMBEDDING_UNAVAILABLE,
+            )
+        connection = _open_database(database)
+        try:
+            with connection:
+                connection.executemany(
+                    """
+                    INSERT OR REPLACE INTO vectors(model, chunk_id, dimensions, vector)
+                    VALUES(?, ?, ?, ?)
+                    """,
+                    (
+                        (model, row[0], len(vector), _vector_bytes(vector))
+                        for row, vector in zip(rows, vectors, strict=True)
+                    ),
+                )
+        finally:
+            connection.close()
+
+    def _dense_search(
+        self,
+        database: Path,
+        model: str,
+        query_vector: tuple[float, ...],
+        limit: int,
+        paths: tuple[str, ...],
+        language: str | None,
+        include_tests: bool,
+    ) -> tuple[DenseHit, ...]:
+        if not any(query_vector):
+            return ()
+        query_norm = math.sqrt(sum(value * value for value in query_vector))
+        connection = _open_database(database)
+        try:
+            rows = connection.execute(
+                """
+                SELECT v.vector, c.chunk_id, c.path, c.language, c.start_line,
+                       c.end_line, c.symbol, c.symbol_kind, c.content,
+                       c.content_sha256, c.chunk_sha256, c.is_test
+                FROM vectors v JOIN chunks c ON c.chunk_id = v.chunk_id
+                WHERE v.model = ? AND v.dimensions = ?
+                """,
+                (model, len(query_vector)),
+            ).fetchall()
+        finally:
+            connection.close()
+        scored: list[tuple[float, RepositoryChunk]] = []
+        for row in rows:
+            if not _matches_filters(
+                path=row[2],
+                language=row[3],
+                is_test=bool(row[11]),
+                paths=paths,
+                language_filter=language,
+                include_tests=include_tests,
+            ):
+                continue
+            vector = array("f")
+            vector.frombytes(row[0])
+            values = tuple(vector)
+            norm = math.sqrt(sum(value * value for value in values)) * query_norm
+            if norm == 0:
+                continue
+            score = sum(left * right for left, right in zip(query_vector, values, strict=True))
+            scored.append(
+                (
+                    score / norm,
+                    RepositoryChunk(
+                        chunk_id=row[1],
+                        path=row[2],
+                        language=row[3],
+                        start_line=row[4],
+                        end_line=row[5],
+                        symbol=row[6],
+                        symbol_kind=row[7],
+                        content=row[8],
+                        content_sha256=row[9],
+                        chunk_sha256=row[10],
+                        is_test=bool(row[11]),
+                    ),
+                )
+            )
+        scored.sort(key=lambda item: (-item[0], item[1].path, item[1].start_line))
+        return tuple(
+            DenseHit(chunk=chunk, score=round(score, 9), rank=rank)
+            for rank, (score, chunk) in enumerate(scored[:limit], start=1)
+        )
+
 
 def _default_requirements(bm25_version: str) -> RepositoryIndexRequirements:
     return RepositoryIndexRequirements(
         chunker_version="chunker-v1",
-        index_format_version="index-v1",
+        index_format_version="index-v2",
         bm25_config_version=bm25_version,
         embedding_models=(
             "jinaai/jina-embeddings-v2-base-code",
@@ -430,6 +751,14 @@ def _create_schema(connection: sqlite3.Connection) -> None:
             field TEXT PRIMARY KEY,
             average_length REAL NOT NULL
         );
+        CREATE TABLE vectors (
+            model TEXT NOT NULL,
+            chunk_id TEXT NOT NULL REFERENCES chunks(chunk_id) ON DELETE CASCADE,
+            dimensions INTEGER NOT NULL,
+            vector BLOB NOT NULL,
+            PRIMARY KEY(model, chunk_id)
+        );
+        CREATE INDEX vectors_chunk ON vectors(chunk_id);
         """
     )
 
@@ -516,9 +845,17 @@ def _database_is_valid(path: Path) -> bool:
         connection = _open_database(path)
         try:
             result = connection.execute("PRAGMA quick_check").fetchone()
-            return result == ("ok",) and connection.execute(
-                "SELECT COUNT(*) FROM chunks"
-            ).fetchone() is not None
+            tables = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            return (
+                result == ("ok",)
+                and {"chunks", "vectors"}.issubset(tables)
+                and connection.execute("SELECT COUNT(*) FROM chunks").fetchone() is not None
+            )
         finally:
             connection.close()
     except sqlite3.DatabaseError:
@@ -550,3 +887,8 @@ def _matches_filters(
         path == value or path.startswith(f"{value.rstrip('/')}/")
         for value in paths
     )
+
+
+def _vector_bytes(vector: tuple[float, ...]) -> bytes:
+    values = array("f", vector)
+    return values.tobytes()

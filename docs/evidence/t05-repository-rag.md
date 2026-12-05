@@ -55,3 +55,26 @@ passed
 ```
 
 未满足：B1 固定查询评测将在 T05-E 的统一 60+ 查询集上执行；当前不得据此声明检索质量达标。
+
+## T05-C 双 Dense 与 RRF 核心
+
+实现：FastEmbed 代码/多语言模型注册、线程安全单例、批次嵌入、加载与推理超时、SQLite
+向量缓存、余弦召回、三通道 RRF、单 Dense 通道失败降级。默认模型名称和维度与批准设计一致。
+
+失败路径：同模型重复加载、批量边界、模型加载超时、代码通道不可用、无词法匹配的跨语言查询。
+
+实际验证（2026-12-05）：
+
+```text
+pytest tests/unit/search/test_fusion.py tests/unit/search/test_embedding_models.py \
+  tests/component/repository/test_hybrid_repository_search.py -q
+5 passed in 3.06s
+
+pytest tests/unit/search tests/component/repository -q
+23 passed in 3.68s
+
+ruff / ty / pyright <search and embedding contracts>
+passed
+```
+
+未满足：真实模型 Integration、B2 固定查询评测和取消恢复仍需在 T05-E 门禁中执行。
