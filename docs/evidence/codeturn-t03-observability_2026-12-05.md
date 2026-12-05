@@ -1,6 +1,8 @@
 # CodeTurn T03 Metrics + Tracing
 
-> 基线 commit：`8c19feb`
+> 起点 commit：`8c19feb`
+>
+> 结果 commit：`da84e66`
 >
 > 分支：`task/codex/2026-12-05-t03-observability`
 >

@@ -122,7 +122,7 @@ def test_approval_patch_docker_tests_and_workspace_commit(tmp_path: Path) -> Non
         first_pending = waiting["latest_turn"]["pending_approval"]
         assert first_pending["tool_name"] == "apply_patch"
         assert "unified_diff" not in first_pending["arguments_preview"]
-        assert checkpoint_count() == 1
+        assert checkpoint_count() == 2
 
         approved_patch = client.post(
             f"/api/v1/sessions/{session['id']}/approvals/{first_pending['approval_id']}",

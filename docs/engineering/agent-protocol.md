@@ -139,6 +139,29 @@ CALL_TOOL
 批准后复用原 `tool_call_id` 和原参数。拒绝不执行 Tool。`TOOL_STARTED` 无终态 Observation
 时，恢复不得自动重试。
 
+## 恢复
+
+恢复只依赖持久 Turn、Event、Checkpoint、Workspace 和租约，不读取进程内任务对象。稳定
+分类为：
+
+```text
+SAFE_TO_CONTINUE
+RETRY_MODEL_STEP
+TOOL_RESULT_UNCERTAIN
+CHECKPOINT_INVALID
+WORKSPACE_UNAVAILABLE
+WAIT_FOR_APPROVAL
+TERMINAL
+```
+
+Running Turn 的有效 Checkpoint 必须属于本 Session/Turn、不得超前 Event，并有对应
+`CHECKPOINT_SAVED` 和已完成 Tool 证据。模型请求无响应且不存在未决 Tool 时，重发同一
+逻辑 Step，不新增 `MODEL_REQUESTED`。`TOOL_STARTED` 无终态时必须停止自动执行。
+
+获得租约并完成恢复评估后，在执行恢复动作前记录 `TURN_RESUMED`。终态 Turn 不恢复；
+Waiting Approval 本身不产生恢复记录，批准或拒绝后再记录并继续。重复恢复竞争者只有
+租约所有者可以产生 `TURN_RESUMED` 和后续终态。
+
 ## Context
 
 压缩顺序：

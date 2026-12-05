@@ -25,6 +25,12 @@ from codeturn.domain.errors import SessionNotFound, TurnNotFound, VersionConflic
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.lease import TurnLease
 from codeturn.domain.message import UserMessage
+from codeturn.domain.recovery import (
+    RecoveryAction,
+    RecoveryAssessment,
+    RecoveryClassification,
+    assess_recovery,
+)
 from codeturn.domain.session import (
     AgentSession,
     create_chat_session,
@@ -857,6 +863,47 @@ class SessionService:
                         session=updated_session,
                         turn=running,
                     )
+                    if self._checkpoint_store is not None:
+                        checkpoint = TurnCheckpoint(
+                            checkpoint_id=self._id_factory(),
+                            session_id=session_id,
+                            turn_id=running.id,
+                            version=running.last_event_sequence,
+                            last_event_sequence=running.last_event_sequence,
+                            next_step=running.current_step,
+                            workspace_ref=session.workspace_ref,
+                            created_at=self._clock(),
+                        )
+                        await self._checkpoint_store.save(checkpoint)
+                        current_session = await self.get_session(session_id)
+                        checkpoint_sequence = current_session.last_event_sequence + 1
+                        running = running.model_copy(
+                            update={"last_event_sequence": checkpoint_sequence}
+                        )
+                        current_session = current_session.model_copy(
+                            update={
+                                "last_event_sequence": checkpoint_sequence,
+                                "updated_at": self._clock(),
+                            }
+                        )
+                        await self._repository.apply_event(
+                            SessionEvent(
+                                event_id=self._id_factory(),
+                                session_id=session_id,
+                                turn_id=running.id,
+                                sequence=checkpoint_sequence,
+                                type=EventType.CHECKPOINT_SAVED,
+                                created_at=self._clock(),
+                                payload={
+                                    "checkpoint_id": str(checkpoint.checkpoint_id),
+                                    "last_event_sequence": checkpoint.last_event_sequence,
+                                },
+                            ),
+                            expected_sequence=current_session.last_event_sequence - 1,
+                            session=current_session,
+                            turn=running,
+                        )
+                        updated_session = current_session
                     final_turn = await self._turn_runner.run(updated_session, running)
                     if final_turn.status in {
                         TurnStatus.COMPLETED,
@@ -1079,43 +1126,82 @@ class SessionService:
             return
         heartbeat = self._start_heartbeat(lease, turn.id)
         try:
-            session = await self._attach_project_workspace(session)
-            checkpoint = (
-                await self._checkpoint_store.latest(turn.id)
-                if self._checkpoint_store is not None
-                else None
-            )
             events = await self._repository.list_events(session.id)
-            if checkpoint is None:
+            try:
+                checkpoint = (
+                    await self._checkpoint_store.latest(turn.id)
+                    if self._checkpoint_store is not None
+                    else None
+                )
+            except Exception:
+                checkpoint = None
+            workspace_available = not (
+                session.mode is SessionMode.PROJECT
+                and (
+                    session.workspace_ref is None
+                    or session.workspace_ref.state.value != "READY"
+                    or self._workspace_runtime is None
+                )
+            )
+            if workspace_available and session.mode is SessionMode.PROJECT:
+                try:
+                    session = await self._attach_project_workspace(session)
+                except Exception:
+                    workspace_available = False
+            assessment = assess_recovery(
+                turn,
+                events,
+                checkpoint,
+                workspace_available=workspace_available,
+                workspace_id=(
+                    session.workspace_ref.workspace_id
+                    if session.workspace_ref is not None
+                    else None
+                ),
+                workspace_base_commit=(
+                    session.workspace_ref.base_commit
+                    if session.workspace_ref is not None
+                    else None
+                ),
+            )
+            if assessment.classification in {
+                RecoveryClassification.CHECKPOINT_INVALID,
+                RecoveryClassification.TOOL_RESULT_UNCERTAIN,
+                RecoveryClassification.WORKSPACE_UNAVAILABLE,
+            }:
                 failed = await self._fail_turn(
                     session.id,
                     turn,
-                    "CHECKPOINT_INVALID",
-                    "running turn has no safe checkpoint",
+                    assessment.classification.value,
+                    assessment.classification.value.lower().replace("_", " "),
                 )
                 await self._finalize_workspace(session.id, failed)
                 return
-            tool_uncertain = _tool_result_is_uncertain(events, turn.id)
-            model_uncertain = _model_result_is_uncertain(events, turn.id)
-            if tool_uncertain:
-                failed = await self._fail_turn(
-                    session.id,
-                    turn,
-                    "TOOL_RESULT_UNCERTAIN",
-                    "tool started without a terminal observation",
-                )
-                await self._finalize_workspace(session.id, failed)
+            if assessment.classification in {
+                RecoveryClassification.TERMINAL,
+                RecoveryClassification.WAIT_FOR_APPROVAL,
+            }:
                 return
-            if model_uncertain:
-                failed = await self._fail_turn(
-                    session.id,
-                    turn,
-                    "MODEL_ERROR",
-                    "model response was interrupted",
-                )
-                await self._finalize_workspace(session.id, failed)
-                return
-            final_turn = await self._turn_runner.run(session, turn)
+
+            resumed = await self._record_turn_resumed(
+                session,
+                turn,
+                assessment,
+                resume_kind="PROCESS_RECOVERY",
+            )
+            if assessment.action is RecoveryAction.RETRY_MODEL:
+                if assessment.step_id is None or assessment.step_index is None:
+                    failed = await self._fail_turn(
+                        session.id,
+                        resumed,
+                        "CHECKPOINT_INVALID",
+                        "active model step is incomplete",
+                    )
+                    await self._finalize_workspace(session.id, failed)
+                    return
+                final_turn = await self._turn_runner.run(session, resumed)
+            else:
+                final_turn = await self._turn_runner.run(session, resumed)
             if final_turn.status in {
                 TurnStatus.COMPLETED,
                 TurnStatus.FAILED,
@@ -1141,6 +1227,56 @@ class SessionService:
             self._cancel_events.pop(turn.id, None)
             await self._release_lease(lease, heartbeat)
             self._scheduled.pop(session.id, None)
+
+    async def _record_turn_resumed(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        assessment: RecoveryAssessment,
+        *,
+        resume_kind: str,
+    ) -> AgentTurn:
+        current = await self.get_session(session.id)
+        sequence = current.last_event_sequence + 1
+        resumed = turn.model_copy(
+            update={
+                "last_event_sequence": sequence,
+                "updated_at": self._clock(),
+            }
+        )
+        updated_session = current.model_copy(
+            update={
+                "last_event_sequence": sequence,
+                "updated_at": self._clock(),
+            }
+        )
+        event = SessionEvent(
+            event_id=self._id_factory(),
+            session_id=session.id,
+            turn_id=turn.id,
+            step_id=assessment.step_id,
+            sequence=sequence,
+            type=EventType.TURN_RESUMED,
+            created_at=self._clock(),
+            payload={
+                "resume_kind": resume_kind,
+                "resume_action": assessment.action.value,
+                "classification": assessment.classification.value,
+                "checkpoint_id": (
+                    str(assessment.checkpoint_id)
+                    if assessment.checkpoint_id is not None
+                    else None
+                ),
+                "step_index": assessment.step_index,
+            },
+        )
+        await self._repository.apply_event(
+            event,
+            expected_sequence=current.last_event_sequence,
+            session=updated_session,
+            turn=resumed,
+        )
+        return resumed
 
     async def _attach_project_workspace(
         self,
@@ -1234,37 +1370,3 @@ class SessionService:
         if not 16 <= len(key) <= 128:
             raise IdempotencyKeyInvalid("idempotency key length is invalid")
         self._idempotent[f"{scope}:{key}"] = (request_hash, result)
-
-
-def _model_result_is_uncertain(
-    events: tuple[SessionEvent, ...],
-    turn_id: UUID,
-) -> bool:
-    requested = -1
-    responded = -1
-    for index, event in enumerate(events):
-        if event.turn_id != turn_id:
-            continue
-        if event.type is EventType.MODEL_REQUESTED:
-            requested = index
-        elif event.type is EventType.MODEL_RESPONDED:
-            responded = index
-    return requested > responded
-
-
-def _tool_result_is_uncertain(
-    events: tuple[SessionEvent, ...],
-    turn_id: UUID,
-) -> bool:
-    terminal: set[str] = set()
-    for event in reversed(events):
-        if event.turn_id != turn_id:
-            continue
-        tool_call_id = event.payload.get("tool_call_id")
-        if not isinstance(tool_call_id, str):
-            continue
-        if event.type in {EventType.TOOL_FINISHED, EventType.TOOL_FAILED}:
-            terminal.add(tool_call_id)
-        elif event.type is EventType.TOOL_STARTED and tool_call_id not in terminal:
-            return True
-    return False

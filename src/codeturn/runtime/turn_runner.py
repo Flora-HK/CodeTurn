@@ -169,6 +169,26 @@ class TurnRunner:
             },
             step_id=step_id,
         )
+        checkpoint = (
+            await self._checkpoint_store.latest(turn.id)
+            if self._checkpoint_store is not None
+            else None
+        )
+        running = await self._record(
+            session,
+            running,
+            EventType.TURN_RESUMED,
+            {
+                "resume_kind": "APPROVAL",
+                "resume_action": "CONTINUE",
+                "classification": "SAFE_TO_CONTINUE",
+                "checkpoint_id": (
+                    str(checkpoint.checkpoint_id) if checkpoint is not None else None
+                ),
+                "step_index": matching.payload.get("step_index"),
+            },
+            step_id=step_id,
+        )
         if decision is ApprovalDecision.DENY:
             observation = Observation(
                 status=ToolCallStatus.DENIED,
@@ -321,6 +341,14 @@ class TurnRunner:
         )
         while True:
             events = await self._repository.list_events(session.id)
+            turn = cast(  # ty: ignore[redundant-cast]  # pyright: ignore[reportUnnecessaryCast]
+                AgentTurn,
+                turn,
+            )
+            safe_evidence = cast(  # ty: ignore[redundant-cast]  # pyright: ignore[reportUnnecessaryCast]
+                tuple[ToolEvidence, ...],
+                safe_evidence,
+            )
             if self._is_cancelled(turn.id):
                 return await self._cancel(
                     session,
@@ -357,16 +385,17 @@ class TurnRunner:
                     safe_evidence,
                     summary,
                 ):
+                    compaction_payload: dict[str, object] = {
+                        "reason": "context_budget",
+                        "evidence_count": len(
+                            safe_evidence  # pyright: ignore[reportUnknownArgumentType]
+                        ),
+                    }
                     turn = await self._record(
                         session,
                         turn,
                         EventType.CONTEXT_COMPACTION_STARTED,
-                        {
-                            "reason": "context_budget",
-                            "evidence_count": len(
-                                safe_evidence  # pyright: ignore[reportUnknownArgumentType]
-                            ),
-                        },
+                        compaction_payload,
                     )
                     try:
                         summary = await self._context_compactor.compact(
@@ -447,22 +476,24 @@ class TurnRunner:
                         "BUDGET_EXHAUSTED",
                         "context exceeds input token budget",
                     )
-            step = _StepContext(
-                step_id=self._id_factory(),
-                step_index=turn.current_step + 1,
+            step, resuming_model = _step_for_iteration(
+                events,
+                current_step=turn.current_step,
+                id_factory=self._id_factory,
             )
-            turn = await self._record(
-                session,
-                turn,
-                EventType.MODEL_REQUESTED,
-                {
-                    "step": turn.current_step,
-                    "step_index": step.step_index,
-                    "provider": self._provider.name,
-                    "model": self._provider.model,
-                },
-                step_id=step.step_id,
-            )
+            if not resuming_model:
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.MODEL_REQUESTED,
+                    {
+                        "step": turn.current_step,
+                        "step_index": step.step_index,
+                        "provider": self._provider.name,
+                        "model": self._provider.model,
+                    },
+                    step_id=step.step_id,
+                )
             if self._is_cancelled(turn.id):
                 return await self._cancel(
                     session,
@@ -1287,6 +1318,56 @@ def _tool_was_started(events: tuple[SessionEvent, ...], tool_call_id: UUID) -> b
         }:
             terminal = True
     return started and not terminal
+
+
+def _unanswered_model_request(
+    events: tuple[SessionEvent, ...],
+) -> SessionEvent | None:
+    answered = {
+        event.step_id
+        for event in events
+        if event.type is EventType.MODEL_RESPONDED
+        and event.step_id is not None
+    }
+    return next(
+        (
+            event
+            for event in reversed(events)
+            if event.type is EventType.MODEL_REQUESTED
+            and event.step_id is not None
+            and event.step_id not in answered
+        ),
+        None,
+    )
+
+
+def _step_for_iteration(
+    events: tuple[SessionEvent, ...],
+    *,
+    current_step: int,
+    id_factory: Callable[[], UUID],
+) -> tuple[_StepContext, bool]:
+    pending_request = _unanswered_model_request(events)
+    if pending_request is not None and pending_request.step_id is not None:
+        return (
+            _StepContext(
+                step_id=pending_request.step_id,
+                step_index=_step_index(pending_request),
+            ),
+            True,
+        )
+    return (
+        _StepContext(
+            step_id=id_factory(),
+            step_index=current_step + 1,
+        ),
+        False,
+    )
+
+
+def _step_index(event: SessionEvent) -> int:
+    value = event.payload.get("step_index")
+    return value if isinstance(value, int) and value > 0 else 1
 
 
 def _latest_step_id(

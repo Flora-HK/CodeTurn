@@ -1,9 +1,9 @@
 # CodeTurn 当前进度
 
-> 最后更新：2026-12-03
-> 当前分支：`task/codex/2026-12-05-t03-observability`
-> T03 基线 commit：`8c19feb`
-> 当前状态：Session Runtime、Provider 可靠性与本地 Metrics/Tracing 已形成可验证闭环
+> 最后更新：2026-12-05
+> 当前分支：`task/codex/2026-12-05-t04-step-evidence`
+> T03 起点 commit：`8c19feb`；T03 结果 commit：`da84e66`
+> 当前状态：Session Runtime、Step 证据、预算门禁和持久恢复已形成可验证闭环
 
 ## T01 基线复现
 
@@ -29,6 +29,17 @@
 - 指标覆盖 HTTP、Turn、Model、Tool、Approval 和 Context。
 - 新增响应式“运行观测”工作台页面，支持指标刷新与 Trace ID 查询。
 - 故障注入验证可从失败指标定位到同一 trace 的 `TURN_FAILED` Event。
+
+## T04 Step 证据、预算与恢复
+
+- Model、Decision、Policy、Approval、Tool 和 Observation 从 Step 开始共享稳定 `step_id`。
+- 新增 Event 派生的 `ExecutionPlanProjection` 和 Turn Plan API；相同 Event 可稳定重放。
+- 执行 Step、Tool、费用、活跃墙钟和无进展预算；预算失败携带稳定 `budget_kind`。
+- 相同 Tool、参数、Workspace generation 和 Observation 证据达到限制时以 `NO_PROGRESS` 停止。
+- 取消与墙钟可打断模型重试和 Tool 等待；写入后读取和参数变化不会仅因名称重复被误杀。
+- Running Turn 从持久 Event/Checkpoint 恢复，模型请求中断时复用原 Step，Tool 中断不自动重放。
+- 新增 `TURN_RESUMED`、Checkpoint 一致性和 Workspace 校验；恢复竞争由租约限制为单所有者。
+- 公开 Event 与 Plan 投影移除模型正文、完整 Tool 输出和完整 Decision 参数。
 
 ## 已实现
 
@@ -66,7 +77,8 @@
 - 当前证据：[T01 baseline](evidence/codeturn-t01-baseline_2026-12-03.md)。
 - 当前证据：[T02 model reliability](evidence/codeturn-t02-model-reliability_2026-12-03.md)。
 - 当前证据：[T03 observability](evidence/codeturn-t03-observability_2026-12-05.md)。
-- Unit + Contract + Component：`83 passed, 1 skipped`。
+- 当前证据：[T04 step evidence](evidence/codeturn-t04-step-evidence_2026-12-05.md)。
+- Unit + Contract + Component：`107 passed, 1 skipped`。
 - PostgreSQL + Docker + API + Workspace Integration：`23 passed`。
 - Web Vitest：`31 passed`。
 - Playwright 桌面 + 移动：`21 passed, 3 skipped`。

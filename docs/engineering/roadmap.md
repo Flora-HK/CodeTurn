@@ -12,6 +12,7 @@
 - 20 个 Python 修复任务迁移到新评测链。
 - LLM Provider 有界重试、错误分类、确定性 Fallback 和进程内可靠性指标。
 - 请求级 Trace ID、Event 派生 Metrics、Trace 查询 API 与运行观测页。
+- 稳定 Step 证据、Event 派生执行计划、预算门禁、无进展停止与 Checkpoint 恢复闭环。
 
 ## 后续
 
@@ -19,8 +20,7 @@
 2. 接入一个版本化 Skill Context Source。
 3. 增加 Repository Map、BM25 和可选代码检索。
 4. 增加更多语言和更大仓库的 Sandbox 评测。
-5. 改进恢复粒度，减少大模型调用中断后的重复工作。
-6. 发布前检查 CodeTurn 名称、包名、域名和商标可用性。
+5. 发布前检查 CodeTurn 名称、包名、域名和商标可用性。
 
 ## 暂不做
 

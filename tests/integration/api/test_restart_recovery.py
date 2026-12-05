@@ -195,7 +195,7 @@ class BlockingProvider:
         raise AssertionError("unreachable")
 
 
-def test_interrupted_running_turn_fails_without_reexecution(
+def test_interrupted_model_step_retries_same_step_without_reexecution(
     tmp_path: Path,
 ) -> None:
     settings = Settings(
@@ -225,20 +225,42 @@ def test_interrupted_running_turn_fails_without_reexecution(
         assert blocking.started.wait(timeout=5)
         running = client.get(f"/api/v1/sessions/{created['id']}").json()
         assert running["latest_turn"]["status"] == "RUNNING"
+        first_events = client.get(
+            f"/api/v1/sessions/{created['id']}/events"
+        ).json()
+        requested = next(
+            event for event in first_events if event["type"] == "MODEL_REQUESTED"
+        )
+        assert requested["step_id"]
 
-    second_app = create_api_app(settings)
+    second_app = create_api_app(
+        settings,
+        provider=ScriptedModelProvider(
+            (
+                response(
+                    {
+                        "type": "RESPOND",
+                        "content": "Recovered model request.",
+                    }
+                ),
+            )
+        ),
+    )
     with TestClient(second_app, raise_server_exceptions=False) as client:
         deadline = time.monotonic() + 10
         latest: dict = {}
         while time.monotonic() < deadline:
             latest = client.get(f"/api/v1/sessions/{created['id']}").json()
-            if latest["latest_turn"]["status"] == "FAILED":
+            if latest["latest_turn"]["status"] == "COMPLETED":
                 break
             time.sleep(0.05)
-        assert latest["latest_turn"]["status"] == "FAILED"
-        assert latest["latest_turn"]["failure_code"] == "CHECKPOINT_INVALID"
+        assert latest["latest_turn"]["status"] == "COMPLETED"
         events = client.get(f"/api/v1/sessions/{created['id']}/events").json()
-        assert not any(event["type"] == "ASSISTANT_MESSAGE_RECORDED" for event in events)
+        resumed = next(event for event in events if event["type"] == "TURN_RESUMED")
+        assert resumed["step_id"] == requested["step_id"]
+        assert resumed["payload"]["classification"] == "RETRY_MODEL_STEP"
+        assert sum(event["type"] == "MODEL_REQUESTED" for event in events) == 1
+        assert any(event["type"] == "ASSISTANT_MESSAGE_RECORDED" for event in events)
 
 
 def test_waiting_turn_can_be_cancelled_after_api_restart(tmp_path: Path) -> None:
