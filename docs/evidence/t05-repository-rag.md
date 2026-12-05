@@ -33,3 +33,25 @@ Contracts: 5 kept, 0 broken.
 ```
 
 未满足：T05-B 至 T05-E 尚未实施；未运行真实模型、B0-B3 质量对照或 T05 完整里程碑门禁。
+
+## T05-B BM25 与 SQLite 索引核心
+
+实现：代码感知分词、BM25F 四字段权重、SQLite 倒排与字段统计、原子全量构建、按文件
+SHA 增量更新、同 manifest 复用、损坏索引重建和同 Workspace 构建互斥。
+
+失败路径：标识符/路径/中文分词、字段权重排序、文件修改与删除、数据库损坏、并发构建。
+
+实际验证（2026-12-05）：
+
+```text
+pytest tests/unit/search/test_bm25.py tests/component/repository/test_local_repository_index.py -q
+5 passed in 1.13s
+
+pytest tests/unit/search tests/component/repository -q
+18 passed in 1.98s
+
+ruff / ty / pyright <search adapters>
+passed
+```
+
+未满足：B1 固定查询评测将在 T05-E 的统一 60+ 查询集上执行；当前不得据此声明检索质量达标。
