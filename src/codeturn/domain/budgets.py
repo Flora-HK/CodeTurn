@@ -3,6 +3,7 @@ from decimal import Decimal
 from pydantic import Field
 
 from codeturn.domain.base import DomainModel
+from codeturn.domain.enums import BudgetKind
 
 
 class TurnBudget(DomainModel):
@@ -17,6 +18,7 @@ class TurnBudget(DomainModel):
 
 class BudgetUsage(DomainModel):
     steps_completed: int = Field(default=0, ge=0)
+    tool_calls_started: int = Field(default=0, ge=0)
     tool_calls_completed: int = Field(default=0, ge=0)
     input_tokens: int = Field(default=0, ge=0)
     output_tokens: int = Field(default=0, ge=0)
@@ -32,3 +34,22 @@ class BudgetUsage(DomainModel):
                 "cost_usd": self.cost_usd + cost,
             }
         )
+
+
+def budget_exhaustion(
+    budget: TurnBudget,
+    usage: BudgetUsage,
+    *,
+    next_step_index: int | None = None,
+    starting_tool_call: bool = False,
+    active_elapsed_seconds: int,
+) -> BudgetKind | None:
+    if next_step_index is not None and next_step_index > budget.max_steps:
+        return BudgetKind.STEPS
+    if starting_tool_call and usage.tool_calls_started >= budget.max_tool_calls:
+        return BudgetKind.TOOL_CALLS
+    if usage.cost_usd >= budget.max_cost_usd:
+        return BudgetKind.COST_USD
+    if active_elapsed_seconds >= budget.max_wall_time_seconds:
+        return BudgetKind.WALL_TIME
+    return None

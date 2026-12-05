@@ -175,6 +175,8 @@ class StepProjectionResponse(ApiModel):
     decision_type: str | None
     tool: ToolProjectionResponse | None
     failure_code: str | None
+    progress_status: str
+    no_progress_streak: int
     event_sequences: tuple[int, ...]
 
 

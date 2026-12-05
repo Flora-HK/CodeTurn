@@ -56,7 +56,7 @@ class BlockingProvider:
         )
 
 
-def test_running_turn_cancels_at_next_runtime_safe_point() -> None:
+def test_running_turn_cancels_immediately_while_model_is_waiting() -> None:
     async def scenario() -> None:
         provider = BlockingProvider()
         service = SessionService(
@@ -89,12 +89,12 @@ def test_running_turn_cancels_at_next_runtime_safe_point() -> None:
             idempotency_key="cancel-running-turn-0001",
         )
         assert requested.status is TurnStatus.RUNNING
-        provider.release.set()
-        await service.wait_for_idle()
+        await asyncio.wait_for(service.wait_for_idle(), timeout=1.5)
 
         cancelled = await service.get_turn(running.id)
         events = await service.list_events(session.id)
         assert cancelled.status is TurnStatus.CANCELLED
+        assert not provider.release.is_set()
         assert events[-1].type.value == "TURN_CANCELLED"
         assert not any(event.type.value == "ASSISTANT_MESSAGE_RECORDED" for event in events)
 

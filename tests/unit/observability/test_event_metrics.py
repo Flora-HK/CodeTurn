@@ -85,14 +85,21 @@ def test_event_metrics_project_turn_model_tool_approval_and_context_signals() ->
             EventType.TURN_FAILED,
             turn_id=UUID(int=103),
             milliseconds=1200,
-            payload={"error_code": "BUDGET_EXHAUSTED"},
+            payload={"error_code": "BUDGET_EXHAUSTED", "budget_kind": "STEPS"},
+        ),
+        event(
+            15,
+            EventType.TURN_FAILED,
+            turn_id=UUID(int=104),
+            milliseconds=1300,
+            payload={"error_code": "NO_PROGRESS"},
         ),
     )
 
     metrics = project_event_metrics(events)
 
     assert metrics.turns.completed == 1
-    assert metrics.turns.failed == 2
+    assert metrics.turns.failed == 3
     assert metrics.models.requests == 1
     assert metrics.models.responses == 1
     assert metrics.models.errors == 1
@@ -109,3 +116,5 @@ def test_event_metrics_project_turn_model_tool_approval_and_context_signals() ->
     assert metrics.context.compactions_started == 1
     assert metrics.context.compactions_completed == 1
     assert metrics.context.budget_exhaustions == 1
+    assert metrics.budgets.exhaustions_by_kind["STEPS"] == 1
+    assert metrics.budgets.no_progress_stops == 1

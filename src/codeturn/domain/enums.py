@@ -88,6 +88,13 @@ class ToolRisk(StrEnum):
     PROCESS = "PROCESS"
 
 
+class BudgetKind(StrEnum):
+    STEPS = "STEPS"
+    TOOL_CALLS = "TOOL_CALLS"
+    COST_USD = "COST_USD"
+    WALL_TIME = "WALL_TIME"
+
+
 class StepPhase(StrEnum):
     AWAITING_MODEL = "AWAITING_MODEL"
     MODEL_RESPONDED = "MODEL_RESPONDED"

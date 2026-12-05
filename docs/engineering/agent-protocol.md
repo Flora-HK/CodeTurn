@@ -100,6 +100,28 @@ Decision、Policy、Approval、Tool、Observation 和终态事件必须复用同
 公开投影只包含 Step 序号、Phase、Decision 类型、Tool 参数摘要和 digest、Observation
 引用、进度和稳定失败码；不复制 Prompt、原始模型正文、完整 Tool 输出或敏感路径。
 
+## Budget 与进度
+
+每个 Turn 在外部调用前检查 Step、Tool、费用和活跃墙钟预算：
+
+```text
+STEPS
+TOOL_CALLS
+COST_USD
+WALL_TIME
+```
+
+预算失败使用 `BUDGET_EXHAUSTED`，payload 的 `budget_kind` 区分上述限制。Tool 在
+`TOOL_STARTED` 时占用调用预算；模型响应返回后记录实际 Token、费用和调用状态。
+RUNNING 活跃墙钟不包含 QUEUED 和 WAITING_APPROVAL 的用户等待时间。
+
+模型和 Tool 调用必须可被取消或墙钟截止立即打断。取消在 `TOOL_STARTED` 前发生时不执行
+Tool；Tool 已启动但无法确认结果时保留不确定证据，不自动重放。
+
+无进展判断使用 Tool 名称、规范化参数 digest、Workspace generation 和 Observation
+fingerprint。成功写入且产生进展时推进 generation；写入后读取、失败后更换参数和写入后
+重跑测试不得仅因调用名称重复被终止。达到 `no_progress_limit` 使用 `NO_PROGRESS`。
+
 Tool 执行链：
 
 ```text

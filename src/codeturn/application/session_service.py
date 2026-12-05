@@ -99,12 +99,14 @@ class SessionService:
             id_factory=id_factory,
             tool_runtime=tool_runtime,
             is_cancelled=self._cancellation_requested,
+            wait_for_cancel=self._wait_for_cancel,
             checkpoint_store=checkpoint_store,
             context_compactor=context_compactor,
         )
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
         self._idempotent: dict[str, tuple[str, object]] = {}
         self._cancel_requested: set[UUID] = set()
+        self._cancel_events: dict[UUID, asyncio.Event] = {}
         self._heartbeats: dict[UUID, asyncio.Task[None]] = {}
         self._title_tasks: set[asyncio.Task[None]] = set()
 
@@ -505,6 +507,7 @@ class SessionService:
             turn_id=turn.id,
             turn_status=turn.status,
             last_event_sequence=turn.last_event_sequence,
+            no_progress_limit=turn.budget.no_progress_limit,
         )
 
     async def decide_approval(
@@ -587,6 +590,7 @@ class SessionService:
             return turn
         if turn.status is TurnStatus.RUNNING:
             self._cancel_requested.add(turn.id)
+            self._cancel_events.setdefault(turn.id, asyncio.Event()).set()
             self._remember("CANCEL_TURN", idempotency_key, request_hash, turn)
             return turn
         cancelled = transition_turn(
@@ -867,6 +871,7 @@ class SessionService:
                     }:
                         return
                 finally:
+                    self._cancel_events.pop(queued.id, None)
                     await self._release_lease(lease, heartbeat)
         finally:
             self._scheduled.pop(session_id, None)
@@ -913,6 +918,7 @@ class SessionService:
                     "approval execution could not continue",
                 )
         finally:
+            self._cancel_events.pop(turn.id, None)
             await self._release_lease(lease, heartbeat)
             self._scheduled.pop(session.id, None)
             turns = await self._repository.list_turns(session.id)
@@ -1036,6 +1042,9 @@ class SessionService:
     def _cancellation_requested(self, turn_id: UUID) -> bool:
         return turn_id in self._cancel_requested
 
+    async def _wait_for_cancel(self, turn_id: UUID) -> None:
+        await self._cancel_events.setdefault(turn_id, asyncio.Event()).wait()
+
     async def recover(self) -> None:
         sessions = await self._repository.list_sessions()
         for session in sessions:
@@ -1129,6 +1138,7 @@ class SessionService:
                     "turn recovery failed",
                 )
         finally:
+            self._cancel_events.pop(turn.id, None)
             await self._release_lease(lease, heartbeat)
             self._scheduled.pop(session.id, None)
 

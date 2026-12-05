@@ -7,6 +7,7 @@ from pydantic import Field
 from codeturn.domain.base import DomainModel
 from codeturn.domain.enums import EventType, StepPhase, TurnStatus
 from codeturn.domain.event import SessionEvent
+from codeturn.domain.progress import assess_no_progress
 
 
 class ToolProjection(DomainModel):
@@ -29,6 +30,8 @@ class StepProjection(DomainModel):
     decision_type: str | None = None
     tool: ToolProjection | None = None
     failure_code: str | None = None
+    progress_status: str
+    no_progress_streak: int
     event_sequences: tuple[int, ...] = ()
 
 
@@ -49,6 +52,7 @@ def project_execution_plan(
     turn_id: UUID,
     turn_status: TurnStatus,
     last_event_sequence: int,
+    no_progress_limit: int = 3,
 ) -> ExecutionPlanProjection:
     turn_events = sorted(
         (
@@ -67,8 +71,14 @@ def project_execution_plan(
             order.append(event.step_id)
         by_step[event.step_id].append(event)
 
+    progress = assess_no_progress(events, turn_id=turn_id, limit=no_progress_limit)
     steps = tuple(
-        _project_step(events, fallback_index=index)
+        _project_step(
+            events,
+            fallback_index=index,
+            no_progress_step_id=progress.step_id if progress.reached_limit else None,
+            no_progress_streak=progress.streak if progress.reached_limit else 0,
+        )
         for index, (_, events) in enumerate(by_step.items(), start=1)
     )
     terminal = turn_status in {
@@ -91,7 +101,13 @@ def project_execution_plan(
     )
 
 
-def _project_step(events: list[SessionEvent], *, fallback_index: int) -> StepProjection:
+def _project_step(
+    events: list[SessionEvent],
+    *,
+    fallback_index: int,
+    no_progress_step_id: UUID | None,
+    no_progress_streak: int,
+) -> StepProjection:
     step_id = events[0].step_id
     assert step_id is not None
     requested = next(
@@ -187,8 +203,32 @@ def _project_step(events: list[SessionEvent], *, fallback_index: int) -> StepPro
         decision_type=_string(decision.payload.get("decision_type") if decision else None),
         tool=tool,
         failure_code=_step_failure(events),
+        progress_status=_progress_status(
+            events,
+            no_progress_step_id=no_progress_step_id,
+        ),
+        no_progress_streak=(
+            no_progress_streak if step_id == no_progress_step_id else 0
+        ),
         event_sequences=tuple(event.sequence for event in events),
     )
+
+
+def _progress_status(
+    events: list[SessionEvent],
+    *,
+    no_progress_step_id: UUID | None,
+) -> str:
+    step_id = events[0].step_id
+    if step_id is not None and step_id == no_progress_step_id:
+        return "NO_PROGRESS"
+    if any(event.type is EventType.ASSISTANT_MESSAGE_RECORDED for event in events):
+        return "RESPONDED"
+    if any(event.type is EventType.TOOL_FAILED for event in events):
+        return "FAILED"
+    if any(event.type is EventType.OBSERVATION_RECORDED for event in events):
+        return "EVIDENCE"
+    return "PENDING"
 
 
 def _phase(events: list[SessionEvent]) -> StepPhase:

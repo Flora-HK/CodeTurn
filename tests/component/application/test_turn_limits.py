@@ -1,0 +1,316 @@
+import asyncio
+import json
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from codeturn.adapters.model.mock import ScriptedModelProvider
+from codeturn.application.event_projection import InMemorySessionRepository
+from codeturn.application.session_service import SessionService
+from codeturn.domain.base import DomainModel
+from codeturn.domain.budgets import TurnBudget
+from codeturn.domain.enums import PolicyDecision, TurnStatus, WorkspaceState
+from codeturn.domain.model import ModelRequest, ModelResponse
+from codeturn.domain.tooling import ToolExecutionScope
+from codeturn.domain.workspace import WorkspaceRef
+from codeturn.runtime.tools.registry import DEFAULT_TOOL_DEFINITIONS, ToolRuntime
+from codeturn.runtime.tools.schemas import ApplyPatchResult, ReadFileResult
+
+NOW = datetime(2026, 12, 5, 10, tzinfo=UTC)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.value = NOW
+
+    def __call__(self) -> datetime:
+        self.value += timedelta(microseconds=1)
+        return self.value
+
+
+def ids():
+    value = 2000
+
+    def next_id() -> UUID:
+        nonlocal value
+        value += 1
+        return UUID(int=value)
+
+    return next_id
+
+
+class FakeWorkspaceRuntime:
+    def __init__(self) -> None:
+        self.ref = WorkspaceRef(
+            workspace_id=UUID(int=2500),
+            state=WorkspaceState.READY,
+            base_commit="a" * 40,
+            created_at=NOW,
+        )
+
+    async def create(self, spec):
+        _ = spec
+        return self.ref
+
+    async def attach(self, workspace):
+        return workspace
+
+    async def destroy(self, workspace):
+        _ = workspace
+
+    async def commit(self, workspace):
+        _ = workspace
+        return "b" * 40
+
+
+def call_tool(name: str, arguments: dict) -> ModelResponse:
+    return ModelResponse(
+        content=json.dumps(
+            {
+                "type": "CALL_TOOL",
+                "schema_version": "codeturn-v1",
+                "tool_name": name,
+                "arguments": arguments,
+                "reason": f"Use {name}",
+            }
+        ),
+        input_tokens=2,
+        output_tokens=2,
+    )
+
+
+def respond(content: str) -> ModelResponse:
+    return ModelResponse(
+        content=json.dumps(
+            {
+                "type": "RESPOND",
+                "schema_version": "codeturn-v1",
+                "content": content,
+            }
+        ),
+        input_tokens=2,
+        output_tokens=2,
+    )
+
+
+async def read_handler(arguments: DomainModel, scope: ToolExecutionScope):
+    _ = scope
+    assert arguments.path == "example.py"
+    return ReadFileResult(
+        summary="read example",
+        path="example.py",
+        start_line=1,
+        end_line=1,
+        content="same",
+        made_progress=True,
+    )
+
+
+async def patch_handler(arguments: DomainModel, scope: ToolExecutionScope):
+    _ = arguments, scope
+    return ApplyPatchResult(
+        summary="patch applied",
+        changed_paths=("example.py",),
+        patch_sha256="c" * 64,
+        bytes_applied=1,
+        made_progress=True,
+    )
+
+
+def service_for(
+    provider,
+    *,
+    allow_patch: bool = False,
+) -> SessionService:
+    definitions = DEFAULT_TOOL_DEFINITIONS
+    if allow_patch:
+        definitions = tuple(
+            replace(definition, decision=PolicyDecision.ALLOW)
+            if definition.name == "apply_patch"
+            else definition
+            for definition in definitions
+        )
+    return SessionService(
+        repository=InMemorySessionRepository(),
+        provider=provider,
+        clock=Clock(),
+        id_factory=ids(),
+        workspace_runtime=FakeWorkspaceRuntime(),
+        tool_runtime=ToolRuntime(
+            handlers={"read_file": read_handler, "apply_patch": patch_handler},
+            definitions=definitions,
+        ),
+        run_scheduled_turns=True,
+    )
+
+
+async def run_turn(service: SessionService, budget: TurnBudget):
+    session = await service.create_session(
+        mode="PROJECT",
+        title="Limits",
+        repository_ref="local:demo",
+        test_command=("python", "-m", "pytest", "-q"),
+        idempotency_key=f"create-limits-{UUID(int=budget.max_steps).hex}-0001",
+    )
+    sent = await service.send_message(
+        session.id,
+        content="exercise limits",
+        expected_session_version=session.version,
+        idempotency_key=f"send-limits-{UUID(int=budget.max_steps).hex}-0001",
+        budget=budget,
+    )
+    await service.wait_for_idle()
+    return service, session, sent.turn.id
+
+
+def test_max_steps_stops_before_starting_a_model_step_beyond_limit() -> None:
+    async def scenario() -> None:
+        provider = ScriptedModelProvider(
+            (
+                call_tool("read_file", {"path": "example.py"}),
+                call_tool("read_file", {"path": "example.py"}),
+                call_tool("read_file", {"path": "example.py"}),
+            )
+        )
+        service = service_for(provider)
+        service, session, turn_id = await run_turn(
+            service,
+            TurnBudget(max_steps=2),
+        )
+        turn = await service.get_turn(turn_id)
+        events = await service.list_events(session.id)
+
+        assert turn.status is TurnStatus.FAILED
+        assert turn.failure_code == "BUDGET_EXHAUSTED"
+        assert sum(event.type.value == "MODEL_REQUESTED" for event in events) == 2
+        assert sum(event.type.value == "TOOL_STARTED" for event in events) == 2
+        failure = next(event for event in events if event.type.value == "TURN_FAILED")
+        assert failure.payload["budget_kind"] == "STEPS"
+        assert failure.step_id is not None
+
+    asyncio.run(scenario())
+
+
+def test_tool_call_limit_stops_before_second_tool_starts() -> None:
+    async def scenario() -> None:
+        provider = ScriptedModelProvider(
+            (
+                call_tool("read_file", {"path": "example.py"}),
+                call_tool("read_file", {"path": "example.py"}),
+                respond("unreachable"),
+            )
+        )
+        service = service_for(provider)
+        service, session, turn_id = await run_turn(
+            service,
+            TurnBudget(max_tool_calls=1),
+        )
+        turn = await service.get_turn(turn_id)
+        events = await service.list_events(session.id)
+
+        assert turn.status is TurnStatus.FAILED
+        assert sum(event.type.value == "TOOL_STARTED" for event in events) == 1
+        failure = next(event for event in events if event.type.value == "TURN_FAILED")
+        assert failure.payload["budget_kind"] == "TOOL_CALLS"
+        assert failure.step_id is not None
+
+    asyncio.run(scenario())
+
+
+def test_cost_limit_stops_before_tool_side_effect() -> None:
+    async def scenario() -> None:
+        expensive = call_tool("read_file", {"path": "example.py"}).model_copy(
+            update={"cost_usd": Decimal("0.06")}
+        )
+        provider = ScriptedModelProvider((expensive,))
+        service = service_for(provider)
+        service, session, turn_id = await run_turn(
+            service,
+            TurnBudget(max_cost_usd=Decimal("0.05")),
+        )
+        turn = await service.get_turn(turn_id)
+        events = await service.list_events(session.id)
+
+        assert turn.status is TurnStatus.FAILED
+        assert sum(event.type.value == "TOOL_STARTED" for event in events) == 0
+        failure = next(event for event in events if event.type.value == "TURN_FAILED")
+        assert failure.payload["budget_kind"] == "COST_USD"
+        assert failure.step_id is not None
+
+    asyncio.run(scenario())
+
+
+def test_no_progress_stops_after_identical_read_evidence() -> None:
+    async def scenario() -> None:
+        call = call_tool("read_file", {"path": "example.py"})
+        provider = ScriptedModelProvider((call, call, call, respond("unreachable")))
+        service = service_for(provider)
+        service, session, turn_id = await run_turn(
+            service,
+            TurnBudget(max_steps=4, no_progress_limit=2),
+        )
+        turn = await service.get_turn(turn_id)
+        events = await service.list_events(session.id)
+
+        assert turn.status is TurnStatus.FAILED
+        assert turn.failure_code == "NO_PROGRESS"
+        assert sum(event.type.value == "TOOL_STARTED" for event in events) == 2
+        failure = next(event for event in events if event.type.value == "TURN_FAILED")
+        assert failure.step_id is not None
+
+    asyncio.run(scenario())
+
+
+def test_read_after_successful_write_is_not_no_progress() -> None:
+    async def scenario() -> None:
+        provider = ScriptedModelProvider(
+            (
+                call_tool("read_file", {"path": "example.py"}),
+                call_tool(
+                    "apply_patch",
+                    {"unified_diff": "--- a/example.py\n+++ b/example.py\n"},
+                ),
+                call_tool("read_file", {"path": "example.py"}),
+                respond("completed after write"),
+            )
+        )
+        service = service_for(provider, allow_patch=True)
+        service, _, turn_id = await run_turn(
+            service,
+            TurnBudget(max_steps=5, no_progress_limit=2),
+        )
+        turn = await service.get_turn(turn_id)
+
+        assert turn.status is TurnStatus.COMPLETED
+
+    asyncio.run(scenario())
+
+
+class BlockingProvider:
+    name = "blocking"
+    model = "blocking"
+
+    async def decide(self, request: ModelRequest) -> ModelResponse:
+        _ = request
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+
+def test_wall_time_limit_interrupts_blocked_model_call() -> None:
+    async def scenario() -> None:
+        service = service_for(BlockingProvider())
+        service, session, turn_id = await run_turn(
+            service,
+            TurnBudget(max_wall_time_seconds=1),
+        )
+        turn = await service.get_turn(turn_id)
+        events = await service.list_events(session.id)
+
+        assert turn.status is TurnStatus.FAILED
+        assert turn.failure_code == "BUDGET_EXHAUSTED"
+        failure = next(event for event in events if event.type.value == "TURN_FAILED")
+        assert failure.payload["budget_kind"] == "WALL_TIME"
+        assert failure.step_id is not None
+
+    asyncio.run(scenario())

@@ -141,3 +141,38 @@ def test_event_replay_reconstructs_three_ordered_steps() -> None:
     assert plan.current_step_id == STEP_IDS[2]
     assert plan.completed_steps == 3
     assert plan.next_action == "STOP"
+    assert [step.progress_status for step in plan.steps] == [
+        "EVIDENCE",
+        "EVIDENCE",
+        "RESPONDED",
+    ]
+
+
+def test_execution_plan_marks_no_progress_step_and_failure() -> None:
+    events = [
+        event(1, EventType.MODEL_REQUESTED, step_id=STEP_IDS[0], payload={"step_index": 1}),
+        event(2, EventType.MODEL_RESPONDED, step_id=STEP_IDS[0]),
+        *tool_events(3, STEP_IDS[0], TOOL_CALL_IDS[0]),
+        event(8, EventType.MODEL_REQUESTED, step_id=STEP_IDS[1], payload={"step_index": 2}),
+        event(9, EventType.MODEL_RESPONDED, step_id=STEP_IDS[1]),
+        *tool_events(10, STEP_IDS[1], TOOL_CALL_IDS[1]),
+        event(
+            15,
+            EventType.TURN_FAILED,
+            step_id=STEP_IDS[1],
+            payload={"error_code": "NO_PROGRESS"},
+        ),
+    ]
+
+    plan = project_execution_plan(
+        events,
+        turn_id=TURN_ID,
+        turn_status=TurnStatus.FAILED,
+        last_event_sequence=15,
+        no_progress_limit=2,
+    )
+
+    assert plan.failure_code == "NO_PROGRESS"
+    assert plan.steps[0].progress_status == "EVIDENCE"
+    assert plan.steps[1].progress_status == "NO_PROGRESS"
+    assert plan.steps[1].no_progress_streak == 2

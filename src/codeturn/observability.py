@@ -81,6 +81,13 @@ class ContextMetrics(BaseModel):
     budget_exhaustions: int = Field(ge=0)
 
 
+class BudgetMetrics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    exhaustions_by_kind: dict[str, int]
+    no_progress_stops: int = Field(ge=0)
+
+
 class EventMetrics(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -89,6 +96,7 @@ class EventMetrics(BaseModel):
     tools: ToolMetrics
     approvals: ApprovalMetrics
     context: ContextMetrics
+    budgets: BudgetMetrics
 
 
 def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
@@ -129,6 +137,8 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
     compactions_completed = 0
     compaction_failures = 0
     budget_exhaustions = 0
+    budget_exhaustions_by_kind: Counter[str] = Counter()
+    no_progress_stops = 0
 
     for event in ordered:
         turn_id = event.turn_id
@@ -205,6 +215,16 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
                 compaction_failures += 1
             elif error_code == "BUDGET_EXHAUSTED":
                 budget_exhaustions += 1
+                budget_kind = event.payload.get("budget_kind")
+                if isinstance(budget_kind, str) and budget_kind in {
+                    "STEPS",
+                    "TOOL_CALLS",
+                    "COST_USD",
+                    "WALL_TIME",
+                }:
+                    budget_exhaustions_by_kind[budget_kind] += 1
+            elif error_code == "NO_PROGRESS":
+                no_progress_stops += 1
 
     terminal_turns = completed_turns | failed_turns | cancelled_turns
     return EventMetrics(
@@ -245,6 +265,10 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
             compactions_completed=compactions_completed,
             compaction_failures=compaction_failures,
             budget_exhaustions=budget_exhaustions,
+        ),
+        budgets=BudgetMetrics(
+            exhaustions_by_kind=dict(sorted(budget_exhaustions_by_kind.items())),
+            no_progress_stops=no_progress_stops,
         ),
     )
 

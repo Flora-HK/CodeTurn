@@ -1,17 +1,20 @@
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import cast
+from typing import Any, TypeVar, cast
 from uuid import UUID
 
 from pydantic import ValidationError
 
+from codeturn.domain.budgets import budget_exhaustion
 from codeturn.domain.checkpoint import TurnCheckpoint
 from codeturn.domain.context import ContextSummary
 from codeturn.domain.decision import CallToolDecision, RespondDecision, parse_decision
 from codeturn.domain.enums import (
     ApprovalDecision,
+    BudgetKind,
     EventType,
     PolicyDecision,
     SessionMode,
@@ -21,6 +24,7 @@ from codeturn.domain.enums import (
 from codeturn.domain.errors import SessionNotFound
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import AssistantMessage, Message
+from codeturn.domain.progress import assess_no_progress
 from codeturn.domain.session import AgentSession
 from codeturn.domain.tooling import (
     Observation,
@@ -43,6 +47,8 @@ from codeturn.runtime.session_compactor import (
 )
 from codeturn.runtime.tools.registry import ToolRuntime
 
+T = TypeVar("T")
+
 
 @dataclass(frozen=True, slots=True)
 class _StepContext:
@@ -50,7 +56,24 @@ class _StepContext:
     step_index: int
 
 
+class _TurnInterrupted(Exception):
+    def __init__(self, budget_kind: BudgetKind | None = None) -> None:
+        self.budget_kind = budget_kind
+        super().__init__("turn execution interrupted")
+
+
 class TurnRunner:
+    _repository: SessionRepository
+    _provider: ModelProvider
+    _clock: Callable[[], datetime]
+    _id_factory: Callable[[], UUID]
+    _tool_runtime: ToolRuntime | None
+    _context_pipeline: ContextPipeline
+    _is_cancelled: Callable[[UUID], bool]
+    _wait_for_cancel: Callable[[UUID], Coroutine[Any, Any, None]]
+    _checkpoint_store: CheckpointStore | None
+    _context_compactor: SessionContextCompactor | None
+
     def __init__(
         self,
         *,
@@ -61,13 +84,11 @@ class TurnRunner:
         tool_runtime: ToolRuntime | None = None,
         context_pipeline: ContextPipeline | None = None,
         is_cancelled: Callable[[UUID], bool] | None = None,
+        wait_for_cancel: Callable[[UUID], Coroutine[Any, Any, None]] | None = None,
         checkpoint_store: CheckpointStore | None = None,
         context_compactor: SessionContextCompactor | None = None,
     ) -> None:
-        self._repository = cast(  # pyright: ignore[reportUnnecessaryCast]
-            SessionRepository,
-            repository,
-        )
+        self._repository = repository
         self._provider = provider
         self._clock = clock
         self._id_factory = id_factory
@@ -75,6 +96,9 @@ class TurnRunner:
         self._context_pipeline = context_pipeline or ContextPipeline()
         self._is_cancelled: Callable[[UUID], bool] = (
             is_cancelled if is_cancelled is not None else _never_cancelled
+        )
+        self._wait_for_cancel = (
+            wait_for_cancel if wait_for_cancel is not None else _never_cancelled_async
         )
         self._checkpoint_store = checkpoint_store
         self._context_compactor = context_compactor
@@ -207,18 +231,56 @@ class TurnRunner:
                 "TOOL_ARGUMENT_INVALID",
                 "approved tool arguments changed",
             )
-        running = await self._record(
+        approved_events = await self._repository.list_events(session.id)
+        exhausted = budget_exhaustion(
+            running.budget,
+            running.budget_usage,
+            starting_tool_call=True,
+            active_elapsed_seconds=_active_elapsed_seconds(
+                approved_events,
+                running.id,
+                self._clock(),
+            ),
+        )
+        if exhausted is not None:
+            return await self._fail(
+                session,
+                running,
+                "BUDGET_EXHAUSTED",
+                f"{exhausted.value.lower()} budget exhausted",
+                step_id=step_id,
+                budget_kind=exhausted,
+            )
+        running = await self._record_tool_started(
             session,
             running,
-            EventType.TOOL_STARTED,
-            {
-                "tool_call_id": str(pending.tool_call_id),
-                "tool_name": pending.tool_name,
-                "arguments_digest": pending.arguments_digest,
-            },
-            step_id=step_id,
+            pending.tool_call_id,
+            pending.tool_name,
+            pending.arguments_digest,
+            step_id,
         )
-        observation = await self._tool_runtime.execute(prepared, scope, approved=True)
+        try:
+            observation = await self._interruptible(
+                self._tool_runtime.execute(prepared, scope, approved=True),
+                running,
+                approved_events,
+            )
+        except _TurnInterrupted as exc:
+            if exc.budget_kind is None:
+                return await self._cancel(
+                    session,
+                    running,
+                    "operator_cancelled",
+                    step_id=step_id,
+                )
+            return await self._fail(
+                session,
+                running,
+                "BUDGET_EXHAUSTED",
+                "wall time budget exhausted",
+                step_id=step_id,
+                budget_kind=exc.budget_kind,
+            )
         running = await self._record_tool_result(
             session,
             running,
@@ -248,22 +310,51 @@ class TurnRunner:
         evidence: tuple[ToolEvidence, ...],
         summary: ContextSummary | None,
     ) -> AgentTurn:
+        safe_evidence = cast(  # ty: ignore[redundant-cast]  # pyright: ignore[reportUnnecessaryCast]
+            tuple[ToolEvidence, ...],
+            evidence,
+        )
         tools = (
             self._tool_runtime.definitions
             if self._tool_runtime is not None and session.mode is SessionMode.PROJECT
             else ()
         )
-        while turn.current_step < turn.budget.max_steps:
+        while True:
+            events = await self._repository.list_events(session.id)
             if self._is_cancelled(turn.id):
-                return await self._cancel(session, turn, "operator_cancelled")
-            events = cast(  # pyright: ignore[reportUnnecessaryCast]
-                tuple[SessionEvent, ...],
-                await self._repository.list_events(session.id),
+                return await self._cancel(
+                    session,
+                    turn,
+                    "operator_cancelled",
+                    step_id=_latest_step_id(events, turn.id),
+                )
+            active_elapsed = _active_elapsed_seconds(events, turn.id, self._clock())
+            turn = turn.model_copy(
+                update={
+                    "budget_usage": turn.budget_usage.model_copy(
+                        update={"elapsed_seconds": active_elapsed}
+                    )
+                }
             )
+            exhausted = budget_exhaustion(
+                turn.budget,
+                turn.budget_usage,
+                next_step_index=turn.current_step + 1,
+                active_elapsed_seconds=active_elapsed,
+            )
+            if exhausted is not None:
+                return await self._fail(
+                    session,
+                    turn,
+                    "BUDGET_EXHAUSTED",
+                    f"{exhausted.value.lower()} budget exhausted",
+                    step_id=_latest_step_id(events, turn.id),
+                    budget_kind=exhausted,
+                )
             if self._context_compactor is not None:
                 if self._context_compactor.should_compact(
                     messages,
-                    evidence,
+                    safe_evidence,
                     summary,
                 ):
                     turn = await self._record(
@@ -272,14 +363,16 @@ class TurnRunner:
                         EventType.CONTEXT_COMPACTION_STARTED,
                         {
                             "reason": "context_budget",
-                            "evidence_count": len(evidence),
+                            "evidence_count": len(
+                                safe_evidence  # pyright: ignore[reportUnknownArgumentType]
+                            ),
                         },
                     )
                     try:
                         summary = await self._context_compactor.compact(
                             session,
                             events,
-                            evidence,
+                            safe_evidence,  # pyright: ignore[reportUnknownArgumentType]
                             messages=messages,
                         )
                     except Exception:
@@ -289,7 +382,12 @@ class TurnRunner:
                             "CONTEXT_COMPACTION_FAILED",
                             "context compaction failed",
                         )
-                    evidence = evidence[-self._context_compactor.config.keep_recent_evidence :]
+                    safe_evidence = cast(  # ty: ignore[redundant-cast]  # pyright: ignore[reportUnnecessaryCast]
+                        tuple[ToolEvidence, ...],
+                        safe_evidence[
+                            -self._context_compactor.config.keep_recent_evidence :
+                        ],
+                    )
                     turn = await self._record(
                         session,
                         turn,
@@ -310,7 +408,9 @@ class TurnRunner:
                             version=turn.last_event_sequence,
                             last_event_sequence=turn.last_event_sequence,
                             next_step=turn.current_step,
-                            completed_tool_call_ids=tuple(item.tool_call_id for item in evidence),
+                            completed_tool_call_ids=tuple(
+                                item.tool_call_id for item in safe_evidence
+                            ),
                             workspace_ref=session.workspace_ref,
                             context_summary_artifact_id=summary.summary_artifact_id,
                             created_at=self._clock(),
@@ -328,7 +428,7 @@ class TurnRunner:
             request = self._context_pipeline.build(
                 session,
                 messages,
-                evidence,
+                safe_evidence,
                 tools,
                 summary=summary,
                 max_output_tokens=turn.budget.max_output_tokens,
@@ -364,18 +464,49 @@ class TurnRunner:
                 step_id=step.step_id,
             )
             if self._is_cancelled(turn.id):
-                return await self._cancel(session, turn, "operator_cancelled")
+                return await self._cancel(
+                    session,
+                    turn,
+                    "operator_cancelled",
+                    step_id=step.step_id,
+                )
             try:
-                response = await self._provider.decide(request)
+                response = await self._interruptible(
+                    self._provider.decide(request),
+                    turn,
+                    events,
+                )
+            except _TurnInterrupted as exc:
+                if exc.budget_kind is None:
+                    return await self._cancel(
+                        session,
+                        turn,
+                        "operator_cancelled",
+                        step_id=step.step_id,
+                    )
+                return await self._fail(
+                    session,
+                    turn,
+                    "BUDGET_EXHAUSTED",
+                    "wall time budget exhausted",
+                    step_id=step.step_id,
+                    budget_kind=exc.budget_kind,
+                )
             except Exception:
                 return await self._fail(
                     session,
                     turn,
                     "MODEL_ERROR",
                     "model provider failed",
+                    step_id=step.step_id,
                 )
             if self._is_cancelled(turn.id):
-                return await self._cancel(session, turn, "operator_cancelled")
+                return await self._cancel(
+                    session,
+                    turn,
+                    "operator_cancelled",
+                    step_id=step.step_id,
+                )
             turn = turn.model_copy(
                 update={
                     "budget_usage": turn.budget_usage.record_model(
@@ -400,6 +531,24 @@ class TurnRunner:
                 },
                 step_id=step.step_id,
             )
+            exhausted = budget_exhaustion(
+                turn.budget,
+                turn.budget_usage,
+                active_elapsed_seconds=_active_elapsed_seconds(
+                    await self._repository.list_events(session.id),
+                    turn.id,
+                    self._clock(),
+                ),
+            )
+            if exhausted is not None:
+                return await self._fail(
+                    session,
+                    turn,
+                    "BUDGET_EXHAUSTED",
+                    f"{exhausted.value.lower()} budget exhausted",
+                    step_id=step.step_id,
+                    budget_kind=exhausted,
+                )
             try:
                 decision = parse_decision(response.content)
             except ValidationError, ValueError:
@@ -418,28 +567,28 @@ class TurnRunner:
                     turn,
                     "ACTION_INVALID",
                     "invalid model decision",
+                    step_id=step.step_id,
                 )
 
             if isinstance(decision, RespondDecision):
                 return await self._respond(session, turn, decision, step)
 
             if self._is_cancelled(turn.id):
-                return await self._cancel(session, turn, "operator_cancelled")
-            turn, evidence, waiting = await self._call_tool(
+                return await self._cancel(
+                    session,
+                    turn,
+                    "operator_cancelled",
+                    step_id=step.step_id,
+                )
+            turn, safe_evidence, waiting = await self._call_tool(
                 session,
                 turn,
                 decision,
-                evidence,
+                safe_evidence,
                 step,
             )
             if waiting:
                 return turn
-        return await self._fail(
-            session,
-            turn,
-            "BUDGET_EXHAUSTED",
-            "maximum steps reached",
-        )
 
     async def _call_tool(
         self,
@@ -591,18 +740,68 @@ class TurnRunner:
                 False,
             )
 
-        turn = await self._record(
+        tool_events = await self._repository.list_events(session.id)
+        exhausted = budget_exhaustion(
+            turn.budget,
+            turn.budget_usage,
+            starting_tool_call=True,
+            active_elapsed_seconds=_active_elapsed_seconds(
+                tool_events,
+                turn.id,
+                self._clock(),
+            ),
+        )
+        if exhausted is not None:
+            return (
+                await self._fail(
+                    session,
+                    turn,
+                    "BUDGET_EXHAUSTED",
+                    f"{exhausted.value.lower()} budget exhausted",
+                    step_id=step.step_id,
+                    budget_kind=exhausted,
+                ),
+                evidence,
+                True,
+            )
+        turn = await self._record_tool_started(
             session,
             turn,
-            EventType.TOOL_STARTED,
-            {
-                "tool_call_id": str(tool_call_id),
-                "tool_name": decision.tool_name,
-                "arguments_digest": prepared.arguments_digest,
-            },
-            step_id=step.step_id,
+            tool_call_id,
+            decision.tool_name,
+            prepared.arguments_digest,
+            step.step_id,
         )
-        observation = await self._tool_runtime.execute(prepared, scope)
+        try:
+            observation = await self._interruptible(
+                self._tool_runtime.execute(prepared, scope),
+                turn,
+                tool_events,
+            )
+        except _TurnInterrupted as exc:
+            if exc.budget_kind is None:
+                return (
+                    await self._cancel(
+                        session,
+                        turn,
+                        "operator_cancelled",
+                        step_id=step.step_id,
+                    ),
+                    evidence,
+                    True,
+                )
+            return (
+                await self._fail(
+                    session,
+                    turn,
+                    "BUDGET_EXHAUSTED",
+                    "wall time budget exhausted",
+                    step_id=step.step_id,
+                    budget_kind=exc.budget_kind,
+                ),
+                evidence,
+                True,
+            )
         terminal_type = (
             EventType.TOOL_FINISHED
             if observation.status is ToolCallStatus.SUCCEEDED
@@ -625,7 +824,7 @@ class TurnRunner:
             observation=observation,
             recorded_at=self._clock(),
         )
-        return turn, (*evidence, item), False
+        return turn, (*evidence, item), turn.status is TurnStatus.FAILED
 
     async def _respond(
         self,
@@ -700,6 +899,37 @@ class TurnRunner:
         )
         return completed
 
+    async def _record_tool_started(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        tool_call_id: UUID,
+        tool_name: str,
+        digest: str,
+        step_id: UUID,
+    ) -> AgentTurn:
+        turn = turn.model_copy(
+            update={
+                "tool_call_count": turn.tool_call_count + 1,
+                "budget_usage": turn.budget_usage.model_copy(
+                    update={
+                        "tool_calls_started": turn.budget_usage.tool_calls_started + 1
+                    }
+                ),
+            }
+        )
+        return await self._record(
+            session,
+            turn,
+            EventType.TOOL_STARTED,
+            {
+                "tool_call_id": str(tool_call_id),
+                "tool_name": tool_name,
+                "arguments_digest": digest,
+            },
+            step_id=step_id,
+        )
+
     async def _record_observation(
         self,
         session: AgentSession,
@@ -710,14 +940,22 @@ class TurnRunner:
         observation: Observation,
         step_id: UUID,
     ) -> AgentTurn:
-        turn = turn.model_copy(
-            update={
-                "tool_call_count": turn.tool_call_count + 1,
-                "budget_usage": turn.budget_usage.model_copy(
-                    update={"tool_calls_completed": (turn.budget_usage.tool_calls_completed + 1)}
-                ),
-            }
-        )
+        if observation.status in {
+            ToolCallStatus.SUCCEEDED,
+            ToolCallStatus.FAILED,
+            ToolCallStatus.UNCERTAIN,
+        }:
+            turn = turn.model_copy(
+                update={
+                    "budget_usage": turn.budget_usage.model_copy(
+                        update={
+                            "tool_calls_completed": (
+                                turn.budget_usage.tool_calls_completed + 1
+                            )
+                        }
+                    )
+                }
+            )
         return await self._record(
             session,
             turn,
@@ -769,6 +1007,19 @@ class TurnRunner:
             observation,
             step_id,
         )
+        progress = assess_no_progress(
+            await self._repository.list_events(session.id),
+            turn_id=turn.id,
+            limit=turn.budget.no_progress_limit,
+        )
+        if progress.reached_limit:
+            return await self._fail(
+                session,
+                turn,
+                "NO_PROGRESS",
+                "repeated tool call produced no new evidence",
+                step_id=step_id,
+            )
         if self._checkpoint_store is not None:
             checkpoint = TurnCheckpoint(
                 checkpoint_id=self._id_factory(),
@@ -840,12 +1091,51 @@ class TurnRunner:
         )
         return updated_turn
 
+    async def _interruptible(
+        self,
+        operation: Awaitable[T],
+        turn: AgentTurn,
+        events: tuple[SessionEvent, ...],
+    ) -> T:
+        remaining = turn.budget.max_wall_time_seconds - _active_elapsed_seconds(
+            events,
+            turn.id,
+            self._clock(),
+        )
+        if remaining <= 0:
+            raise _TurnInterrupted(BudgetKind.WALL_TIME)
+        operation_task = asyncio.ensure_future(operation)
+        cancel_task = asyncio.ensure_future(self._wait_for_cancel(turn.id))
+        tasks = (
+            cast(asyncio.Future[object], operation_task),
+            cast(asyncio.Future[object], cancel_task),
+        )
+        try:
+            done, _ = await asyncio.wait(
+                tasks,
+                timeout=remaining,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if not done:
+                raise _TurnInterrupted(BudgetKind.WALL_TIME)
+            if cancel_task in done and operation_task not in done:
+                raise _TurnInterrupted()
+            return operation_task.result()
+        finally:
+            for task in (operation_task, cancel_task):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(operation_task, cancel_task, return_exceptions=True)
+
     async def _fail(
         self,
         session: AgentSession,
         turn: AgentTurn,
         failure_code: str,
         summary: str,
+        *,
+        step_id: UUID | None = None,
+        budget_kind: BudgetKind | None = None,
     ) -> AgentTurn:
         current_session = await self._require_session(session.id)
         now = self._clock()
@@ -869,10 +1159,19 @@ class TurnRunner:
             event_id=self._id_factory(),
             session_id=session.id,
             turn_id=turn.id,
+            step_id=step_id,
             sequence=sequence,
             type=EventType.TURN_FAILED,
             created_at=now,
-            payload={"error_code": failure_code, "summary": summary},
+            payload={
+                "error_code": failure_code,
+                "summary": summary,
+                **(
+                    {"budget_kind": budget_kind.value}
+                    if budget_kind is not None
+                    else {}
+                ),
+            },
         )
         await self._repository.apply_event(
             event,
@@ -887,6 +1186,8 @@ class TurnRunner:
         session: AgentSession,
         turn: AgentTurn,
         reason: str,
+        *,
+        step_id: UUID | None = None,
     ) -> AgentTurn:
         current_session = await self._require_session(session.id)
         now = self._clock()
@@ -909,6 +1210,7 @@ class TurnRunner:
             event_id=self._id_factory(),
             session_id=session.id,
             turn_id=turn.id,
+            step_id=step_id,
             sequence=sequence,
             type=EventType.TURN_CANCELLED,
             created_at=now,
@@ -987,6 +1289,50 @@ def _tool_was_started(events: tuple[SessionEvent, ...], tool_call_id: UUID) -> b
     return started and not terminal
 
 
+def _latest_step_id(
+    events: tuple[SessionEvent, ...],
+    turn_id: UUID,
+) -> UUID | None:
+    for event in reversed(events):
+        if event.turn_id == turn_id and event.step_id is not None:
+            return event.step_id
+    return None
+
+
+def _active_elapsed_seconds(
+    events: tuple[SessionEvent, ...],
+    turn_id: UUID,
+    now: datetime,
+) -> int:
+    active_since: datetime | None = None
+    elapsed_seconds = 0.0
+    for event in events:
+        if event.turn_id != turn_id:
+            continue
+        if event.type is EventType.TURN_STARTED:
+            active_since = event.created_at
+        elif event.type is EventType.APPROVAL_REQUESTED and active_since is not None:
+            elapsed_seconds += (event.created_at - active_since).total_seconds()
+            active_since = None
+        elif event.type in {EventType.APPROVAL_GRANTED, EventType.APPROVAL_DENIED}:
+            active_since = event.created_at
+        elif event.type in {
+            EventType.TURN_COMPLETED,
+            EventType.TURN_FAILED,
+            EventType.TURN_CANCELLED,
+        } and active_since is not None:
+            elapsed_seconds += (event.created_at - active_since).total_seconds()
+            active_since = None
+    if active_since is not None:
+        elapsed_seconds += (now - active_since).total_seconds()
+    return max(0, int(elapsed_seconds))
+
+
 def _never_cancelled(turn_id: UUID) -> bool:
     _ = turn_id
     return False
+
+
+async def _never_cancelled_async(turn_id: UUID) -> None:
+    _ = turn_id
+    await asyncio.Event().wait()
