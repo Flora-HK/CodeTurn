@@ -1,9 +1,9 @@
 # CodeTurn 当前进度
 
 > 最后更新：2026-12-03
-> 当前分支：`task/codex/2026-12-03-t02-model-reliability`
-> T02 基线 commit：`40ffab7`
-> 当前状态：Session Runtime 与 LLM Provider 可靠性层本地验证通过
+> 当前分支：`task/codex/2026-12-05-t03-observability`
+> T03 基线 commit：`8c19feb`
+> 当前状态：Session Runtime、Provider 可靠性与本地 Metrics/Tracing 已形成可验证闭环
 
 ## T01 基线复现
 
@@ -20,6 +20,15 @@
 - 重试耗尽后可使用确定性 Fallback，或配置为返回稳定 `MODEL_ERROR`。
 - 记录请求/尝试/失败分类、重试、Fallback、Token、成本和 P50/P95 延迟快照。
 - 已完成 9 类失败注入和 Turn 内重试纵向回归。
+
+## T03 Metrics + Tracing
+
+- 请求级 `X-Trace-ID` 贯穿 API、Session、Turn、Model、Tool 和持久 Event。
+- Event REST 投影新增 `trace_id`，兼容复用既有 `correlation_id` 存储。
+- 新增 `/observability/metrics` 和 `/observability/traces/{trace_id}`。
+- 指标覆盖 HTTP、Turn、Model、Tool、Approval 和 Context。
+- 新增响应式“运行观测”工作台页面，支持指标刷新与 Trace ID 查询。
+- 故障注入验证可从失败指标定位到同一 trace 的 `TURN_FAILED` Event。
 
 ## 已实现
 
@@ -50,14 +59,15 @@
 - MCP、Skill 管理和 Repository 向量检索只有 Port 契约。
 - 真实模型评测需单独配置和显式运行，不进入普通 CI。
 - Windows 当前用户无法创建符号链接，相关安全测试在支持符号链接的环境执行。
-- 模型可靠性指标当前保存在进程内，持久化与 Prometheus/OpenTelemetry 属于 T03。
+- HTTP 请求指标当前保存在进程内；业务指标从 Event 重建，尚未接入 Prometheus/OpenTelemetry。
 
 ## 当前验证
 
 - 当前证据：[T01 baseline](evidence/codeturn-t01-baseline_2026-12-03.md)。
 - 当前证据：[T02 model reliability](evidence/codeturn-t02-model-reliability_2026-12-03.md)。
-- Unit + Contract + Component：`77 passed, 1 skipped`。
-- PostgreSQL + Docker + API + Workspace Integration：`22 passed`。
-- Web Vitest：`30 passed`。
-- Playwright 桌面 + 移动：`19 passed, 3 skipped`。
+- 当前证据：[T03 observability](evidence/codeturn-t03-observability_2026-12-05.md)。
+- Unit + Contract + Component：`83 passed, 1 skipped`。
+- PostgreSQL + Docker + API + Workspace Integration：`23 passed`。
+- Web Vitest：`31 passed`。
+- Playwright 桌面 + 移动：`21 passed, 3 skipped`。
 - Ruff、ty、Pyright、import-linter、Alembic check、前端 lint/test/build：通过。

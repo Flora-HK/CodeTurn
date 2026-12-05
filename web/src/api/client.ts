@@ -1,12 +1,14 @@
 import type {
   ArtifactResponse,
   EventResponse,
+  ObservabilityMetricsResponse,
   PickRepositoryResponse,
   SendMessageResponse,
   SessionDetailResponse,
   SessionMode,
   SessionResponse,
   StartSessionResponse,
+  TraceResponse,
 } from './types'
 
 const API_PREFIX = '/api/v1'
@@ -110,6 +112,14 @@ export function pickRepository(): Promise<PickRepositoryResponse> {
   return request<PickRepositoryResponse>('/workspaces/pick-repository', {
     method: 'POST',
   })
+}
+
+export function getObservabilityMetrics(): Promise<ObservabilityMetricsResponse> {
+  return request<ObservabilityMetricsResponse>('/observability/metrics')
+}
+
+export function getTrace(traceId: string): Promise<TraceResponse> {
+  return request<TraceResponse>(`/observability/traces/${traceId}`)
 }
 
 export function renameSession(

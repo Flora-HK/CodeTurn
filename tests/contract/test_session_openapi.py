@@ -15,6 +15,8 @@ def test_session_openapi_exposes_required_routes() -> None:
         "/api/v1/sessions/{session_id}/turns/{turn_id}/cancel",
         "/api/v1/sessions/{session_id}/approvals/{approval_id}",
         "/api/v1/sessions/{session_id}/artifacts",
+        "/api/v1/observability/metrics",
+        "/api/v1/observability/traces/{trace_id}",
         "/api/v1/workspaces/pick-repository",
     } <= set(paths)
     assert "patch" in paths["/api/v1/sessions/{session_id}"]

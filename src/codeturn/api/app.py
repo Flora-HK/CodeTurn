@@ -5,10 +5,12 @@ from contextlib import AbstractAsyncContextManager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from codeturn.api.routes import artifacts, health, sessions, workspaces
+from codeturn.api.routes import artifacts, health, observability, sessions, workspaces
+from codeturn.api.tracing import TraceContextMiddleware
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.errors import DomainError
+from codeturn.observability import HttpMetrics
 from codeturn.ports.repository_picker import RepositoryPicker
 
 
@@ -25,9 +27,12 @@ def create_app(
     app.state.session_service = session_service
     app.state.repository_picker = repository_picker
     app.state.repository_picker_lock = asyncio.Lock()
+    app.state.http_metrics = HttpMetrics()
+    app.add_middleware(TraceContextMiddleware, metrics=app.state.http_metrics)
     app.include_router(sessions.router, prefix=app_settings.api_prefix)
     app.include_router(artifacts.router, prefix=app_settings.api_prefix)
     app.include_router(health.router, prefix=app_settings.api_prefix)
+    app.include_router(observability.router, prefix=app_settings.api_prefix)
     app.include_router(workspaces.router, prefix=app_settings.api_prefix)
 
     @app.exception_handler(DomainError)

@@ -3,9 +3,9 @@
 面向本地 Git 仓库的持续交互式 Coding Agent：从一句任务开始，把对话、模型决策、工具调用、审批、变更、测试和恢复证据组织在同一条可追溯的 Session 中。
 
 ![Version](https://img.shields.io/badge/version-0.2.0-2563eb?style=flat-square)
-![API](https://img.shields.io/badge/OpenAPI-17_operations-0f766e?style=flat-square)
+![API](https://img.shields.io/badge/OpenAPI-19_operations-0f766e?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-desktop_%2B_mobile-7c3aed?style=flat-square)
-![Verification](https://img.shields.io/badge/current_gate-148_passed-15803d?style=flat-square)
+![Verification](https://img.shields.io/badge/current_gate-158_passed-15803d?style=flat-square)
 
 ![CodeTurn 新聊天](docs/assets/codeturn/new-chat-light.png)
 
@@ -67,6 +67,7 @@ Session
 | 恢复 | Turn 租约、Checkpoint、启动恢复、未知副作用不自动重试 |
 | 压缩 | Session 摘要和 Turn 工具证据双层压缩，原始证据不删除 |
 | 证据 | Budget、Artifact、Changes、Tests、Tool Trace、原始 Event |
+| 观测 | `X-Trace-ID`、Event 派生 Metrics、Trace 查询、运行观测页 |
 | Web UI | 专注对话、内联审批、自适应证据抽屉、明暗主题、移动端 |
 
 ## 业务闭环
@@ -439,7 +440,7 @@ docker compose stop postgres
 
 ## API 范围
 
-当前 OpenAPI 包含 **15 个 path、17 个 operations**：
+当前 OpenAPI 包含 **17 个 path、19 个 operations**：
 
 | 分组 | 主要内容 |
 | --- | --- |
@@ -447,6 +448,7 @@ docker compose stop postgres
 | Message / Turn | 发送消息、取消活动 Turn |
 | Approval | 提交批准或拒绝 |
 | Event | Event 列表、SSE Event Stream |
+| Observability | HTTP/Turn/Model/Tool/Approval/Context 指标与 Trace 查询 |
 | Artifact | Artifact 列表与文本读取 |
 | Workspace | 本地 Windows 仓库文件夹选择 |
 | Health | live 与 ready |
@@ -466,6 +468,8 @@ POST   /api/v1/sessions/{session_id}/turns/{turn_id}/cancel
 POST   /api/v1/sessions/{session_id}/approvals/{approval_id}
 GET    /api/v1/sessions/{session_id}/events
 GET    /api/v1/sessions/{session_id}/events/stream
+GET    /api/v1/observability/metrics
+GET    /api/v1/observability/traces/{trace_id}
 GET    /api/v1/sessions/{session_id}/artifacts
 GET    /api/v1/sessions/{session_id}/artifacts/{artifact_id}
 POST   /api/v1/workspaces/pick-repository
@@ -494,6 +498,7 @@ repairpilot/
 │   ├── runtime/                # TurnRunner、Tool Runtime、Context/Evidence 压缩
 │   ├── ports/                  # 模型、Workspace、Sandbox、Artifact 和 Picker 接口
 │   ├── adapters/               # PostgreSQL、Git、Docker、模型、文件夹选择器
+│   ├── observability.py        # Trace、HTTP Metrics 和 Event 指标投影
 │   ├── config/                 # Pydantic Settings
 │   ├── cli/                    # codeturn CLI
 │   └── composition.py          # 应用装配根
@@ -556,7 +561,7 @@ pnpm --dir web test:e2e
 Playwright 自动启动：
 
 - PostgreSQL 测试库
-- FastAPI `127.0.0.1:8000`
+- FastAPI `127.0.0.1:8001`（可通过 `CODETURN_E2E_API_PORT` 覆盖，避免与其他本地项目冲突）
 - Vite `127.0.0.1:5173`
 - `CODETURN_MODEL_PROVIDER=mock`
 
@@ -567,26 +572,28 @@ E2E 覆盖：
 - 草稿提示词与仓库恢复。
 - 自动标题事件、手动重命名和版本冲突。
 - SSE、审批、归档和恢复。
+- 运行指标、Trace 查询和观测页可访问性。
 - 桌面、移动、浅色、深色、axe 和横向溢出。
 
 ### 当前验收基线
 
-2026-12-03 当前分支 `task/codex/2026-12-03-t02-model-reliability`：
+2026-12-05 当前分支 `task/codex/2026-12-05-t03-observability`：
 
 | 范围 | 结果 |
 | --- | --- |
-| Unit + Contract + Component | 77 passed，1 skipped |
-| PostgreSQL + Docker Integration | 22 passed |
-| Web Vitest | 30 passed |
-| Playwright Desktop + Mobile | 19 passed，3 skipped |
+| Unit + Contract + Component | 83 passed，1 skipped |
+| PostgreSQL + Docker Integration | 23 passed |
+| Web Vitest | 31 passed |
+| Playwright Desktop + Mobile | 21 passed，3 skipped |
 | Ruff / ty / Pyright | 通过 |
 | import-linter | 5 contracts kept |
 | Alembic | 无待生成迁移 |
 | TypeScript + Vite build | 通过 |
 
 Windows 当前用户无法创建符号链接，因此一个符号链接安全用例在支持该能力的环境执行。Playwright 的 3 个 skipped 是只运行一次的重复响应式矩阵。完整命令和实际输出摘要见
-[T01 基线证据](docs/evidence/codeturn-t01-baseline_2026-12-03.md) 与
-[T02 可靠性证据](docs/evidence/codeturn-t02-model-reliability_2026-12-03.md)。
+[T01 基线证据](docs/evidence/codeturn-t01-baseline_2026-12-03.md)、
+[T02 可靠性证据](docs/evidence/codeturn-t02-model-reliability_2026-12-03.md) 与
+[T03 观测证据](docs/evidence/codeturn-t03-observability_2026-12-05.md)。
 
 这些数字是特定提交上的验收快照，不是永久容量或性能指标。
 
@@ -624,6 +631,7 @@ CodeTurn 当前定位是**可运行、可恢复、可通过自动化验收的本
 - Windows 原生仓库选择器仅在回环地址可用。
 - 未验证生产部署、备份恢复、密钥轮换、HA、容量和长时间稳定性。
 - 真实模型调用依赖外部 Provider；自动标题失败会降级为首句摘要。
+- HTTP 请求指标保存在进程内，尚未接入 Prometheus、OpenTelemetry 或生产告警。
 
 ## 项目文档
 

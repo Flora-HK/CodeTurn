@@ -4,6 +4,7 @@ import { AppShell } from './app/AppShell'
 import { SessionEntryPage } from './features/sessions/SessionEntryPage'
 import { SessionPage } from './features/sessions/SessionPage'
 import { SessionsPage } from './features/sessions/SessionsPage'
+import { ObservabilityPage } from './features/observability/ObservabilityPage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -25,7 +26,18 @@ const sessionRoute = createRoute({
   component: SessionPage,
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, sessionsRoute, sessionRoute])
+const observabilityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/observability',
+  component: ObservabilityPage,
+})
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  sessionsRoute,
+  sessionRoute,
+  observabilityRoute,
+])
 
 export const router = createRouter({
   routeTree,

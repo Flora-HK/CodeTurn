@@ -151,6 +151,7 @@ class EventResponse(ApiModel):
     payload: dict[str, Any]
     causation_id: UUID | None
     correlation_id: UUID | None
+    trace_id: UUID | None
 
 
 class ArtifactResponse(ApiModel):

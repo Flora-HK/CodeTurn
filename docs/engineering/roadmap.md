@@ -11,6 +11,7 @@
 - MCP、Skill、Repository Search Port。
 - 20 个 Python 修复任务迁移到新评测链。
 - LLM Provider 有界重试、错误分类、确定性 Fallback 和进程内可靠性指标。
+- 请求级 Trace ID、Event 派生 Metrics、Trace 查询 API 与运行观测页。
 
 ## 后续
 

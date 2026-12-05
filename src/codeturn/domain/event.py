@@ -6,6 +6,7 @@ from pydantic import Field
 
 from codeturn.domain.base import DomainModel, ProtocolVersion
 from codeturn.domain.enums import EventType
+from codeturn.domain.tracing import current_trace_id
 
 
 class SessionEvent(DomainModel):
@@ -19,4 +20,4 @@ class SessionEvent(DomainModel):
     created_at: datetime
     payload: dict[str, Any] = Field(default_factory=dict)
     causation_id: UUID | None = None
-    correlation_id: UUID | None = None
+    correlation_id: UUID | None = Field(default_factory=current_trace_id)

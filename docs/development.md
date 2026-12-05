@@ -65,6 +65,16 @@ GET /api/v1/health/live
 GET /api/v1/health/ready
 ```
 
+本地观测：
+
+```text
+GET /api/v1/observability/metrics
+GET /api/v1/observability/traces/{trace_id}
+```
+
+请求可携带 `X-Trace-ID: <uuid>`。浏览器工作台可从“运行观测”进入指标与 trace 查询页。
+Playwright 默认用 8001 启动隔离 API，避免与其他本地项目占用 8000 端口冲突。
+
 ## 常用测试
 
 ```powershell

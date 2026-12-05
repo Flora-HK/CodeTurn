@@ -23,8 +23,15 @@ def test_non_loopback_api_requires_operator_token() -> None:
     with TestClient(app) as client:
         unauthorized = client.get("/api/v1/sessions")
         assert unauthorized.status_code == 401
+        metrics_unauthorized = client.get("/api/v1/observability/metrics")
+        assert metrics_unauthorized.status_code == 401
         authorized = client.get(
             "/api/v1/sessions",
             headers={"Authorization": "Bearer test-operator-token"},
         )
         assert authorized.status_code == 200
+        metrics_authorized = client.get(
+            "/api/v1/observability/metrics",
+            headers={"Authorization": "Bearer test-operator-token"},
+        )
+        assert metrics_authorized.status_code == 200

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { Activity, Plus } from 'lucide-react'
 
 import { ThemeToggle } from '../../theme/ThemeToggle'
 import { OperatorTokenDialog } from '../auth/OperatorTokenDialog'
@@ -35,6 +35,13 @@ export function SessionRail({
         <Link to="/sessions" className="ui-button w-full">
           <Plus className="size-4" aria-hidden="true" />
           新聊天
+        </Link>
+        <Link
+          to="/observability"
+          className="ui-button-secondary mt-2 w-full justify-start"
+        >
+          <Activity className="size-4" aria-hidden="true" />
+          运行观测
         </Link>
       </div>
 

@@ -102,6 +102,7 @@ def event_response(event: SessionEvent) -> EventResponse:
         payload=payload,
         causation_id=event.causation_id,
         correlation_id=event.correlation_id,
+        trace_id=event.correlation_id,
     )
 
 

@@ -111,6 +111,64 @@ export type EventResponse = {
   payload: Record<string, unknown>
   causation_id: string | null
   correlation_id: string | null
+  trace_id?: string | null
+}
+
+export type LatencyStats = {
+  p50_ms: number | null
+  p95_ms: number | null
+}
+
+export type ObservabilityMetricsResponse = {
+  generated_at: string
+  http: {
+    requests_total: number
+    responses_by_status: Record<string, number>
+    latency_ms: LatencyStats
+  }
+  turns: {
+    total: number
+    queued: number
+    running: number
+    completed: number
+    failed: number
+    cancelled: number
+  }
+  models: {
+    requests: number
+    responses: number
+    errors: number
+    input_tokens: number
+    output_tokens: number
+    cost_usd: string
+    latency_ms: LatencyStats
+  }
+  tools: {
+    started: number
+    succeeded: number
+    failed: number
+    invalid_arguments: number
+    timeouts: number
+    latency_ms: LatencyStats
+  }
+  approvals: {
+    requested: number
+    granted: number
+    denied: number
+    pending: number
+    wait_ms: LatencyStats
+  }
+  context: {
+    compactions_started: number
+    compactions_completed: number
+    compaction_failures: number
+    budget_exhaustions: number
+  }
+}
+
+export type TraceResponse = {
+  trace_id: string
+  events: EventResponse[]
 }
 
 export type ArtifactResponse = {

@@ -9,6 +9,7 @@
 |---|---|---|---|
 | 2026-12-03 | T01 基线复现与证据门禁 | CodeTurn 已验证 | [T01 baseline](codeturn-t01-baseline_2026-12-03.md) |
 | 2026-12-03 | T02 LLM 调用可靠性层 | CodeTurn 已验证 | [T02 model reliability](codeturn-t02-model-reliability_2026-12-03.md) |
+| 2026-12-05 | T03 Metrics + Tracing | CodeTurn 已验证 | [T03 observability](codeturn-t03-observability_2026-12-05.md) |
 
 ## 记录要求
 

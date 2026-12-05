@@ -49,6 +49,10 @@ causation_id?
 correlation_id?
 ```
 
+HTTP 请求可携带 `X-Trace-ID` UUID。中间件缺失时生成新值，并把同一个值写入 Event 的
+`correlation_id` 与公开 `trace_id` 投影。该字段用于跨 Session、Turn、Model 和 Tool
+定位，不包含 Prompt 或响应正文。
+
 核心类型：
 
 ```text

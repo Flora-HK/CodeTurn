@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const apiPort = Number(process.env.CODETURN_E2E_API_PORT ?? 8001)
+const apiOrigin = `http://127.0.0.1:${apiPort}`
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
@@ -11,9 +14,9 @@ export default defineConfig({
   webServer: [
     {
       command:
-        '.venv\\Scripts\\uvicorn.exe codeturn.composition:create_api_app --factory --host 127.0.0.1 --port 8000',
+        `.venv\\Scripts\\uvicorn.exe codeturn.composition:create_api_app --factory --host 127.0.0.1 --port ${apiPort}`,
       cwd: '..',
-      url: 'http://127.0.0.1:8000/api/v1/sessions',
+      url: `${apiOrigin}/api/v1/sessions`,
       reuseExistingServer: true,
       timeout: 120_000,
       env: {
@@ -33,6 +36,10 @@ export default defineConfig({
       port: 5173,
       reuseExistingServer: true,
       timeout: 120_000,
+      env: {
+        ...process.env,
+        VITE_API_TARGET: apiOrigin,
+      },
     },
   ],
   projects: [
