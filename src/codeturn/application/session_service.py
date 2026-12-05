@@ -6,6 +6,10 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from codeturn.application.errors import IdempotencyKeyInvalid
+from codeturn.application.execution_projection import (
+    ExecutionPlanProjection,
+    project_execution_plan,
+)
 from codeturn.application.session_titles import generate_session_title
 from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.budgets import TurnBudget
@@ -485,6 +489,23 @@ class SessionService:
         if turn is None:
             raise TurnNotFound("turn was not found")
         return turn
+
+    async def get_execution_plan(
+        self,
+        session_id: UUID,
+        turn_id: UUID,
+    ) -> ExecutionPlanProjection:
+        await self.get_session(session_id)
+        turn = await self.get_turn(turn_id)
+        if turn.session_id != session_id:
+            raise TurnNotFound("turn does not belong to session")
+        events = await self._repository.list_events(session_id)
+        return project_execution_plan(
+            events,
+            turn_id=turn.id,
+            turn_status=turn.status,
+            last_event_sequence=turn.last_event_sequence,
+        )
 
     async def decide_approval(
         self,

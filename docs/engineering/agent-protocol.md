@@ -81,6 +81,7 @@ ASSISTANT_MESSAGE_RECORDED
 TURN_COMPLETED
 TURN_FAILED
 TURN_CANCELLED
+TURN_RESUMED
 ```
 
 Event 仅追加。公开投影不得暴露完整 Decision 参数、Prompt、密钥、完整环境变量或宿主路径。
@@ -89,6 +90,15 @@ Event 仅追加。公开投影不得暴露完整 Decision 参数、Prompt、密�
 
 Step 不保存为可变实体，而由 Event 的 `step_id` 关联模型决策、Tool Call 和 Observation。
 MVP 每 Step 最多一次模型调用和一次 Tool Call。
+
+Step 在预算和取消预检通过后开始。`MODEL_REQUESTED` 是持久化后的 Step 起点，payload
+包含 1-based `step_index`。同一 Step 的 `MODEL_REQUESTED`、`MODEL_RESPONDED`、
+Decision、Policy、Approval、Tool、Observation 和终态事件必须复用同一个 `step_id`。
+传输重试和中断后的模型重发属于同一个逻辑 Step，不能创建虚假 Step。
+
+`StepProjection` 和 `ExecutionPlanProjection` 只从 Event 重放，不保存为可变计划实体。
+公开投影只包含 Step 序号、Phase、Decision 类型、Tool 参数摘要和 digest、Observation
+引用、进度和稳定失败码；不复制 Prompt、原始模型正文、完整 Tool 输出或敏感路径。
 
 Tool 执行链：
 
@@ -125,4 +135,4 @@ CONTEXT_COMPACTION_STARTED
 
 错误使用稳定错误码，例如 `MODEL_ERROR`、`TOOL_ARGUMENT_INVALID`、
 `TOOL_RESULT_UNCERTAIN`、`WORKSPACE_UNAVAILABLE`、`BUDGET_EXHAUSTED`、
-`CHECKPOINT_INVALID`。自由文本只用于诊断展示，不控制状态。
+`CHECKPOINT_INVALID`、`NO_PROGRESS`。自由文本只用于诊断展示，不控制状态。

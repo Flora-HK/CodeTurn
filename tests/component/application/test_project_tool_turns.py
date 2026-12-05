@@ -207,3 +207,105 @@ def test_project_turn_uses_read_only_tools_and_reuses_evidence(
         )
 
     asyncio.run(scenario())
+
+
+def test_turn_records_model_decision_tool_and_observation_in_same_step(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        sources = tmp_path / "sources"
+        sources.mkdir()
+        make_repo(sources)
+        clock = Clock()
+        workspace_runtime = LocalWorkspaceRuntime(
+            allowed_root=sources,
+            workspace_root=tmp_path / "workspaces",
+            clock=clock,
+            id_factory=ids(),
+        )
+        tools = ToolRuntime(
+            handlers=build_workspace_tool_handlers(
+                files=WorkspaceFileHandlers(workspace_runtime.handles),
+                git=WorkspaceGitHandlers(
+                    handles=workspace_runtime.handles,
+                    artifacts=MemoryArtifactStore(),
+                ),
+            )
+        )
+        provider = ScriptedModelProvider(
+            (
+                tool_call("list_files", {"path": ".", "recursive": True}),
+                tool_call("read_file", {"path": "example.py"}),
+                respond("The example returns 42."),
+            )
+        )
+        service = SessionService(
+            repository=InMemorySessionRepository(),
+            provider=provider,
+            clock=clock,
+            id_factory=ids(),
+            workspace_runtime=workspace_runtime,
+            tool_runtime=tools,
+            artifact_store=MemoryArtifactStore(),
+            run_scheduled_turns=True,
+        )
+        session = await service.create_session(
+            mode="PROJECT",
+            title="Step evidence",
+            repository_ref="local:demo",
+            test_command=("python", "-m", "pytest", "-q"),
+            idempotency_key="create-step-evidence-0001",
+        )
+        sent = await service.send_message(
+            session.id,
+            content="Inspect the example",
+            expected_session_version=session.version,
+            idempotency_key="send-step-evidence-0001",
+        )
+        await service.wait_for_idle()
+
+        events = tuple(
+            event
+            for event in await service.list_events(session.id)
+            if event.turn_id == sent.turn.id
+        )
+        model_requests = [
+            event for event in events if event.type.value == "MODEL_REQUESTED"
+        ]
+        assert [event.payload["step_index"] for event in model_requests] == [1, 2, 3]
+        assert len({event.step_id for event in model_requests}) == 3
+
+        for step_id in (event.step_id for event in model_requests):
+            step_events = [event for event in events if event.step_id == step_id]
+            types = {event.type.value for event in step_events}
+            assert {
+                "MODEL_REQUESTED",
+                "MODEL_RESPONDED",
+                "DECISION_RECORDED",
+            } <= types
+        tool_steps = [
+            step_id
+            for step_id in (event.step_id for event in model_requests)
+            if any(
+                event.step_id == step_id and event.type.value == "TOOL_STARTED"
+                for event in events
+            )
+        ]
+        assert len(tool_steps) == 2
+        for step_id in tool_steps:
+            types = {
+                event.type.value for event in events if event.step_id == step_id
+            }
+            assert {
+                "POLICY_DECIDED",
+                "TOOL_STARTED",
+                "TOOL_FINISHED",
+                "OBSERVATION_RECORDED",
+            } <= types
+
+        assistant = next(
+            event for event in events if event.type.value == "ASSISTANT_MESSAGE_RECORDED"
+        )
+        assert assistant.step_id == model_requests[-1].step_id
+
+    asyncio.run(scenario())

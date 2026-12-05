@@ -212,6 +212,19 @@ def test_patch_and_test_tools_pause_for_approval_and_execute_once() -> None:
         assert completed.result_commit == "b" * 40
         events = await service.list_events(session.id)
         assert sum(event.type.value == "TOOL_STARTED" for event in events) == 2
+        tool_call_ids = {
+            event.payload["tool_call_id"]
+            for event in events
+            if event.type.value == "TOOL_STARTED"
+        }
+        for tool_call_id in tool_call_ids:
+            related = [
+                event
+                for event in events
+                if event.payload.get("tool_call_id") == tool_call_id
+            ]
+            assert len({event.step_id for event in related}) == 1
+            assert related[0].step_id is not None
 
     asyncio.run(scenario())
 

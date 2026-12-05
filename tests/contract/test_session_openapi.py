@@ -13,6 +13,7 @@ def test_session_openapi_exposes_required_routes() -> None:
         "/api/v1/sessions/{session_id}/unarchive",
         "/api/v1/sessions/{session_id}/events/stream",
         "/api/v1/sessions/{session_id}/turns/{turn_id}/cancel",
+        "/api/v1/sessions/{session_id}/turns/{turn_id}/plan",
         "/api/v1/sessions/{session_id}/approvals/{approval_id}",
         "/api/v1/sessions/{session_id}/artifacts",
         "/api/v1/observability/metrics",

@@ -1,11 +1,15 @@
+from typing import cast
+
 from codeturn.api.schemas import (
     ArtifactResponse,
     EventResponse,
+    ExecutionPlanResponse,
     MessageResponse,
     SessionDetailResponse,
     SessionResponse,
     TurnResponse,
 )
+from codeturn.application.execution_projection import ExecutionPlanProjection
 from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import Message
@@ -87,9 +91,7 @@ def session_detail_response(
 
 
 def event_response(event: SessionEvent) -> EventResponse:
-    payload = event.payload
-    if event.type.value == "DECISION_RECORDED":
-        payload = {key: value for key, value in payload.items() if key != "arguments"}
+    payload = _public_event_payload(event)
     return EventResponse(
         event_id=event.event_id,
         session_id=event.session_id,
@@ -104,6 +106,39 @@ def event_response(event: SessionEvent) -> EventResponse:
         correlation_id=event.correlation_id,
         trace_id=event.correlation_id,
     )
+
+
+def _public_event_payload(event: SessionEvent) -> dict[str, object]:
+    payload = dict(event.payload)
+    if event.type.value == "DECISION_RECORDED":
+        payload.pop("arguments", None)
+    elif event.type.value == "ASSISTANT_MESSAGE_RECORDED":
+        payload.pop("content", None)
+    elif event.type.value in {
+        "TOOL_FINISHED",
+        "TOOL_FAILED",
+        "OBSERVATION_RECORDED",
+    }:
+        observation_value = payload.get("observation")
+        if isinstance(observation_value, dict):
+            observation = cast(dict[str, object], observation_value)
+            payload["observation"] = {
+                key: observation.get(key)
+                for key in (
+                    "status",
+                    "artifact_refs",
+                    "truncated",
+                    "duration_ms",
+                    "error_code",
+                    "made_progress",
+                )
+                if key in observation
+            }
+    return payload
+
+
+def execution_plan_response(plan: ExecutionPlanProjection) -> ExecutionPlanResponse:
+    return ExecutionPlanResponse.model_validate(plan.model_dump())
 
 
 def artifact_response(artifact: ArtifactRef) -> ArtifactResponse:

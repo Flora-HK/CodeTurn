@@ -1,6 +1,8 @@
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import cast
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -42,6 +44,12 @@ from codeturn.runtime.session_compactor import (
 from codeturn.runtime.tools.registry import ToolRuntime
 
 
+@dataclass(frozen=True, slots=True)
+class _StepContext:
+    step_id: UUID
+    step_index: int
+
+
 class TurnRunner:
     def __init__(
         self,
@@ -56,7 +64,10 @@ class TurnRunner:
         checkpoint_store: CheckpointStore | None = None,
         context_compactor: SessionContextCompactor | None = None,
     ) -> None:
-        self._repository = repository
+        self._repository = cast(  # pyright: ignore[reportUnnecessaryCast]
+            SessionRepository,
+            repository,
+        )
         self._provider = provider
         self._clock = clock
         self._id_factory = id_factory
@@ -119,6 +130,7 @@ class TurnRunner:
             at=self._clock(),
             expected_version=turn.version,
         )
+        step_id = matching.step_id or self._id_factory()
         running = await self._record(
             session,
             running,
@@ -131,6 +143,7 @@ class TurnRunner:
                 "tool_call_id": str(pending.tool_call_id),
                 "decision_reason": reason,
             },
+            step_id=step_id,
         )
         if decision is ApprovalDecision.DENY:
             observation = Observation(
@@ -144,7 +157,7 @@ class TurnRunner:
                 pending.tool_name,
                 pending.arguments_digest,
                 observation,
-                self._id_factory(),
+                step_id,
             )
             evidence = (
                 *evidence,
@@ -203,6 +216,7 @@ class TurnRunner:
                 "tool_name": pending.tool_name,
                 "arguments_digest": pending.arguments_digest,
             },
+            step_id=step_id,
         )
         observation = await self._tool_runtime.execute(prepared, scope, approved=True)
         running = await self._record_tool_result(
@@ -212,7 +226,7 @@ class TurnRunner:
             pending.tool_name,
             pending.arguments_digest,
             observation,
-            self._id_factory(),
+            step_id,
         )
         evidence = (
             *evidence,
@@ -242,7 +256,10 @@ class TurnRunner:
         while turn.current_step < turn.budget.max_steps:
             if self._is_cancelled(turn.id):
                 return await self._cancel(session, turn, "operator_cancelled")
-            events = await self._repository.list_events(session.id)
+            events = cast(  # pyright: ignore[reportUnnecessaryCast]
+                tuple[SessionEvent, ...],
+                await self._repository.list_events(session.id),
+            )
             if self._context_compactor is not None:
                 if self._context_compactor.should_compact(
                     messages,
@@ -330,15 +347,21 @@ class TurnRunner:
                         "BUDGET_EXHAUSTED",
                         "context exceeds input token budget",
                     )
+            step = _StepContext(
+                step_id=self._id_factory(),
+                step_index=turn.current_step + 1,
+            )
             turn = await self._record(
                 session,
                 turn,
                 EventType.MODEL_REQUESTED,
                 {
                     "step": turn.current_step,
+                    "step_index": step.step_index,
                     "provider": self._provider.name,
                     "model": self._provider.model,
                 },
+                step_id=step.step_id,
             )
             if self._is_cancelled(turn.id):
                 return await self._cancel(session, turn, "operator_cancelled")
@@ -373,7 +396,9 @@ class TurnRunner:
                     "input_tokens": response.input_tokens,
                     "output_tokens": response.output_tokens,
                     "cost_usd": (str(response.cost_usd) if response.cost_usd is not None else None),
+                    "step_index": step.step_index,
                 },
+                step_id=step.step_id,
             )
             try:
                 decision = parse_decision(response.content)
@@ -386,6 +411,7 @@ class TurnRunner:
                         "error_code": "ACTION_INVALID",
                         "message": "model output is not a valid decision",
                     },
+                    step_id=step.step_id,
                 )
                 return await self._fail(
                     session,
@@ -395,7 +421,7 @@ class TurnRunner:
                 )
 
             if isinstance(decision, RespondDecision):
-                return await self._respond(session, turn, decision)
+                return await self._respond(session, turn, decision, step)
 
             if self._is_cancelled(turn.id):
                 return await self._cancel(session, turn, "operator_cancelled")
@@ -404,6 +430,7 @@ class TurnRunner:
                 turn,
                 decision,
                 evidence,
+                step,
             )
             if waiting:
                 return turn
@@ -420,6 +447,7 @@ class TurnRunner:
         turn: AgentTurn,
         decision: CallToolDecision,
         evidence: tuple[ToolEvidence, ...],
+        step: _StepContext,
     ) -> tuple[AgentTurn, tuple[ToolEvidence, ...], bool]:
         if self._tool_runtime is None or session.mode is not SessionMode.PROJECT:
             turn = await self._record(
@@ -431,10 +459,10 @@ class TurnRunner:
                     "tool_name": decision.tool_name,
                     "message": "chat sessions cannot use repository tools",
                 },
+                step_id=step.step_id,
             )
             return turn, evidence, False
         tool_call_id = self._id_factory()
-        step_id = self._id_factory()
         scope = ToolExecutionScope(
             session_id=session.id,
             turn_id=turn.id,
@@ -457,7 +485,7 @@ class TurnRunner:
                 "arguments_preview": prepared.arguments_preview,
                 "reason": decision.reason,
             },
-            step_id=step_id,
+            step_id=step.step_id,
         )
         turn = await self._record(
             session,
@@ -466,6 +494,7 @@ class TurnRunner:
             {
                 "tool_call_id": str(tool_call_id),
                 "tool_name": decision.tool_name,
+                "tool_risk": prepared.risk.value,
                 "decision": prepared.decision.value,
                 "reason_code": (
                     prepared.error_code.value
@@ -473,7 +502,7 @@ class TurnRunner:
                     else prepared.decision.value
                 ),
             },
-            step_id=step_id,
+            step_id=step.step_id,
         )
         if prepared.decision is not PolicyDecision.ALLOW:
             if prepared.decision is PolicyDecision.ASK:
@@ -506,7 +535,7 @@ class TurnRunner:
                         "arguments_preview": prepared.arguments_preview,
                         "reason": decision.reason,
                     },
-                    step_id=step_id,
+                    step_id=step.step_id,
                 )
                 if self._checkpoint_store is not None:
                     checkpoint = TurnCheckpoint(
@@ -530,7 +559,7 @@ class TurnRunner:
                             "checkpoint_id": str(checkpoint.checkpoint_id),
                             "last_event_sequence": checkpoint.last_event_sequence,
                         },
-                        step_id=step_id,
+                        step_id=step.step_id,
                     )
                 return waiting, evidence, True
             observation = Observation(
@@ -545,7 +574,7 @@ class TurnRunner:
                 decision.tool_name,
                 prepared.arguments_digest,
                 observation,
-                step_id,
+                step.step_id,
             )
             return (
                 turn,
@@ -571,7 +600,7 @@ class TurnRunner:
                 "tool_name": decision.tool_name,
                 "arguments_digest": prepared.arguments_digest,
             },
-            step_id=step_id,
+            step_id=step.step_id,
         )
         observation = await self._tool_runtime.execute(prepared, scope)
         terminal_type = (
@@ -586,7 +615,7 @@ class TurnRunner:
             decision.tool_name,
             prepared.arguments_digest,
             observation,
-            step_id,
+            step.step_id,
             terminal_type=terminal_type,
         )
         item = ToolEvidence(
@@ -603,12 +632,14 @@ class TurnRunner:
         session: AgentSession,
         turn: AgentTurn,
         decision: RespondDecision,
+        step: _StepContext,
     ) -> AgentTurn:
         turn = await self._record(
             session,
             turn,
             EventType.DECISION_RECORDED,
             {"decision_type": decision.type},
+            step_id=step.step_id,
         )
         assistant = AssistantMessage(
             message_id=self._id_factory(),
@@ -627,6 +658,7 @@ class TurnRunner:
                 "content": assistant.content,
             },
             message=assistant,
+            step_id=step.step_id,
         )
         completed_at = self._clock()
         completed = transition_turn(
@@ -652,6 +684,7 @@ class TurnRunner:
             session_id=session.id,
             turn_id=turn.id,
             sequence=completed.last_event_sequence,
+            step_id=step.step_id,
             type=EventType.TURN_COMPLETED,
             created_at=completed_at,
             payload={

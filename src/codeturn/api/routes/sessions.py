@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from codeturn.api.auth import require_operator_token
 from codeturn.api.projections import (
     event_response,
+    execution_plan_response,
     session_detail_response,
     session_response,
     turn_response,
@@ -17,6 +18,7 @@ from codeturn.api.schemas import (
     CancelTurnRequest,
     CreateSessionRequest,
     EventResponse,
+    ExecutionPlanResponse,
     ExpectedVersionRequest,
     RenameSessionRequest,
     SendMessageRequest,
@@ -114,6 +116,19 @@ async def get_session(session_id: UUID, request: Request):
         turns=await service.list_turns(session_id),
         messages=await service.list_messages(session_id),
     )
+
+
+@router.get(
+    "/{session_id}/turns/{turn_id}/plan",
+    response_model=ExecutionPlanResponse,
+)
+async def get_execution_plan(
+    session_id: UUID,
+    turn_id: UUID,
+    request: Request,
+):
+    plan = await _service(request).get_execution_plan(session_id, turn_id)
+    return execution_plan_response(plan)
 
 
 @router.post(

@@ -12,6 +12,7 @@ from codeturn.domain.enums import (
     MessageRole,
     SessionMode,
     SessionStatus,
+    StepPhase,
     TurnStatus,
     WorkspaceState,
 )
@@ -152,6 +153,40 @@ class EventResponse(ApiModel):
     causation_id: UUID | None
     correlation_id: UUID | None
     trace_id: UUID | None
+
+
+class ToolProjectionResponse(ApiModel):
+    tool_call_id: UUID | None
+    tool_name: str | None
+    tool_risk: str | None
+    arguments_digest: str | None
+    arguments_preview: dict[str, Any]
+    policy_decision: str | None
+    approval_status: str | None
+    observation_event_id: UUID | None
+    observation_status: str | None
+    artifact_refs: tuple[UUID, ...]
+
+
+class StepProjectionResponse(ApiModel):
+    step_id: UUID
+    step_index: int
+    phase: StepPhase
+    decision_type: str | None
+    tool: ToolProjectionResponse | None
+    failure_code: str | None
+    event_sequences: tuple[int, ...]
+
+
+class ExecutionPlanResponse(ApiModel):
+    turn_id: UUID
+    turn_status: TurnStatus
+    last_event_sequence: int
+    current_step_id: UUID | None
+    next_action: str
+    completed_steps: int
+    steps: tuple[StepProjectionResponse, ...]
+    failure_code: str | None
 
 
 class ArtifactResponse(ApiModel):

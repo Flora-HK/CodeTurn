@@ -104,6 +104,18 @@ def test_session_api_creates_chats_streams_history_and_unarchives() -> None:
             "ASSISTANT",
         ]
 
+        turn = detail["latest_turn"]
+        plan = client.get(
+            f"/api/v1/sessions/{session['id']}/turns/{turn['id']}/plan"
+        )
+        assert plan.status_code == 200, plan.text
+        plan_body = plan.json()
+        assert len(plan_body["steps"]) == 1
+        assert plan_body["steps"][0]["step_id"] == plan_body["current_step_id"]
+        assert plan_body["steps"][0]["decision_type"] == "RESPOND"
+        assert "A runtime coordinates decisions and tools." not in plan.text
+        assert "content" not in plan_body["steps"][0]
+
         events = client.get(f"/api/v1/sessions/{session['id']}/events")
         assert events.status_code == 200
         assert events.json()[-1]["type"] == "TURN_COMPLETED"
