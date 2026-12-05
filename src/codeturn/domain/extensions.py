@@ -20,14 +20,29 @@ class ToolManifest(DomainModel):
 
 class RepositorySearchHit(DomainModel):
     path: str
-    line: int = Field(ge=1)
+    start_line: int = Field(ge=1)
+    end_line: int = Field(ge=1)
+    symbol: str | None = None
     preview: str = Field(max_length=500)
+    bm25_rank: int | None = Field(default=None, ge=1)
+    code_dense_rank: int | None = Field(default=None, ge=1)
+    multilingual_dense_rank: int | None = Field(default=None, ge=1)
+    rrf_score: float = 0.0
+    rerank_score: float | None = None
+    artifact_id: UUID | None = None
 
 
 class RepositorySearchEvidence(DomainModel):
     query: str = Field(min_length=1, max_length=512)
+    strategy: str = Field(default="legacy", min_length=1, max_length=64)
+    index_id: str = Field(default="", max_length=64)
+    degraded: bool = False
+    missing_channels: tuple[str, ...] = Field(default=(), max_length=16)
+    candidate_counts: dict[str, int] = Field(default_factory=dict)
     hits: tuple[RepositorySearchHit, ...] = Field(default=(), max_length=200)
     truncated: bool = False
+    duration_ms: int = Field(default=0, ge=0)
+    artifact_id: UUID | None = None
 
 
 class RepositoryFileInfo(DomainModel):

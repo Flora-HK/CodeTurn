@@ -29,6 +29,8 @@ from codeturn.runtime.tools.schemas import (
     RunTestsResult,
     SearchCodeArguments,
     SearchCodeResult,
+    SearchRepositoryArguments,
+    SearchRepositoryResult,
     ToolResultBase,
 )
 
@@ -69,6 +71,17 @@ DEFAULT_TOOL_DEFINITIONS = (
         ToolRisk.READ,
         10,
         131_072,
+        False,
+    ),
+    ToolDefinition(
+        "search_repository",
+        "Search repository code with hybrid retrieval and traceable line references.",
+        SearchRepositoryArguments,
+        SearchRepositoryResult,
+        PolicyDecision.ALLOW,
+        ToolRisk.READ,
+        30,
+        262_144,
         False,
     ),
     ToolDefinition(

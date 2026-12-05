@@ -78,3 +78,25 @@ passed
 ```
 
 未满足：真实模型 Integration、B2 固定查询评测和取消恢复仍需在 T05-E 门禁中执行。
+
+## T05-D Rerank、工具与引用核心
+
+实现：FastEmbed BGE Reranker、RRF Top 30 重排、失败回退 RRF、文件/行级引用、邻近行预览、
+`search_repository` Tool Schema/Registry/Runtime/Path Guard、`SEARCH_EVIDENCE` Artifact 和
+Context tool evidence 注入。
+
+失败路径：重排模型超时、重排失败、路径越界、无 Artifact Store、恶意检索文本优先级。
+
+实际验证（2026-12-05）：
+
+```text
+pytest tests/unit/search tests/component/repository \
+  tests/component/runtime/test_repository_search_context.py \
+  tests/contract/test_extension_ports.py -q
+32 passed in 4.73s
+
+ruff / ty / pyright <search, tool, composition and context contracts>
+passed
+```
+
+未满足：B3 固定查询质量、真实模型 Integration、搜索 Event/Metrics/UI 证据仍在 T05-E。

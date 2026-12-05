@@ -3,6 +3,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from codeturn.domain.base import DomainModel
+from codeturn.domain.extensions import RepositorySearchHit
 
 
 class ToolResultBase(DomainModel):
@@ -45,6 +46,25 @@ class CodeMatch(DomainModel):
 
 class SearchCodeResult(ToolResultBase):
     matches: tuple[CodeMatch, ...] = Field(default=(), max_length=200)
+
+
+class SearchRepositoryArguments(DomainModel):
+    query: str = Field(min_length=1, max_length=512)
+    limit: int = Field(default=8, ge=1, le=20)
+    paths: tuple[str, ...] = Field(default=(), max_length=20)
+    language: str | None = Field(default=None, min_length=1, max_length=64)
+    include_tests: bool = True
+
+
+class SearchRepositoryResult(ToolResultBase):
+    query: str
+    strategy: str
+    index_id: str
+    degraded: bool
+    missing_channels: tuple[str, ...] = ()
+    candidate_counts: dict[str, int] = Field(default_factory=dict)
+    hits: tuple[RepositorySearchHit, ...] = Field(default=(), max_length=20)
+    untrusted_evidence: bool = True
 
 
 class ReadFileArguments(DomainModel):

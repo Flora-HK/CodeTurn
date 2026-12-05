@@ -24,8 +24,15 @@ from codeturn.adapters.model.resilient import (
 from codeturn.adapters.model.summary import DeterministicContextSummarizer
 from codeturn.adapters.sandbox.docker import DockerSandboxProvider, SandboxLimits
 from codeturn.adapters.sandbox.policy import TestCommandPolicy
+from codeturn.adapters.search.embeddings import (
+    FastEmbedEmbeddingProvider,
+    FastEmbedModelManager,
+)
+from codeturn.adapters.search.local_index import LocalRepositoryIndex
+from codeturn.adapters.search.reranker import FastEmbedReranker
 from codeturn.adapters.tools.files import WorkspaceFileHandlers
 from codeturn.adapters.tools.git import WorkspaceGitHandlers
+from codeturn.adapters.tools.repository import WorkspaceRepositorySearchHandler
 from codeturn.adapters.tools.tests import WorkspaceTestHandlers
 from codeturn.adapters.tools.wiring import build_workspace_tool_handlers
 from codeturn.adapters.workspace.folder_picker import WindowsRepositoryPicker
@@ -114,11 +121,26 @@ def build_application_services(
             sandbox=sandbox,
             policy=TestCommandPolicy(),
         )
+        embedding_models = FastEmbedModelManager(
+            cache_dir=settings.effective_model_cache_root
+        )
+        repository_index = LocalRepositoryIndex(
+            index_root=settings.effective_repository_index_root,
+            handles=handles,
+            embedding_provider=FastEmbedEmbeddingProvider(embedding_models),
+            reranker=FastEmbedReranker(cache_dir=settings.effective_model_cache_root),
+        )
+        repository_search = WorkspaceRepositorySearchHandler(
+            handles=handles,
+            index=repository_index,
+            artifacts=artifact_store,
+        )
         tool_runtime = ToolRuntime(
             handlers=build_workspace_tool_handlers(
                 files=files,
                 git=git,
                 tests=tests,
+                repository=repository_search,
             )
         )
     service = SessionService(

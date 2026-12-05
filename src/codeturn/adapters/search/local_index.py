@@ -23,6 +23,7 @@ from codeturn.adapters.search.chunker import RepositoryChunkConfig, RepositoryCh
 from codeturn.adapters.search.fusion import RankedChannel, reciprocal_rank_fusion
 from codeturn.adapters.search.scanner import RepositoryScanner
 from codeturn.adapters.workspace.handles import WorkspaceHandleStore
+from codeturn.adapters.workspace.paths import WorkspacePathGuard
 from codeturn.domain.enums import RepositoryIndexStatus
 from codeturn.domain.errors import DomainError, ErrorCode
 from codeturn.domain.extensions import (
@@ -30,9 +31,12 @@ from codeturn.domain.extensions import (
     RepositoryFileInfo,
     RepositoryIndexMetadata,
     RepositoryScanResult,
+    RepositorySearchEvidence,
+    RepositorySearchHit,
 )
 from codeturn.domain.workspace import WorkspaceRef
 from codeturn.ports.embedding import EmbeddingProvider
+from codeturn.ports.reranker import RerankerProvider
 
 CODE_EMBEDDING_MODEL = "jinaai/jina-embeddings-v2-base-code"
 MULTILINGUAL_EMBEDDING_MODEL = "intfloat/multilingual-e5-large"
@@ -97,6 +101,7 @@ class LocalRepositoryIndex:
         chunker: RepositoryChunker | None = None,
         bm25_config: BM25Config | None = None,
         embedding_provider: EmbeddingProvider | None = None,
+        reranker: RerankerProvider | None = None,
         requirements: RepositoryIndexRequirements | None = None,
         clock: Callable[[], datetime] | None = None,
         rrf_k: int = 60,
@@ -107,6 +112,7 @@ class LocalRepositoryIndex:
         self._chunker = chunker or RepositoryChunker(RepositoryChunkConfig())
         self._bm25_config = bm25_config or BM25Config()
         self._embedding_provider = embedding_provider
+        self._reranker = reranker
         self._requirements = requirements or _default_requirements(self._bm25_config.version)
         self._cache = RepositoryIndexCache(self._root)
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -318,6 +324,89 @@ class LocalRepositoryIndex:
                     dense_hits.get("multilingual_dense", ())
                 ),
             },
+        )
+
+    async def search_repository(
+        self,
+        workspace: WorkspaceRef,
+        query: str,
+        *,
+        limit: int,
+        timeout_seconds: float = 30.0,
+        paths: tuple[str, ...] = (),
+        language: str | None = None,
+        include_tests: bool = True,
+    ) -> RepositorySearchEvidence:
+        started = time.monotonic()
+        build = await asyncio.to_thread(self.ensure, workspace)
+        hybrid = await self.search_hybrid(
+            workspace,
+            query,
+            limit=max(30, limit),
+            timeout_seconds=timeout_seconds,
+            paths=paths,
+            language=language,
+            include_tests=include_tests,
+        )
+        ranked = list(hybrid.hits)
+        missing = list(hybrid.missing_channels)
+        strategy = "hybrid"
+        rerank_scores: dict[str, float] = {}
+        if self._reranker is None:
+            missing.append("rerank")
+        elif ranked:
+            try:
+                scores = await self._reranker.rerank(
+                    query,
+                    tuple(_rerank_document(hit.chunk) for hit in ranked[:30]),
+                    timeout_seconds=timeout_seconds,
+                )
+                if len(scores) != min(len(ranked), 30):
+                    raise ValueError("reranker returned the wrong number of scores")
+                rerank_scores = {
+                    ranked[index].chunk.chunk_id: score
+                    for score, index in scores
+                    if 0 <= index < min(len(ranked), 30)
+                }
+                ranked.sort(
+                    key=lambda hit: (
+                        -rerank_scores.get(hit.chunk.chunk_id, float("-inf")),
+                        hit.path,
+                        hit.start_line,
+                    )
+                )
+                strategy = "hybrid+rerank"
+            except Exception:
+                missing.append("rerank")
+        handle = self._handles.get(workspace.workspace_id)
+        guard = WorkspacePathGuard(handle.repo_root)
+        hits = tuple(
+            RepositorySearchHit(
+                path=hit.path,
+                start_line=hit.start_line,
+                end_line=hit.end_line,
+                symbol=hit.symbol,
+                preview=_context_preview(guard, hit.chunk),
+                bm25_rank=hit.bm25_rank,
+                code_dense_rank=hit.code_dense_rank,
+                multilingual_dense_rank=hit.multilingual_dense_rank,
+                rrf_score=hit.rrf_score,
+                rerank_score=rerank_scores.get(hit.chunk.chunk_id),
+            )
+            for hit in ranked[:limit]
+        )
+        counts = dict(hybrid.candidate_counts)
+        counts["rrf"] = len(ranked)
+        return RepositorySearchEvidence(
+            query=query,
+            strategy=strategy,
+            index_id=build.metadata.index_id,
+            degraded=bool(missing),
+            missing_channels=tuple(sorted(set(missing))),
+            candidate_counts=counts,
+            hits=hits,
+            truncated=len(ranked) > limit,
+            duration_ms=max(0, round((time.monotonic() - started) * 1000)),
         )
 
     def _full_rebuild(
@@ -892,3 +981,16 @@ def _matches_filters(
 def _vector_bytes(vector: tuple[float, ...]) -> bytes:
     values = array("f", vector)
     return values.tobytes()
+
+
+def _rerank_document(chunk: RepositoryChunk) -> str:
+    symbol = f"{chunk.symbol}\n" if chunk.symbol else ""
+    return f"{chunk.path}\n{symbol}{chunk.content[:4000]}"
+
+
+def _context_preview(guard: WorkspacePathGuard, chunk: RepositoryChunk) -> str:
+    path = guard.resolve_file(chunk.path)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    start = max(1, chunk.start_line - 3)
+    end = min(len(lines), chunk.end_line + 3)
+    return "\n".join(lines[start - 1 : end])[:500]
