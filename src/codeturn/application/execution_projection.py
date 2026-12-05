@@ -28,6 +28,9 @@ class StepProjection(DomainModel):
     step_index: int
     phase: StepPhase
     decision_type: str | None = None
+    model_response_event_id: UUID | None = None
+    model_output_artifact_id: UUID | None = None
+    model_output_sha256: str | None = None
     tool: ToolProjection | None = None
     failure_code: str | None = None
     progress_status: str
@@ -122,6 +125,10 @@ def _project_step(
         (event for event in events if event.type is EventType.DECISION_RECORDED),
         None,
     )
+    response = next(
+        (event for event in events if event.type is EventType.MODEL_RESPONDED),
+        None,
+    )
     policy = next(
         (event for event in events if event.type is EventType.POLICY_DECIDED),
         None,
@@ -201,6 +208,17 @@ def _project_step(
         step_index=step_index,
         phase=_phase(events),
         decision_type=_string(decision.payload.get("decision_type") if decision else None),
+        model_response_event_id=response.event_id if response is not None else None,
+        model_output_artifact_id=_uuid(
+            response.payload.get("model_output_artifact_id")
+            if response is not None
+            else None
+        ),
+        model_output_sha256=_string(
+            response.payload.get("model_output_sha256")
+            if response is not None
+            else None
+        ),
         tool=tool,
         failure_code=_step_failure(events),
         progress_status=_progress_status(

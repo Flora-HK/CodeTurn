@@ -33,6 +33,7 @@
 ## T04 Step 证据、预算与恢复
 
 - Model、Decision、Policy、Approval、Tool 和 Observation 从 Step 开始共享稳定 `step_id`。
+- 模型原始响应持久化为 `MODEL_OUTPUT` Artifact；Event 只保存引用和哈希，恢复时校验后重放。
 - 新增 Event 派生的 `ExecutionPlanProjection` 和 Turn Plan API；相同 Event 可稳定重放。
 - 执行 Step、Tool、费用、活跃墙钟和无进展预算；预算失败携带稳定 `budget_kind`。
 - 相同 Tool、参数、Workspace generation 和 Observation 证据达到限制时以 `NO_PROGRESS` 停止。
@@ -78,7 +79,7 @@
 - 当前证据：[T02 model reliability](evidence/codeturn-t02-model-reliability_2026-12-03.md)。
 - 当前证据：[T03 observability](evidence/codeturn-t03-observability_2026-12-05.md)。
 - 当前证据：[T04 step evidence](evidence/codeturn-t04-step-evidence_2026-12-05.md)。
-- Unit + Contract + Component：`107 passed, 1 skipped`。
+- Unit + Contract + Component：`112 passed, 1 skipped`。
 - PostgreSQL + Docker + API + Workspace Integration：`23 passed`。
 - Web Vitest：`31 passed`。
 - Playwright 桌面 + 移动：`21 passed, 3 skipped`。

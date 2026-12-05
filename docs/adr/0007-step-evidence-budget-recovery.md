@@ -49,6 +49,15 @@ T03 已提供 Event 指标和 Trace，但 Model、Decision、Tool 与 Observatio
 - Waiting Approval 重启后仍等待；批准或拒绝后重新验证，原 Tool 最多执行一次。
 - 终态 Turn 不可恢复，一个 Session 单活动 Turn 和一个 Turn 单租约所有者保持不变。
 
+### 模型输出 Artifact
+
+- Provider 原始结构化响应写入 `ArtifactKind.MODEL_OUTPUT`，作为恢复证据。
+- `MODEL_RESPONDED` 只保存 Artifact ID、内容哈希、Token、费用和 Step 关联。
+- 恢复先校验 Artifact 引用、类型和内容哈希，再从原输出重新解析 Decision。
+- 恢复重放不得再次调用 Provider；Artifact 缺失、不可读或哈希不一致使用
+  `CHECKPOINT_INVALID`。
+- 模型输出正文不进入 Step、Event 或 Turn Plan 公开投影。
+
 ### 公开投影
 
 - 新增 Turn 执行计划只读接口。

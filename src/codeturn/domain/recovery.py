@@ -22,6 +22,7 @@ class RecoveryClassification(StrEnum):
 class RecoveryAction(StrEnum):
     CONTINUE = "CONTINUE"
     RETRY_MODEL = "RETRY_MODEL"
+    REPLAY_MODEL_OUTPUT = "REPLAY_MODEL_OUTPUT"
     WAIT_APPROVAL = "WAIT_APPROVAL"
     STOP = "STOP"
     NONE = "NONE"
@@ -34,6 +35,8 @@ class RecoveryAssessment(DomainModel):
     step_index: int | None = None
     tool_call_id: UUID | None = None
     checkpoint_id: UUID | None = None
+    model_output_artifact_id: UUID | None = None
+    model_output_sha256: str | None = None
 
 
 def assess_recovery(
@@ -97,6 +100,21 @@ def assess_recovery(
             step_id=model_request.step_id,
             step_index=_step_index(model_request),
             checkpoint_id=(checkpoint.checkpoint_id if checkpoint is not None else None),
+        )
+    replayable_response = _replayable_model_response(turn_events)
+    if replayable_response is not None:
+        return RecoveryAssessment(
+            classification=RecoveryClassification.SAFE_TO_CONTINUE,
+            action=RecoveryAction.REPLAY_MODEL_OUTPUT,
+            step_id=replayable_response.step_id,
+            step_index=_step_index(replayable_response),
+            checkpoint_id=(checkpoint.checkpoint_id if checkpoint is not None else None),
+            model_output_artifact_id=_uuid(
+                replayable_response.payload.get("model_output_artifact_id")
+            ),
+            model_output_sha256=replayable_response.payload.get(
+                "model_output_sha256"
+            ),
         )
     if _model_response_without_decision(turn_events):
         return RecoveryAssessment(
@@ -221,6 +239,29 @@ def _model_response_without_decision(events: Sequence[SessionEvent]) -> bool:
     )
 
 
+def _replayable_model_response(
+    events: Sequence[SessionEvent],
+) -> SessionEvent | None:
+    decided = {
+        event.step_id
+        for event in events
+        if event.type in {EventType.DECISION_RECORDED, EventType.DECISION_REJECTED}
+        and event.step_id is not None
+    }
+    return next(
+        (
+            event
+            for event in reversed(events)
+            if event.type is EventType.MODEL_RESPONDED
+            and event.step_id is not None
+            and event.step_id not in decided
+            and _valid_sha256(event.payload.get("model_output_sha256"))
+            and isinstance(event.payload.get("model_output_artifact_id"), str)
+        ),
+        None,
+    )
+
+
 def _pending_approval_step(events: Sequence[SessionEvent]) -> UUID | None:
     return next(
         (
@@ -248,3 +289,18 @@ def _step_index(event: SessionEvent | None) -> int | None:
         return None
     value = event.payload.get("step_index")
     return value if isinstance(value, int) and value > 0 else None
+
+
+def _valid_sha256(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def _uuid(value: object) -> UUID | None:
+    try:
+        return UUID(str(value)) if value is not None else None
+    except ValueError:
+        return None

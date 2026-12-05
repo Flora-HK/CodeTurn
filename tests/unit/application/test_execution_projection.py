@@ -99,9 +99,19 @@ def tool_events(
 
 
 def test_event_replay_reconstructs_three_ordered_steps() -> None:
+    output_artifact_id = UUID(int=40)
+    output_sha256 = "b" * 64
     events = [
         event(1, EventType.MODEL_REQUESTED, step_id=STEP_IDS[0], payload={"step_index": 1}),
-        event(2, EventType.MODEL_RESPONDED, step_id=STEP_IDS[0]),
+        event(
+            2,
+            EventType.MODEL_RESPONDED,
+            step_id=STEP_IDS[0],
+            payload={
+                "model_output_artifact_id": str(output_artifact_id),
+                "model_output_sha256": output_sha256,
+            },
+        ),
         *tool_events(3, STEP_IDS[0], TOOL_CALL_IDS[0]),
         event(8, EventType.MODEL_REQUESTED, step_id=STEP_IDS[1], payload={"step_index": 2}),
         event(9, EventType.MODEL_RESPONDED, step_id=STEP_IDS[1]),
@@ -138,6 +148,8 @@ def test_event_replay_reconstructs_three_ordered_steps() -> None:
         None,
     ]
     assert plan.steps[2].decision_type == "RESPOND"
+    assert plan.steps[0].model_output_artifact_id == output_artifact_id
+    assert plan.steps[0].model_output_sha256 == output_sha256
     assert plan.current_step_id == STEP_IDS[2]
     assert plan.completed_steps == 3
     assert plan.next_action == "STOP"

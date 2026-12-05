@@ -242,7 +242,35 @@ def test_observed_tool_can_continue_without_replaying_it() -> None:
     assert decision.action is RecoveryAction.CONTINUE
 
 
-def test_model_response_without_decision_evidence_is_invalid() -> None:
+def test_model_response_with_artifact_can_replay_without_decision() -> None:
+    events = (
+        event(1, EventType.TURN_STARTED),
+        saved_checkpoint(2),
+        event(3, EventType.MODEL_REQUESTED, step_id=STEP_ID),
+        event(
+            4,
+            EventType.MODEL_RESPONDED,
+            step_id=STEP_ID,
+            payload={
+                "model_output_artifact_id": str(UUID(int=20)),
+                "model_output_sha256": "a" * 64,
+            },
+        ),
+    )
+
+    decision = assess_recovery(
+        turn(),
+        events,
+        checkpoint(2),
+        workspace_available=True,
+    )
+
+    assert decision.classification is RecoveryClassification.SAFE_TO_CONTINUE
+    assert decision.action is RecoveryAction.REPLAY_MODEL_OUTPUT
+    assert decision.step_id == STEP_ID
+
+
+def test_model_response_without_artifact_cannot_replay() -> None:
     events = (
         event(1, EventType.TURN_STARTED),
         saved_checkpoint(2),

@@ -31,6 +31,11 @@ QUEUED → RUNNING → COMPLETED
 已经执行的 Tool。重试耗尽后可使用确定性 Fallback；Fallback 返回的仍是
 `codeturn-v1` Decision。
 
+Provider 返回的原始结构化响应保存为 `MODEL_OUTPUT` Artifact。`MODEL_RESPONDED` 只记录
+`model_output_artifact_id`、`model_output_sha256`、Token、费用和 `step_id`，不复制正文。
+恢复时校验 Artifact 所属 Session/Turn、类型和哈希；校验通过后重放 Decision，不重新调用
+Provider。Artifact 缺失、不可读或哈希不一致时使用 `CHECKPOINT_INVALID`。
+
 ## Event
 
 每个 Event 包含：

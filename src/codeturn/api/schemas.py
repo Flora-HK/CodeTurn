@@ -173,6 +173,9 @@ class StepProjectionResponse(ApiModel):
     step_index: int
     phase: StepPhase
     decision_type: str | None
+    model_response_event_id: UUID | None
+    model_output_artifact_id: UUID | None
+    model_output_sha256: str | None
     tool: ToolProjectionResponse | None
     failure_code: str | None
     progress_status: str

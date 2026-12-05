@@ -198,8 +198,13 @@ def test_project_turn_uses_read_only_tools_and_reuses_evidence(
         assert sum(event.type.value == "TOOL_FINISHED" for event in events) == 4
         assert sum(event.type.value == "OBSERVATION_RECORDED" for event in events) == 4
         assert messages[-1].content == "The answer function returns 42."
-        assert len(stored_artifacts) == 1
-        assert stored_artifacts[0].kind is ArtifactKind.DIFF
+        assert sum(
+            artifact.kind is ArtifactKind.MODEL_OUTPUT
+            for artifact in stored_artifacts
+        ) == 6
+        assert sum(
+            artifact.kind is ArtifactKind.DIFF for artifact in stored_artifacts
+        ) == 1
         second_request = provider.requests[-1]
         assert any(
             message.role.value == "tool" and "search_code" in message.content

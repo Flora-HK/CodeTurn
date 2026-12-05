@@ -107,6 +107,7 @@ class SessionService:
             is_cancelled=self._cancellation_requested,
             wait_for_cancel=self._wait_for_cancel,
             checkpoint_store=checkpoint_store,
+            artifact_store=artifact_store,
             context_compactor=context_compactor,
         )
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
@@ -1200,6 +1201,29 @@ class SessionService:
                     await self._finalize_workspace(session.id, failed)
                     return
                 final_turn = await self._turn_runner.run(session, resumed)
+            elif assessment.action is RecoveryAction.REPLAY_MODEL_OUTPUT:
+                if (
+                    assessment.step_id is None
+                    or assessment.step_index is None
+                    or assessment.model_output_artifact_id is None
+                    or assessment.model_output_sha256 is None
+                ):
+                    failed = await self._fail_turn(
+                        session.id,
+                        resumed,
+                        "CHECKPOINT_INVALID",
+                        "persisted model output reference is incomplete",
+                    )
+                    await self._finalize_workspace(session.id, failed)
+                    return
+                final_turn = await self._turn_runner.replay_model_output(
+                    session,
+                    resumed,
+                    step_id=assessment.step_id,
+                    step_index=assessment.step_index,
+                    artifact_id=assessment.model_output_artifact_id,
+                    expected_sha256=assessment.model_output_sha256,
+                )
             else:
                 final_turn = await self._turn_runner.run(session, resumed)
             if final_turn.status in {
@@ -1268,6 +1292,11 @@ class SessionService:
                     else None
                 ),
                 "step_index": assessment.step_index,
+                "model_output_artifact_id": (
+                    str(assessment.model_output_artifact_id)
+                    if assessment.model_output_artifact_id is not None
+                    else None
+                ),
             },
         )
         await self._repository.apply_event(

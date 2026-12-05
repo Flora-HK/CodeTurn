@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime
@@ -14,6 +15,7 @@ from codeturn.domain.context import ContextSummary
 from codeturn.domain.decision import CallToolDecision, RespondDecision, parse_decision
 from codeturn.domain.enums import (
     ApprovalDecision,
+    ArtifactKind,
     BudgetKind,
     EventType,
     PolicyDecision,
@@ -37,6 +39,7 @@ from codeturn.domain.turn import (
     TurnOutcome,
     transition_turn,
 )
+from codeturn.ports.artifact_store import ArtifactStore
 from codeturn.ports.checkpoint_store import CheckpointStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
@@ -72,6 +75,7 @@ class TurnRunner:
     _is_cancelled: Callable[[UUID], bool]
     _wait_for_cancel: Callable[[UUID], Coroutine[Any, Any, None]]
     _checkpoint_store: CheckpointStore | None
+    _artifact_store: ArtifactStore | None
     _context_compactor: SessionContextCompactor | None
 
     def __init__(
@@ -86,6 +90,7 @@ class TurnRunner:
         is_cancelled: Callable[[UUID], bool] | None = None,
         wait_for_cancel: Callable[[UUID], Coroutine[Any, Any, None]] | None = None,
         checkpoint_store: CheckpointStore | None = None,
+        artifact_store: ArtifactStore | None = None,
         context_compactor: SessionContextCompactor | None = None,
     ) -> None:
         self._repository = repository
@@ -101,6 +106,7 @@ class TurnRunner:
             wait_for_cancel if wait_for_cancel is not None else _never_cancelled_async
         )
         self._checkpoint_store = checkpoint_store
+        self._artifact_store = artifact_store
         self._context_compactor = context_compactor
 
     async def run(self, session: AgentSession, turn: AgentTurn) -> AgentTurn:
@@ -112,6 +118,103 @@ class TurnRunner:
             if self._context_compactor is not None
             else None
         )
+        return await self._run_loop(session, turn, messages, evidence, summary)
+
+    async def replay_model_output(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        *,
+        step_id: UUID,
+        step_index: int,
+        artifact_id: UUID,
+        expected_sha256: str,
+    ) -> AgentTurn:
+        if self._artifact_store is None:
+            return await self._fail(
+                session,
+                turn,
+                "CHECKPOINT_INVALID",
+                "model output artifact store is unavailable",
+                step_id=step_id,
+            )
+        artifact = next(
+            (
+                item
+                for item in await self._artifact_store.list(session.id)
+                if item.artifact_id == artifact_id
+                and item.kind is ArtifactKind.MODEL_OUTPUT
+            ),
+            None,
+        )
+        if artifact is None or artifact.sha256 != expected_sha256:
+            return await self._fail(
+                session,
+                turn,
+                "CHECKPOINT_INVALID",
+                "model output artifact is missing or inconsistent",
+                step_id=step_id,
+            )
+        try:
+            content = await self._artifact_store.get(artifact)
+        except Exception:
+            return await self._fail(
+                session,
+                turn,
+                "CHECKPOINT_INVALID",
+                "model output artifact cannot be read",
+                step_id=step_id,
+            )
+        if hashlib.sha256(content).hexdigest() != expected_sha256:
+            return await self._fail(
+                session,
+                turn,
+                "CHECKPOINT_INVALID",
+                "model output artifact hash does not match",
+                step_id=step_id,
+            )
+        try:
+            response_content = content.decode("utf-8")
+            decision = parse_decision(response_content)
+        except Exception:
+            turn = await self._record(
+                session,
+                turn,
+                EventType.DECISION_REJECTED,
+                {
+                    "error_code": "ACTION_INVALID",
+                    "message": "persisted model output is invalid",
+                },
+                step_id=step_id,
+            )
+            return await self._fail(
+                session,
+                turn,
+                "ACTION_INVALID",
+                "persisted model output is invalid",
+                step_id=step_id,
+            )
+
+        step = _StepContext(step_id=step_id, step_index=step_index)
+        if isinstance(decision, RespondDecision):
+            return await self._respond(session, turn, decision, step)
+        messages = await self._repository.list_messages(session.id)
+        events = await self._repository.list_events(session.id)
+        evidence = _evidence_from_events(events)
+        summary = (
+            await self._context_compactor.load(session)
+            if self._context_compactor is not None
+            else None
+        )
+        turn, evidence, stop = await self._call_tool(
+            session,
+            turn,
+            decision,
+            evidence,
+            step,
+        )
+        if stop:
+            return turn
         return await self._run_loop(session, turn, messages, evidence, summary)
 
     async def resume_after_approval(
@@ -538,6 +641,37 @@ class TurnRunner:
                     "operator_cancelled",
                     step_id=step.step_id,
                 )
+            model_output_artifact_id: UUID | None = None
+            model_output_sha256: str | None = None
+            if self._artifact_store is not None:
+                content = response.content.encode("utf-8")
+                expected_sha256 = hashlib.sha256(content).hexdigest()
+                try:
+                    artifact = await self._artifact_store.put(
+                        session_id=session.id,
+                        turn_id=turn.id,
+                        kind=ArtifactKind.MODEL_OUTPUT,
+                        media_type="application/json",
+                        content=content,
+                    )
+                except Exception:
+                    return await self._fail(
+                        session,
+                        turn,
+                        "CHECKPOINT_INVALID",
+                        "model output artifact could not be persisted",
+                        step_id=step.step_id,
+                    )
+                if artifact.sha256 != expected_sha256:
+                    return await self._fail(
+                        session,
+                        turn,
+                        "CHECKPOINT_INVALID",
+                        "model output artifact hash is inconsistent",
+                        step_id=step.step_id,
+                    )
+                model_output_artifact_id = artifact.artifact_id
+                model_output_sha256 = expected_sha256
             turn = turn.model_copy(
                 update={
                     "budget_usage": turn.budget_usage.record_model(
@@ -559,6 +693,12 @@ class TurnRunner:
                     "output_tokens": response.output_tokens,
                     "cost_usd": (str(response.cost_usd) if response.cost_usd is not None else None),
                     "step_index": step.step_index,
+                    "model_output_artifact_id": (
+                        str(model_output_artifact_id)
+                        if model_output_artifact_id is not None
+                        else None
+                    ),
+                    "model_output_sha256": model_output_sha256,
                 },
                 step_id=step.step_id,
             )
