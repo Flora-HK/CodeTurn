@@ -8,6 +8,7 @@ Coding Agent Runtime。主分支只保留当前设计、仍然有效的约束、
 | 文档 | 职责 |
 |---|---|
 | [CodeTurn Runtime 设计](superpowers/specs/2026-11-29-interactive-coding-agent-runtime-design.md) | 当前唯一目标架构、领域模型、上下文、Workspace、API、UI 和验收标准 |
+| [T05 Repository RAG 设计](superpowers/specs/2026-12-05-t05-repository-rag-design.md) | Repository Map、BM25、双 Dense、RRF、Rerank、引用、可靠性和 T05 验收 |
 | [开发任务分级与工作流](engineering/development-workflow.md) | L0/L1/L2、风险驱动测试、切片验收和文档规则 |
 | [当前进度](engineering/progress.md) | 当前实现状态、下一步和已知风险 |
 | [路线图](engineering/roadmap.md) | CodeTurn 后续能力顺序和版本边界 |
