@@ -1,0 +1,104 @@
+{
+  "schema_version": "t05-retrieval-report-v1",
+  "created_at": "2026-12-06T03:54:12.179288+00:00",
+  "suite": {
+    "schema_version": "t05-retrieval-v1",
+    "cases": 60,
+    "categories": {
+      "zh": 30,
+      "en": 15,
+      "exact": 10,
+      "no_result": 5
+    }
+  },
+  "models": {
+    "code_embedding": "jinaai/jina-embeddings-v2-base-code",
+    "multilingual_embedding": "intfloat/multilingual-e5-large",
+    "reranker": "BAAI/bge-reranker-base"
+  },
+  "baselines": {
+    "b0": {
+      "quality": {
+        "recall_at_5": 0.090909,
+        "recall_at_10": 0.090909,
+        "mrr_at_10": 0.081818,
+        "ndcg_at_10": 0.083732,
+        "no_result_forgeries": 0.0,
+        "duplicate_hits": 4.0
+      },
+      "citation_accuracy": 1.0,
+      "invalid_references": 0,
+      "forbidden_path_leaks": 0,
+      "no_result_forgery_rate": 0.0,
+      "p50_query_ms": 427.995,
+      "p95_query_ms": 667.83,
+      "duration_seconds": 20.227,
+      "deterministic_replay_rate": null
+    },
+    "b1": {
+      "quality": {
+        "recall_at_5": 0.490909,
+        "recall_at_10": 0.509091,
+        "mrr_at_10": 0.404545,
+        "ndcg_at_10": 0.43054,
+        "no_result_forgeries": 2.0,
+        "duplicate_hits": 201.0
+      },
+      "citation_accuracy": 1.0,
+      "invalid_references": 0,
+      "forbidden_path_leaks": 0,
+      "no_result_forgery_rate": 0.4,
+      "p50_query_ms": 508.408,
+      "p95_query_ms": 689.089,
+      "duration_seconds": 25.529,
+      "deterministic_replay_rate": null
+    },
+    "b2": {
+      "quality": {
+        "recall_at_5": 0.763636,
+        "recall_at_10": 0.763636,
+        "mrr_at_10": 0.603636,
+        "ndcg_at_10": 0.639682,
+        "no_result_forgeries": 5.0,
+        "duplicate_hits": 339.0
+      },
+      "citation_accuracy": 1.0,
+      "invalid_references": 0,
+      "forbidden_path_leaks": 0,
+      "no_result_forgery_rate": 1.0,
+      "p50_query_ms": 2042.312,
+      "p95_query_ms": 3685.117,
+      "duration_seconds": 231.624,
+      "deterministic_replay_rate": null
+    },
+    "b3": {
+      "quality": {
+        "recall_at_5": 0.8,
+        "recall_at_10": 0.836364,
+        "mrr_at_10": 0.643074,
+        "ndcg_at_10": 0.682576,
+        "no_result_forgeries": 0.0,
+        "duplicate_hits": 196.0
+      },
+      "citation_accuracy": 1.0,
+      "invalid_references": 0,
+      "forbidden_path_leaks": 0,
+      "no_result_forgery_rate": 0.0,
+      "p50_query_ms": 10611.553,
+      "p95_query_ms": 15000.305,
+      "duration_seconds": 940.646,
+      "deterministic_replay_rate": 1.0
+    }
+  },
+  "gate": {
+    "passed": true,
+    "requires": {
+      "recall_at_10": 0.8,
+      "mrr_at_10": 0.6,
+      "citation_accuracy": 1.0,
+      "forbidden_path_leaks": 0,
+      "no_result_forgery_rate": 0.0,
+      "deterministic_replay_rate": 1.0
+    }
+  }
+}

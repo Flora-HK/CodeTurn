@@ -14,6 +14,7 @@ from codeturn.domain.workspace import WorkspaceRef
 _EXCLUDED_DIRECTORIES = frozenset(
     {
         "__pycache__",
+        "artifacts",
         "build",
         "coverage",
         "dist",
@@ -100,6 +101,7 @@ _LANGUAGES = {
 class RepositoryScanConfig:
     max_files: int = 20_000
     max_file_bytes: int = 1_048_576
+    excluded_directories: tuple[str, ...] = ()
 
 
 class RepositoryScanner:
@@ -131,7 +133,11 @@ class RepositoryScanner:
             kept_directories: list[str] = []
             for directory in sorted(directories):
                 candidate = current_path / directory
-                reasons = _directory_exclusions(directory, candidate)
+                reasons = _directory_exclusions(
+                    directory,
+                    candidate,
+                    additional=self._config.excluded_directories,
+                )
                 if reasons:
                     _increment(excluded, reasons)
                     continue
@@ -213,14 +219,21 @@ def _manifest_sha(files: list[RepositoryFileInfo]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _directory_exclusions(name: str, path: Path) -> tuple[str, ...]:
+def _directory_exclusions(
+    name: str,
+    path: Path,
+    *,
+    additional: tuple[str, ...] = (),
+) -> tuple[str, ...]:
     reasons: list[str] = []
     if path.is_symlink() or path.is_junction():
         reasons.append("symlink")
     folded = name.casefold()
     if folded.startswith("."):
         reasons.append("hidden")
-    if folded in _EXCLUDED_DIRECTORIES:
+    if folded in _EXCLUDED_DIRECTORIES or folded in {
+        value.casefold() for value in additional
+    }:
         reasons.append("directory")
     if _sensitive_name(name):
         reasons.append("sensitive")

@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime, shortId } from '../../lib/format'
 import { ArtifactPanel } from './ArtifactPanel'
 import { BudgetPanel } from './BudgetPanel'
+import { RepositorySearchPanel } from './RepositorySearchPanel'
 import { SessionChanges } from './SessionChanges'
 import { TestsPanel } from './TestsPanel'
 import { ToolTrace } from './ToolTrace'
@@ -71,6 +72,7 @@ export function EvidencePanel(props: EvidencePanelProps) {
 
 function OverviewTab({
   session,
+  events,
   archiving,
   onToggleArchive,
   canCancel,
@@ -162,6 +164,8 @@ function OverviewTab({
         <h2 className="text-xs font-semibold">产物</h2>
         <ArtifactPanel sessionId={session.id} />
       </section>
+
+      <RepositorySearchPanel events={events} />
 
       <section className="space-y-2 border-t border-line pt-4">
         <button

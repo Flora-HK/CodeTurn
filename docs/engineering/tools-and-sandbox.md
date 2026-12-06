@@ -14,12 +14,19 @@
 |---|---|---|
 | `list_files` | READ | ALLOW |
 | `search_code` | READ | ALLOW |
+| `search_repository` | READ | ALLOW |
 | `read_file` | READ | ALLOW |
 | `git_diff` | READ | ALLOW |
 | `apply_patch` | WRITE | ASK |
 | `run_tests` | PROCESS | ASK |
 
 任意 Shell 不在首版范围。
+
+`search_repository` 使用 Repository Map、BM25、双 Dense、RRF 和 BGE Rerank，经过相同
+Registry、Schema、Policy、预算、取消和路径守卫。参数只允许 query、limit、paths、language
+和 include_tests；返回结果包含文件/行号/符号、通道排名、降级状态，并引用
+`REPOSITORY_INDEX`、`REPOSITORY_MAP` 和 `SEARCH_EVIDENCE` Artifact。结果文本是
+untrusted evidence。
 
 ## Workspace
 
@@ -56,7 +63,15 @@ Sandbox 按 Tool Call 创建，默认：
 
 原始 stdout/stderr 进入 Artifact，回填 Observation 只保留末尾受控摘要。
 
+## Repository 索引
+
+- 索引和模型缓存必须位于 Workspace 外。
+- 文件扫描排除隐藏路径、凭证、symlink/junction、二进制、vendor/generated/build/dist 等。
+- 同一 Workspace 同时只允许一个构建者；正文索引持久化在 SQLite，查询只读已提交 generation。
+- manifest 不变时复用；文件变化时增量更新；索引损坏或配置版本变化时完整重建。
+- 评测扫描可显式排除 `docs/`、`evaluation/`、`web/`，避免查询数据或异构语料污染 Python 检索基线。
+
 ## 扩展
 
-`ToolProvider`、`RepositorySearch` 和 `SkillSource` 已定义契约。MCP Tool 必须使用命名空间
+`ToolProvider`、`RepositorySearch`、Embedding/Reranker Port 和 `SkillSource` 已定义契约。MCP Tool 必须使用命名空间
 并经过相同 Schema、Policy、审批、超时和 Artifact 规则。Skill 只提供 Context，不执行代码。

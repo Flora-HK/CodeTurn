@@ -80,7 +80,7 @@ DEFAULT_TOOL_DEFINITIONS = (
         SearchRepositoryResult,
         PolicyDecision.ALLOW,
         ToolRisk.READ,
-        30,
+        900,
         262_144,
         False,
     ),

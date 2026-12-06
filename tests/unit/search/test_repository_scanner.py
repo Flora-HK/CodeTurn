@@ -112,3 +112,28 @@ def test_scan_truncates_at_file_limit_without_reading_secret_content(
     assert len(manifest.files) == 2
     assert manifest.truncated
     assert all(item.path not in {".env", "credentials.json"} for item in manifest.files)
+
+
+def test_scan_can_exclude_evaluation_and_documentation_roots(
+    tmp_path: Path,
+) -> None:
+    _, reference = workspace(tmp_path)
+    root = tmp_path / "repository"
+    (root / "docs").mkdir()
+    (root / "docs" / "leak.md").write_text("# query text\n", encoding="utf-8")
+    (root / "evaluation").mkdir()
+    (root / "evaluation" / "suite.json").write_text("{}", encoding="utf-8")
+    handles = WorkspaceHandleStore()
+    handles.add(WorkspaceHandle(WORKSPACE_ID, root, tmp_path))
+    scanner = RepositoryScanner(
+        handles,
+        config=RepositoryScanConfig(
+            excluded_directories=("docs", "evaluation"),
+        ),
+    )
+
+    manifest = scanner.scan(reference)
+
+    assert "docs/leak.md" not in {item.path for item in manifest.files}
+    assert "evaluation/suite.json" not in {item.path for item in manifest.files}
+    assert manifest.excluded_by_reason["directory"] >= 2

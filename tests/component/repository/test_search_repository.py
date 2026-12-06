@@ -44,10 +44,23 @@ class Reranker:
         return tuple(scores)
 
 
+class FixedScoreReranker:
+    def __init__(self, scores: tuple[float, ...]) -> None:
+        self._scores = scores
+
+    async def rerank(self, query, documents, *, timeout_seconds):
+        _ = query, timeout_seconds
+        return tuple(
+            (self._scores[min(index, len(self._scores) - 1)], index)
+            for index, _document in enumerate(documents)
+        )
+
+
 def make_index(
     tmp_path: Path,
     *,
     reranker_fails: bool = False,
+    reranker: object | None = None,
 ) -> tuple[LocalRepositoryIndex, WorkspaceRef]:
     root = tmp_path / "repository"
     (root / "src").mkdir(parents=True)
@@ -74,7 +87,11 @@ def make_index(
         index_root=tmp_path / "indexes",
         handles=handles,
         embedding_provider=Embeddings(),
-        reranker=Reranker(fail=reranker_fails),
+        reranker=(
+            reranker
+            if reranker is not None
+            else Reranker(fail=reranker_fails)
+        ),
     )
     return index, reference
 
@@ -120,3 +137,47 @@ def test_reranker_failure_keeps_rrf_hits_and_marks_degraded(tmp_path: Path) -> N
     assert evidence.strategy == "hybrid"
     assert evidence.hits
     assert all(hit.rerank_score is None for hit in evidence.hits)
+
+
+def test_low_rerank_scores_return_no_result_instead_of_forged_hits(
+    tmp_path: Path,
+) -> None:
+    index, reference = make_index(
+        tmp_path,
+        reranker=FixedScoreReranker((-4.0, -4.1, -4.2)),
+    )
+
+    evidence = asyncio.run(
+        index.search_repository(
+            reference,
+            "unrelated quantum teleportation request",
+            limit=3,
+            timeout_seconds=1,
+        )
+    )
+
+    assert evidence.no_result
+    assert evidence.hits == ()
+    assert evidence.strategy == "hybrid+rerank"
+
+
+def test_conservative_threshold_keeps_negative_but_relevant_scores(
+    tmp_path: Path,
+) -> None:
+    index, reference = make_index(
+        tmp_path,
+        reranker=FixedScoreReranker((-2.5, -3.1, -3.2)),
+    )
+
+    evidence = asyncio.run(
+        index.search_repository(
+            reference,
+            "service implementation",
+            limit=3,
+            timeout_seconds=1,
+        )
+    )
+
+    assert not evidence.no_result
+    assert evidence.hits
+    assert evidence.hits[0].rerank_score == -2.5

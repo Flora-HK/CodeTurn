@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EventResponse } from '../src/api/types'
 import { ToolTrace } from '../src/features/sessions/ToolTrace'
 import { CompactionNode } from '../src/features/sessions/CompactionNode'
+import { RepositorySearchPanel } from '../src/features/sessions/RepositorySearchPanel'
 import {
   latestTestEvidence,
+  latestRepositorySearchEvidence,
   parseDiffPaths,
 } from '../src/features/sessions/session-evidence'
 
@@ -122,6 +124,89 @@ describe('session evidence helpers', () => {
       summary: '8 项测试通过',
       artifactCount: 1,
     })
+  })
+
+  it('shows repository retrieval channels, degradation, references and artifacts', () => {
+    const searchEvents: EventResponse[] = [
+      {
+        ...events[1]!,
+        event_id: 'event-repository-search',
+        sequence: 20,
+        payload: {
+          tool_call_id: 'search-call',
+          tool_name: 'search_repository',
+          observation: {
+            status: 'SUCCEEDED',
+            artifact_refs: ['artifact-search-1'],
+            repository_search: {
+              strategy: 'hybrid+rerank',
+              index_id: 'index-1',
+              degraded: true,
+              missing_channels: ['code_dense'],
+              candidate_counts: {
+                bm25: 20,
+                rrf: 10,
+              },
+              hits: [
+                {
+                  path: 'src/service.py',
+                  start_line: 10,
+                  end_line: 12,
+                  symbol: 'run',
+                  artifact_id: 'artifact-search-1',
+                },
+              ],
+            },
+          },
+        },
+      },
+    ]
+
+    expect(latestRepositorySearchEvidence(searchEvents)).toMatchObject({
+      strategy: 'hybrid+rerank',
+      degraded: true,
+      missingChannels: ['code_dense'],
+      candidateCounts: { bm25: 20, rrf: 10 },
+      artifactCount: 1,
+    })
+
+    render(<RepositorySearchPanel events={searchEvents} />)
+    expect(screen.getByText('hybrid+rerank')).toBeVisible()
+    expect(screen.getByText('src/service.py:10–12')).toBeVisible()
+    expect(screen.getByText(/run/)).toBeVisible()
+    expect(screen.getByText(/降级/)).toBeVisible()
+    expect(screen.getByText(/artifact-search-1/)).toBeVisible()
+  })
+
+  it('shows an explicit no-result state for successful repository searches', () => {
+    const searchEvents: EventResponse[] = [
+      {
+        ...events[1]!,
+        event_id: 'event-repository-no-result',
+        sequence: 21,
+        payload: {
+          tool_call_id: 'search-no-result',
+          tool_name: 'search_repository',
+          observation: {
+            status: 'SUCCEEDED',
+            artifact_refs: [],
+            repository_search: {
+              strategy: 'hybrid+rerank',
+              index_id: 'index-1',
+              degraded: false,
+              no_result: true,
+              missing_channels: [],
+              candidate_counts: { rrf: 12 },
+              hits: [],
+            },
+          },
+        },
+      },
+    ]
+
+    expect(latestRepositorySearchEvidence(searchEvents)?.noResult).toBe(true)
+    render(<RepositorySearchPanel events={searchEvents} />)
+    expect(screen.getByText('未找到相关代码')).toBeVisible()
   })
 })
 

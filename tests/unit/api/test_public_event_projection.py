@@ -68,3 +68,50 @@ def test_event_projection_redacts_model_text_arguments_and_tool_output() -> None
     assert "summary" not in observation.payload["observation"]
     assert "structured_data" not in observation.payload["observation"]
     assert observation.payload["observation"]["artifact_refs"] == [str(UUID(int=12))]
+
+
+def test_repository_search_projection_exposes_bounded_evidence_without_preview() -> None:
+    repository = event_response(
+        event(
+            EventType.TOOL_FINISHED,
+            {
+                "tool_call_id": str(UUID(int=20)),
+                "tool_name": "search_repository",
+                "observation": {
+                    "status": "SUCCEEDED",
+                    "summary": "found one chunk",
+                    "structured_data": {
+                        "strategy": "hybrid+rerank",
+                        "index_id": "index-1",
+                        "degraded": False,
+                        "no_result": False,
+                        "missing_channels": [],
+                        "candidate_counts": {"bm25": 5, "rrf": 3},
+                        "hits": [
+                            {
+                                "path": "src/service.py",
+                                "start_line": 10,
+                                "end_line": 14,
+                                "symbol": "run",
+                                "preview": "private source text",
+                                "artifact_id": str(UUID(int=21)),
+                            }
+                        ],
+                    },
+                    "artifact_refs": [str(UUID(int=21))],
+                },
+            },
+        )
+    )
+
+    evidence = repository.payload["observation"]["repository_search"]
+    assert evidence["strategy"] == "hybrid+rerank"
+    assert evidence["no_result"] is False
+    assert evidence["hits"][0] == {
+        "path": "src/service.py",
+        "start_line": 10,
+        "end_line": 14,
+        "symbol": "run",
+        "artifact_id": str(UUID(int=21)),
+    }
+    assert "private source text" not in str(repository.payload)

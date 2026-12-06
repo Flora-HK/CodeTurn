@@ -943,6 +943,17 @@ class TurnRunner:
             prepared.arguments_digest,
             step.step_id,
         )
+        if decision.tool_name == "search_repository":
+            turn = await self._record(
+                session,
+                turn,
+                EventType.REPOSITORY_INDEX_STARTED,
+                {
+                    "tool_call_id": str(tool_call_id),
+                    "arguments_digest": prepared.arguments_digest,
+                },
+                step_id=step.step_id,
+            )
         try:
             observation = await self._interruptible(
                 self._tool_runtime.execute(prepared, scope),
@@ -988,6 +999,72 @@ class TurnRunner:
             step.step_id,
             terminal_type=terminal_type,
         )
+        if decision.tool_name == "search_repository":
+            if observation.status is ToolCallStatus.SUCCEEDED:
+                data = observation.structured_data
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.REPOSITORY_INDEX_READY,
+                    {
+                        "tool_call_id": str(tool_call_id),
+                        "index_id": data.get("index_id", ""),
+                        "file_count": data.get("index_file_count", 0),
+                        "chunk_count": data.get("index_chunk_count", 0),
+                        "decision": data.get("index_decision", ""),
+                    },
+                    step_id=step.step_id,
+                )
+                degraded = data.get("degraded") is True
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.REPOSITORY_SEARCH_PERFORMED,
+                    {
+                        "tool_call_id": str(tool_call_id),
+                        "index_id": data.get("index_id", ""),
+                        "strategy": data.get("strategy", ""),
+                        "degraded": degraded,
+                        "no_result": data.get("no_result") is True,
+                        "missing_channels": data.get("missing_channels", []),
+                        "candidate_counts": data.get("candidate_counts", {}),
+                        "hit_count": len(data.get("hits", ())),
+                        "invalid_reference_count": data.get(
+                            "invalid_reference_count",
+                            0,
+                        ),
+                        "duration_ms": observation.duration_ms,
+                        "artifact_refs": [str(value) for value in observation.artifact_refs],
+                    },
+                    step_id=step.step_id,
+                )
+                if degraded:
+                    turn = await self._record(
+                        session,
+                        turn,
+                        EventType.REPOSITORY_SEARCH_DEGRADED,
+                        {
+                            "tool_call_id": str(tool_call_id),
+                            "index_id": data.get("index_id", ""),
+                            "missing_channels": data.get("missing_channels", []),
+                        },
+                        step_id=step.step_id,
+                    )
+            else:
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.REPOSITORY_INDEX_FAILED,
+                    {
+                        "tool_call_id": str(tool_call_id),
+                        "error_code": (
+                            observation.error_code.value
+                            if observation.error_code is not None
+                            else "REPOSITORY_SEARCH_FAILED"
+                        ),
+                    },
+                    step_id=step.step_id,
+                )
         item = ToolEvidence(
             tool_call_id=tool_call_id,
             tool_name=decision.tool_name,

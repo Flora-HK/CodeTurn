@@ -1,9 +1,9 @@
 # CodeTurn 当前进度
 
-> 最后更新：2026-12-05
-> 当前分支：`task/codex/2026-12-05-t04-step-evidence`
+> 最后更新：2026-12-06
+> 当前分支：`task/codex/2026-12-05-t05-repository-rag`
 > T03 起点 commit：`8c19feb`；T03 结果 commit：`da84e66`
-> 当前状态：Session Runtime、Step 证据、预算门禁和持久恢复已形成可验证闭环
+> 当前状态：T05 Repository RAG 已通过完整质量和里程碑门禁
 
 ## T01 基线复现
 
@@ -42,6 +42,16 @@
 - 新增 `TURN_RESUMED`、Checkpoint 一致性和 Workspace 校验；恢复竞争由租约限制为单所有者。
 - 公开 Event 与 Plan 投影移除模型正文、完整 Tool 输出和完整 Decision 参数。
 
+## T05 Repository RAG
+
+- 建立安全 Workspace 扫描、Repository Map、AST/Tree-sitter/Markdown 结构切分和版本化派生缓存。
+- 实现代码分词、BM25F、双 Dense、加权 RRF、BGE Rerank、文件/行级引用和无结果门限。
+- 新增 `search_repository`，复用 Tool Schema、Policy、Path Guard、预算、取消、Artifact 和 Context。
+- 增加 Repository Index/Search Event、Metrics、Trace、公开投影和 Turn Evidence 搜索面板。
+- 固定 60 条查询覆盖中文、英文、精确符号和无结果，并排除查询集/文档数据泄漏。
+- B3 实测 Recall@10 `0.836364`、MRR@10 `0.643074`、引用 `100%`、无结果伪造 `0`、
+  确定性重放 `100%`。
+
 ## 已实现
 
 - Session、Turn、Message、Event、Checkpoint、Artifact 持久模型。
@@ -68,7 +78,7 @@
 ## 当前限制
 
 - 单操作员和本机部署。
-- MCP、Skill 管理和 Repository 向量检索只有 Port 契约。
+- MCP 和 Skill 管理只有 Port 契约；Repository RAG 已实现本地 SQLite/FastEmbed 链路。
 - 真实模型评测需单独配置和显式运行，不进入普通 CI。
 - Windows 当前用户无法创建符号链接，相关安全测试在支持符号链接的环境执行。
 - HTTP 请求指标当前保存在进程内；业务指标从 Event 重建，尚未接入 Prometheus/OpenTelemetry。
@@ -79,8 +89,10 @@
 - 当前证据：[T02 model reliability](evidence/codeturn-t02-model-reliability_2026-12-03.md)。
 - 当前证据：[T03 observability](evidence/codeturn-t03-observability_2026-12-05.md)。
 - 当前证据：[T04 step evidence](evidence/codeturn-t04-step-evidence_2026-12-05.md)。
-- Unit + Contract + Component：`112 passed, 1 skipped`。
+- 当前证据：[T05 Repository RAG](evidence/t05-repository-rag.md)。
+- Unit + Contract + Component：`156 passed, 1 skipped`。
 - PostgreSQL + Docker + API + Workspace Integration：`23 passed`。
-- Web Vitest：`31 passed`。
+- Web Vitest：`33 passed`。
 - Playwright 桌面 + 移动：`21 passed, 3 skipped`。
+- v1 Evaluation：`60/60`；Retrieval B0–B3：门禁通过。
 - Ruff、ty、Pyright、import-linter、Alembic check、前端 lint/test/build：通过。

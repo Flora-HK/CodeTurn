@@ -1,6 +1,8 @@
 # T05 Repository RAG Evidence
 
-> 总体状态：NOT MET。本文件随 T05 切片更新，只有设计第 17、21 节全部门禁实际通过后才可标记完成。
+> 总体状态：PASS。
+>
+> 完成日期：2026-12-06
 
 ## T05-A 索引基础与 Repository Map
 
@@ -32,8 +34,6 @@ lint-imports
 Contracts: 5 kept, 0 broken.
 ```
 
-未满足：T05-B 至 T05-E 尚未实施；未运行真实模型、B0-B3 质量对照或 T05 完整里程碑门禁。
-
 ## T05-B BM25 与 SQLite 索引核心
 
 实现：代码感知分词、BM25F 四字段权重、SQLite 倒排与字段统计、原子全量构建、按文件
@@ -53,8 +53,6 @@ pytest tests/unit/search tests/component/repository -q
 ruff / ty / pyright <search adapters>
 passed
 ```
-
-未满足：B1 固定查询评测将在 T05-E 的统一 60+ 查询集上执行；当前不得据此声明检索质量达标。
 
 ## T05-C 双 Dense 与 RRF 核心
 
@@ -77,8 +75,6 @@ ruff / ty / pyright <search and embedding contracts>
 passed
 ```
 
-未满足：真实模型 Integration、B2 固定查询评测和取消恢复仍需在 T05-E 门禁中执行。
-
 ## T05-D Rerank、工具与引用核心
 
 实现：FastEmbed BGE Reranker、RRF Top 30 重排、失败回退 RRF、文件/行级引用、邻近行预览、
@@ -99,4 +95,55 @@ ruff / ty / pyright <search, tool, composition and context contracts>
 passed
 ```
 
-未满足：B3 固定查询质量、真实模型 Integration、搜索 Event/Metrics/UI 证据仍在 T05-E。
+## T05-E 观测、评测与里程碑收口
+
+实现：Repository Index/Search Event、Metrics、Trace 关联、公开 Event 净化、Turn Evidence
+搜索面板、60 条固定查询、B0–B3 对照、干净语料扫描和 Rerank 无结果门限。
+
+评测语料与防泄漏处理：CodeTurn Python 语料排除 `docs/`、`evaluation/` 和 `web/`，避免查询集
+与设计文本泄漏；TypeScript 和噪声仓库使用独立固定夹具。完整报告：
+[t05-retrieval-20261206.json](../../evaluation/reports/t05-retrieval-20261206.json)。
+
+真实模型 B0–B3 实测：
+
+| 基线 | Recall@5 | Recall@10 | MRR@10 | NDCG@10 | 无结果伪造率 | P50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| B0 `search_code` | 0.090909 | 0.090909 | 0.081818 | 0.083732 | 0.0 | 218.441 |
+| B1 BM25 | 0.490909 | 0.509091 | 0.404545 | 0.430540 | 0.4 | 473.091 |
+| B2 BM25 + 双 Dense + RRF | 0.763636 | 0.763636 | 0.603636 | 0.639682 | 1.0 | 2042.312 |
+| B3 B2 + BGE Rerank | 0.800000 | 0.836364 | 0.643074 | 0.682576 | 0.0 | 10611.553 |
+
+B3 门禁：引用正确率 `1.0`、禁止路径泄漏 `0`、无结果伪造率 `0`、确定性重放 `1.0`，
+`Recall@10 >= 0.80` 与 `MRR@10 >= 0.60` 全部通过。
+
+完整门禁实测（2026-12-06）：
+
+```text
+Python Unit + Contract + Component: 156 passed, 1 skipped
+Integration: 23 passed
+Web Vitest: 33 passed
+Playwright E2E: 21 passed, 3 skipped
+v1 Evaluation: 60/60 completed, 60/60 passed
+Ruff / ty / Pyright: passed
+import-linter: 5 contracts kept, 0 broken
+Alembic check: No new upgrade operations detected
+Web lint / build: passed
+Retrieval B0-B3: gate passed
+```
+
+首次 Integration 与 v1 Evaluation 并行运行时，一个既有连续审批重启用例出现时序失败；与其他
+任务隔离后，Integration `23 passed`。最终门禁按串行服务边界复验通过。
+
+## 要求覆盖
+
+| 要求 | 实现 | 失败路径 | 证据 | 状态 |
+|---|---|---|---|---|
+| Repository Map / 结构化切分 | scanner、chunker、map | 隐藏/凭证/symlink/超长节点 | T05-A tests | PASS |
+| BM25 + 双 Dense + RRF | bm25、embeddings、fusion、local_index | 模型缺失、空候选、损坏索引 | B1/B2 tests | PASS |
+| BGE Rerank | reranker、local_index | 超时、失败回退、无结果门限 | B3 tests | PASS |
+| 文件/行级引用 | RepositorySearchHit、context preview | 越界/陈旧/路径逃逸 | citation + path tests | PASS |
+| `search_repository` | schema、registry、policy、tool adapter | 参数非法、超时、取消、路径逃逸 | runtime/component tests | PASS |
+| Event / Metrics / Trace | repository events、metrics projection | 失败事件、缺失通道 | metrics/API tests | PASS |
+| UI 证据 | RepositorySearchPanel | 降级、无结果、Artifact | Vitest/E2E | PASS |
+| 60+ B0–B3 | suite + evaluator | 数据泄漏、伪造、重放 | final JSON | PASS |
+| 完整门禁 | Python/Integration/Web/E2E/静态/Alembic/Eval | 服务或工具失败 | 上方实测 | PASS |

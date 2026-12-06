@@ -87,6 +87,11 @@ TURN_COMPLETED
 TURN_FAILED
 TURN_CANCELLED
 TURN_RESUMED
+REPOSITORY_INDEX_STARTED
+REPOSITORY_INDEX_READY
+REPOSITORY_INDEX_FAILED
+REPOSITORY_SEARCH_PERFORMED
+REPOSITORY_SEARCH_DEGRADED
 ```
 
 Event 仅追加。公开投影不得暴露完整 Decision 参数、Prompt、密钥、完整环境变量或宿主路径。
@@ -104,6 +109,11 @@ Decision、Policy、Approval、Tool、Observation 和终态事件必须复用同
 `StepProjection` 和 `ExecutionPlanProjection` 只从 Event 重放，不保存为可变计划实体。
 公开投影只包含 Step 序号、Phase、Decision 类型、Tool 参数摘要和 digest、Observation
 引用、进度和稳定失败码；不复制 Prompt、原始模型正文、完整 Tool 输出或敏感路径。
+
+Repository 搜索事件与 Tool Step 复用相同 `step_id`、`tool_call_id` 和 trace。公开
+`REPOSITORY_SEARCH_PERFORMED`/Tool observation 只包含 `index_id`、策略、候选数、命中数、
+通道排名、文件/行号、分数、Artifact 引用、降级和 no-result 状态；不得暴露源码预览。
+`REPOSITORY_SEARCH_DEGRADED` 列出缺失通道，degraded 结果不能证明 T05 完整质量门禁通过。
 
 ## Budget 与进度
 

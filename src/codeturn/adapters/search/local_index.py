@@ -21,6 +21,7 @@ from codeturn.adapters.search.cache import (
 )
 from codeturn.adapters.search.chunker import RepositoryChunkConfig, RepositoryChunker
 from codeturn.adapters.search.fusion import RankedChannel, reciprocal_rank_fusion
+from codeturn.adapters.search.map import RepositoryMapBuilder
 from codeturn.adapters.search.scanner import RepositoryScanner
 from codeturn.adapters.workspace.handles import WorkspaceHandleStore
 from codeturn.adapters.workspace.paths import WorkspacePathGuard
@@ -30,6 +31,7 @@ from codeturn.domain.extensions import (
     RepositoryChunk,
     RepositoryFileInfo,
     RepositoryIndexMetadata,
+    RepositoryMap,
     RepositoryScanResult,
     RepositorySearchEvidence,
     RepositorySearchHit,
@@ -40,6 +42,7 @@ from codeturn.ports.reranker import RerankerProvider
 
 CODE_EMBEDDING_MODEL = "jinaai/jina-embeddings-v2-base-code"
 MULTILINGUAL_EMBEDDING_MODEL = "intfloat/multilingual-e5-large"
+DEFAULT_MIN_RERANK_SCORE = -3.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +105,7 @@ class LocalRepositoryIndex:
         bm25_config: BM25Config | None = None,
         embedding_provider: EmbeddingProvider | None = None,
         reranker: RerankerProvider | None = None,
+        min_rerank_score: float = DEFAULT_MIN_RERANK_SCORE,
         requirements: RepositoryIndexRequirements | None = None,
         clock: Callable[[], datetime] | None = None,
         rrf_k: int = 60,
@@ -113,6 +117,7 @@ class LocalRepositoryIndex:
         self._bm25_config = bm25_config or BM25Config()
         self._embedding_provider = embedding_provider
         self._reranker = reranker
+        self._min_rerank_score = min_rerank_score
         self._requirements = requirements or _default_requirements(self._bm25_config.version)
         self._cache = RepositoryIndexCache(self._root)
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -122,6 +127,49 @@ class LocalRepositoryIndex:
 
     def database_path(self, workspace_id: UUID) -> Path:
         return self._cache.index_directory(workspace_id) / "index.sqlite3"
+
+    def index_metadata(self, workspace: WorkspaceRef) -> RepositoryIndexMetadata:
+        self.ensure(workspace)
+        return RepositoryIndexMetadata.model_validate_json(
+            self._cache.manifest_path(workspace.workspace_id).read_bytes()
+        )
+
+    def repository_map(
+        self,
+        workspace: WorkspaceRef,
+        *,
+        max_tokens: int = 1_500,
+    ) -> RepositoryMap:
+        self.ensure(workspace)
+        scan = self._scanner.scan(workspace)
+        connection = _open_database(self.database_path(workspace.workspace_id))
+        try:
+            rows = connection.execute(
+                """
+                SELECT chunk_id, path, language, start_line, end_line, symbol,
+                       symbol_kind, content, content_sha256, chunk_sha256, is_test
+                FROM chunks ORDER BY path, start_line
+                """
+            ).fetchall()
+        finally:
+            connection.close()
+        chunks = tuple(
+            RepositoryChunk(
+                chunk_id=row[0],
+                path=row[1],
+                language=row[2],
+                start_line=row[3],
+                end_line=row[4],
+                symbol=row[5],
+                symbol_kind=row[6],
+                content=row[7],
+                content_sha256=row[8],
+                chunk_sha256=row[9],
+                is_test=bool(row[10]),
+            )
+            for row in rows
+        )
+        return RepositoryMapBuilder(max_tokens=max_tokens).build(workspace, scan, chunks)
 
     def ensure(self, workspace: WorkspaceRef) -> RepositoryIndexBuildResult:
         started = time.monotonic()
@@ -206,9 +254,33 @@ class LocalRepositoryIndex:
         provider = self._embedding_provider
         database = self.database_path(workspace.workspace_id)
         if provider is None:
-            raise DomainError(
-                "embedding provider is unavailable",
-                code=ErrorCode.EMBEDDING_UNAVAILABLE,
+            bm25_hits = await asyncio.to_thread(
+                self.search,
+                workspace,
+                query,
+                limit=40,
+                paths=paths,
+                language=language,
+                include_tests=include_tests,
+            )
+            return HybridSearchResult(
+                hits=tuple(
+                    HybridHit(
+                        chunk=hit.chunk,
+                        bm25_rank=hit.rank,
+                        code_dense_rank=None,
+                        multilingual_dense_rank=None,
+                        rrf_score=round(1 / (self._rrf_k + hit.rank), 9),
+                    )
+                    for hit in bm25_hits
+                ),
+                degraded=True,
+                missing_channels=("code_dense", "multilingual_dense"),
+                candidate_counts={
+                    "bm25": len(bm25_hits),
+                    "code_dense": 0,
+                    "multilingual_dense": 0,
+                },
             )
         missing: list[str] = []
         model_channel = {
@@ -326,6 +398,24 @@ class LocalRepositoryIndex:
             },
         )
 
+    async def prepare_embeddings(
+        self,
+        workspace: WorkspaceRef,
+        *,
+        timeout_seconds: float,
+    ) -> None:
+        await asyncio.to_thread(self.ensure, workspace)
+        provider = self._embedding_provider
+        if provider is None:
+            return
+        database = self.database_path(workspace.workspace_id)
+        for model in (CODE_EMBEDDING_MODEL, MULTILINGUAL_EMBEDDING_MODEL):
+            await self._ensure_vectors_for_model(
+                database,
+                model,
+                timeout_seconds=timeout_seconds,
+            )
+
     async def search_repository(
         self,
         workspace: WorkspaceRef,
@@ -378,6 +468,14 @@ class LocalRepositoryIndex:
                 strategy = "hybrid+rerank"
             except Exception:
                 missing.append("rerank")
+        rrf_candidate_count = len(ranked)
+        if strategy == "hybrid+rerank":
+            ranked = [
+                hit
+                for hit in ranked
+                if rerank_scores.get(hit.chunk.chunk_id, float("-inf"))
+                >= self._min_rerank_score
+            ]
         handle = self._handles.get(workspace.workspace_id)
         guard = WorkspacePathGuard(handle.repo_root)
         hits = tuple(
@@ -396,7 +494,7 @@ class LocalRepositoryIndex:
             for hit in ranked[:limit]
         )
         counts = dict(hybrid.candidate_counts)
-        counts["rrf"] = len(ranked)
+        counts["rrf"] = rrf_candidate_count
         return RepositorySearchEvidence(
             query=query,
             strategy=strategy,
@@ -404,8 +502,12 @@ class LocalRepositoryIndex:
             degraded=bool(missing),
             missing_channels=tuple(sorted(set(missing))),
             candidate_counts=counts,
+            index_file_count=build.file_count,
+            index_chunk_count=build.chunk_count,
+            index_decision=build.decision.value,
+            no_result=strategy == "hybrid+rerank" and not ranked,
             hits=hits,
-            truncated=len(ranked) > limit,
+            truncated=rrf_candidate_count > limit,
             duration_ms=max(0, round((time.monotonic() - started) * 1000)),
         )
 

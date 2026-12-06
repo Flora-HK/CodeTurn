@@ -8,7 +8,7 @@ from codeturn.adapters.search.local_index import LocalRepositoryIndex
 from codeturn.adapters.tools.repository import WorkspaceRepositorySearchHandler
 from codeturn.adapters.workspace.handles import WorkspaceHandle, WorkspaceHandleStore
 from codeturn.domain.decision import CallToolDecision
-from codeturn.domain.enums import ToolCallStatus
+from codeturn.domain.enums import ArtifactKind, ToolCallStatus
 from codeturn.domain.tooling import ToolExecutionScope
 from codeturn.domain.workspace import WorkspaceRef
 from codeturn.runtime.tools.registry import ToolRuntime
@@ -64,7 +64,7 @@ class Artifacts:
 
 def scenario(
     tmp_path: Path,
-) -> tuple[ToolRuntime, ToolExecutionScope]:
+) -> tuple[ToolRuntime, ToolExecutionScope, Artifacts]:
     root = tmp_path / "repository"
     (root / "src").mkdir(parents=True)
     (root / "src" / "service.py").write_text(
@@ -96,13 +96,13 @@ def scenario(
         tool_call_id=UUID(int=1204),
         workspace_ref=workspace,
     )
-    return runtime, scope
+    return runtime, scope, artifacts
 
 
 def test_search_repository_tool_is_allow_read_and_returns_evidence_artifact(
     tmp_path: Path,
 ) -> None:
-    runtime, scope = scenario(tmp_path)
+    runtime, scope, artifacts = scenario(tmp_path)
     prepared = runtime.prepare(
         CallToolDecision(
             tool_name="search_repository",
@@ -119,10 +119,15 @@ def test_search_repository_tool_is_allow_read_and_returns_evidence_artifact(
     assert observation.status is ToolCallStatus.SUCCEEDED
     assert observation.structured_data["hits"][0]["path"] == "src/service.py"
     assert observation.artifact_refs
+    assert {reference.kind for reference, _content in artifacts.items} == {
+        ArtifactKind.REPOSITORY_INDEX,
+        ArtifactKind.REPOSITORY_MAP,
+        ArtifactKind.SEARCH_EVIDENCE,
+    }
 
 
 def test_search_repository_tool_rejects_path_escape(tmp_path: Path) -> None:
-    runtime, scope = scenario(tmp_path)
+    runtime, scope, _artifacts = scenario(tmp_path)
     prepared = runtime.prepare(
         CallToolDecision(
             tool_name="search_repository",

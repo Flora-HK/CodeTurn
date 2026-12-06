@@ -39,6 +39,11 @@ class RepositorySearchEvidence(DomainModel):
     degraded: bool = False
     missing_channels: tuple[str, ...] = Field(default=(), max_length=16)
     candidate_counts: dict[str, int] = Field(default_factory=dict)
+    index_file_count: int = Field(default=0, ge=0)
+    index_chunk_count: int = Field(default=0, ge=0)
+    index_decision: str = Field(default="", max_length=32)
+    invalid_reference_count: int = Field(default=0, ge=0)
+    no_result: bool = False
     hits: tuple[RepositorySearchHit, ...] = Field(default=(), max_length=200)
     truncated: bool = False
     duration_ms: int = Field(default=0, ge=0)

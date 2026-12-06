@@ -88,6 +88,27 @@ class BudgetMetrics(BaseModel):
     no_progress_stops: int = Field(ge=0)
 
 
+class RepositoryMetrics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    index_builds_started: int = Field(ge=0)
+    index_builds_ready: int = Field(ge=0)
+    index_builds_failed: int = Field(ge=0)
+    index_files: int = Field(ge=0)
+    index_chunks: int = Field(ge=0)
+    cache_reuses: int = Field(ge=0)
+    incremental_updates: int = Field(ge=0)
+    rebuilds: int = Field(ge=0)
+    searches: int = Field(ge=0)
+    hits: int = Field(ge=0)
+    no_results: int = Field(ge=0)
+    degraded: int = Field(ge=0)
+    invalid_references: int = Field(ge=0)
+    candidate_counts: dict[str, int]
+    missing_channels: dict[str, int]
+    query_latency_ms: LatencyStats
+
+
 class EventMetrics(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -97,6 +118,7 @@ class EventMetrics(BaseModel):
     approvals: ApprovalMetrics
     context: ContextMetrics
     budgets: BudgetMetrics
+    repository: RepositoryMetrics
 
 
 def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
@@ -139,6 +161,20 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
     budget_exhaustions = 0
     budget_exhaustions_by_kind: Counter[str] = Counter()
     no_progress_stops = 0
+    index_builds_started = 0
+    index_builds_ready = 0
+    index_builds_failed = 0
+    index_files = 0
+    index_chunks = 0
+    index_decisions: Counter[str] = Counter()
+    repository_searches = 0
+    repository_hits = 0
+    repository_no_results = 0
+    repository_degraded = 0
+    invalid_references = 0
+    candidate_counts: Counter[str] = Counter()
+    missing_channels: Counter[str] = Counter()
+    repository_query_latencies: list[float] = []
 
     for event in ordered:
         turn_id = event.turn_id
@@ -206,6 +242,38 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
             compactions_started += 1
         elif event.type is EventType.CONTEXT_COMPACTED:
             compactions_completed += 1
+        elif event.type is EventType.REPOSITORY_INDEX_STARTED:
+            index_builds_started += 1
+        elif event.type is EventType.REPOSITORY_INDEX_READY:
+            index_builds_ready += 1
+            index_files += _non_negative_int(event.payload.get("file_count"))
+            index_chunks += _non_negative_int(event.payload.get("chunk_count"))
+            decision = event.payload.get("decision")
+            if isinstance(decision, str):
+                index_decisions[decision] += 1
+        elif event.type is EventType.REPOSITORY_INDEX_FAILED:
+            index_builds_failed += 1
+        elif event.type is EventType.REPOSITORY_SEARCH_PERFORMED:
+            repository_searches += 1
+            repository_hits += _non_negative_int(event.payload.get("hit_count"))
+            repository_no_results += int(event.payload.get("no_result") is True)
+            invalid_references += _non_negative_int(
+                event.payload.get("invalid_reference_count")
+            )
+            repository_query_latencies.append(
+                float(_non_negative_int(event.payload.get("duration_ms")))
+            )
+            counts = event.payload.get("candidate_counts")
+            if isinstance(counts, dict):
+                for name, value in cast(dict[str, Any], counts).items():
+                    candidate_counts[name] += _non_negative_int(value)
+        elif event.type is EventType.REPOSITORY_SEARCH_DEGRADED:
+            repository_degraded += 1
+            missing = event.payload.get("missing_channels")
+            if isinstance(missing, list):
+                for channel in cast(list[Any], missing):
+                    if isinstance(channel, str):
+                        missing_channels[channel] += 1
 
         if event.type is EventType.TURN_FAILED:
             error_code = event.payload.get("error_code")
@@ -269,6 +337,24 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
         budgets=BudgetMetrics(
             exhaustions_by_kind=dict(sorted(budget_exhaustions_by_kind.items())),
             no_progress_stops=no_progress_stops,
+        ),
+        repository=RepositoryMetrics(
+            index_builds_started=index_builds_started,
+            index_builds_ready=index_builds_ready,
+            index_builds_failed=index_builds_failed,
+            index_files=index_files,
+            index_chunks=index_chunks,
+            cache_reuses=index_decisions["REUSE"],
+            incremental_updates=index_decisions["INCREMENTAL"],
+            rebuilds=index_decisions["REBUILD"],
+            searches=repository_searches,
+            hits=repository_hits,
+            no_results=repository_no_results,
+            degraded=repository_degraded,
+            invalid_references=invalid_references,
+            candidate_counts=dict(sorted(candidate_counts.items())),
+            missing_channels=dict(sorted(missing_channels.items())),
+            query_latency_ms=latency_stats(repository_query_latencies),
         ),
     )
 
