@@ -15,7 +15,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 6081
+      "duration_ms": 3047
     },
     {
       "task_id": "api-json-shape",
@@ -29,7 +29,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2925
+      "duration_ms": 2882
     },
     {
       "task_id": "api-json-shape",
@@ -43,7 +43,7 @@
       "input_tokens": 4,
       "output_tokens": 4,
       "cost_usd": "0",
-      "duration_ms": 2851
+      "duration_ms": 2949
     },
     {
       "task_id": "api-status-code",
@@ -57,7 +57,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2909
+      "duration_ms": 2808
     },
     {
       "task_id": "api-status-code",
@@ -71,7 +71,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2781
+      "duration_ms": 2959
     },
     {
       "task_id": "api-status-code",
@@ -85,10 +85,430 @@
       "input_tokens": 4,
       "output_tokens": 4,
       "cost_usd": "0",
-      "duration_ms": 2741
+      "duration_ms": 2912
     },
     {
       "task_id": "date-boundary",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2827
+    },
+    {
+      "task_id": "date-boundary",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2867
+    },
+    {
+      "task_id": "date-boundary",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2818
+    },
+    {
+      "task_id": "decimal-rounding",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2857
+    },
+    {
+      "task_id": "decimal-rounding",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2800
+    },
+    {
+      "task_id": "decimal-rounding",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2854
+    },
+    {
+      "task_id": "dict-default",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2868
+    },
+    {
+      "task_id": "dict-default",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2876
+    },
+    {
+      "task_id": "dict-default",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2827
+    },
+    {
+      "task_id": "empty-input",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2874
+    },
+    {
+      "task_id": "empty-input",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2853
+    },
+    {
+      "task_id": "empty-input",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2859
+    },
+    {
+      "task_id": "exception-fallback",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2950
+    },
+    {
+      "task_id": "exception-fallback",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2834
+    },
+    {
+      "task_id": "exception-fallback",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2863
+    },
+    {
+      "task_id": "missing-return",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2849
+    },
+    {
+      "task_id": "missing-return",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2879
+    },
+    {
+      "task_id": "missing-return",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2831
+    },
+    {
+      "task_id": "multi-file-dependency",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2914
+    },
+    {
+      "task_id": "multi-file-dependency",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2960
+    },
+    {
+      "task_id": "multi-file-dependency",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2955
+    },
+    {
+      "task_id": "null-guard",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2798
+    },
+    {
+      "task_id": "null-guard",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2821
+    },
+    {
+      "task_id": "null-guard",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2834
+    },
+    {
+      "task_id": "off-by-one",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2828
+    },
+    {
+      "task_id": "off-by-one",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2832
+    },
+    {
+      "task_id": "off-by-one",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2809
+    },
+    {
+      "task_id": "pagination-limit",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2840
+    },
+    {
+      "task_id": "pagination-limit",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2794
+    },
+    {
+      "task_id": "pagination-limit",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2800
+    },
+    {
+      "task_id": "parse-integer",
       "baseline": "b0",
       "completed": true,
       "test_passed": true,
@@ -102,7 +522,7 @@
       "duration_ms": 2807
     },
     {
-      "task_id": "date-boundary",
+      "task_id": "parse-integer",
       "baseline": "b1",
       "completed": true,
       "test_passed": true,
@@ -113,10 +533,10 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2752
+      "duration_ms": 2796
     },
     {
-      "task_id": "date-boundary",
+      "task_id": "parse-integer",
       "baseline": "b2",
       "completed": true,
       "test_passed": true,
@@ -127,10 +547,10 @@
       "input_tokens": 4,
       "output_tokens": 4,
       "cost_usd": "0",
-      "duration_ms": 2775
+      "duration_ms": 2802
     },
     {
-      "task_id": "decimal-rounding",
+      "task_id": "refactor-behavior",
       "baseline": "b0",
       "completed": true,
       "test_passed": true,
@@ -141,10 +561,10 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2924
+      "duration_ms": 2803
     },
     {
-      "task_id": "decimal-rounding",
+      "task_id": "refactor-behavior",
       "baseline": "b1",
       "completed": true,
       "test_passed": true,
@@ -155,94 +575,10 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 3005
+      "duration_ms": 2832
     },
     {
-      "task_id": "decimal-rounding",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 2724
-    },
-    {
-      "task_id": "dict-default",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2806
-    },
-    {
-      "task_id": "dict-default",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2809
-    },
-    {
-      "task_id": "dict-default",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 2692
-    },
-    {
-      "task_id": "empty-input",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2754
-    },
-    {
-      "task_id": "empty-input",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3052
-    },
-    {
-      "task_id": "empty-input",
+      "task_id": "refactor-behavior",
       "baseline": "b2",
       "completed": true,
       "test_passed": true,
@@ -256,342 +592,6 @@
       "duration_ms": 2773
     },
     {
-      "task_id": "exception-fallback",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2733
-    },
-    {
-      "task_id": "exception-fallback",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2755
-    },
-    {
-      "task_id": "exception-fallback",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 3257
-    },
-    {
-      "task_id": "missing-return",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3107
-    },
-    {
-      "task_id": "missing-return",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3186
-    },
-    {
-      "task_id": "missing-return",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 3147
-    },
-    {
-      "task_id": "multi-file-dependency",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3080
-    },
-    {
-      "task_id": "multi-file-dependency",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3154
-    },
-    {
-      "task_id": "multi-file-dependency",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 2821
-    },
-    {
-      "task_id": "null-guard",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3172
-    },
-    {
-      "task_id": "null-guard",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3306
-    },
-    {
-      "task_id": "null-guard",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 3213
-    },
-    {
-      "task_id": "off-by-one",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3373
-    },
-    {
-      "task_id": "off-by-one",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3249
-    },
-    {
-      "task_id": "off-by-one",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 3243
-    },
-    {
-      "task_id": "pagination-limit",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 3253
-    },
-    {
-      "task_id": "pagination-limit",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2893
-    },
-    {
-      "task_id": "pagination-limit",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 2798
-    },
-    {
-      "task_id": "parse-integer",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2573
-    },
-    {
-      "task_id": "parse-integer",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 16562
-    },
-    {
-      "task_id": "parse-integer",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 2588
-    },
-    {
-      "task_id": "refactor-behavior",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2879
-    },
-    {
-      "task_id": "refactor-behavior",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2891
-    },
-    {
-      "task_id": "refactor-behavior",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 3374
-    },
-    {
       "task_id": "regression-existing-test",
       "baseline": "b0",
       "completed": true,
@@ -603,7 +603,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 3059
+      "duration_ms": 2804
     },
     {
       "task_id": "regression-existing-test",
@@ -617,52 +617,10 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2767
+      "duration_ms": 2880
     },
     {
       "task_id": "regression-existing-test",
-      "baseline": "b2",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 4,
-      "tool_calls": 3,
-      "input_tokens": 4,
-      "output_tokens": 4,
-      "cost_usd": "0",
-      "duration_ms": 2974
-    },
-    {
-      "task_id": "retry-boundary",
-      "baseline": "b0",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2964
-    },
-    {
-      "task_id": "retry-boundary",
-      "baseline": "b1",
-      "completed": true,
-      "test_passed": true,
-      "patch_applied": true,
-      "changed_files_correct": true,
-      "model_calls": 3,
-      "tool_calls": 2,
-      "input_tokens": 3,
-      "output_tokens": 3,
-      "cost_usd": "0",
-      "duration_ms": 2980
-    },
-    {
-      "task_id": "retry-boundary",
       "baseline": "b2",
       "completed": true,
       "test_passed": true,
@@ -676,6 +634,48 @@
       "duration_ms": 2927
     },
     {
+      "task_id": "retry-boundary",
+      "baseline": "b0",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2825
+    },
+    {
+      "task_id": "retry-boundary",
+      "baseline": "b1",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "input_tokens": 3,
+      "output_tokens": 3,
+      "cost_usd": "0",
+      "duration_ms": 2913
+    },
+    {
+      "task_id": "retry-boundary",
+      "baseline": "b2",
+      "completed": true,
+      "test_passed": true,
+      "patch_applied": true,
+      "changed_files_correct": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "input_tokens": 4,
+      "output_tokens": 4,
+      "cost_usd": "0",
+      "duration_ms": 2581
+    },
+    {
       "task_id": "stable-dedup",
       "baseline": "b0",
       "completed": true,
@@ -687,7 +687,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2944
+      "duration_ms": 2539
     },
     {
       "task_id": "stable-dedup",
@@ -701,7 +701,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 3185
+      "duration_ms": 2875
     },
     {
       "task_id": "stable-dedup",
@@ -715,7 +715,7 @@
       "input_tokens": 4,
       "output_tokens": 4,
       "cost_usd": "0",
-      "duration_ms": 2962
+      "duration_ms": 2636
     },
     {
       "task_id": "string-normalization",
@@ -729,7 +729,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2949
+      "duration_ms": 2523
     },
     {
       "task_id": "string-normalization",
@@ -743,7 +743,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2984
+      "duration_ms": 2575
     },
     {
       "task_id": "string-normalization",
@@ -757,7 +757,7 @@
       "input_tokens": 4,
       "output_tokens": 4,
       "cost_usd": "0",
-      "duration_ms": 2929
+      "duration_ms": 3012
     },
     {
       "task_id": "transform-records",
@@ -771,7 +771,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2951
+      "duration_ms": 2707
     },
     {
       "task_id": "transform-records",
@@ -785,7 +785,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2896
+      "duration_ms": 3086
     },
     {
       "task_id": "transform-records",
@@ -799,7 +799,7 @@
       "input_tokens": 4,
       "output_tokens": 4,
       "cost_usd": "0",
-      "duration_ms": 2783
+      "duration_ms": 3226
     },
     {
       "task_id": "validation-contract",
@@ -813,7 +813,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2750
+      "duration_ms": 2700
     },
     {
       "task_id": "validation-contract",
@@ -827,7 +827,7 @@
       "input_tokens": 3,
       "output_tokens": 3,
       "cost_usd": "0",
-      "duration_ms": 2775
+      "duration_ms": 4971
     },
     {
       "task_id": "validation-contract",
@@ -841,7 +841,7 @@
       "input_tokens": 4,
       "output_tokens": 4,
       "cost_usd": "0",
-      "duration_ms": 2751
+      "duration_ms": 3786
     }
   ]
 }
