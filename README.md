@@ -282,7 +282,39 @@ CodeTurn 使用模块化单体和轻量六边形边界：
 
 项目使用仓库内 `.venv` 和 `web/node_modules`，不向全局 Python 安装业务依赖。
 
-### 0. 一键预检与依赖准备
+### 一键启动日常开发
+
+首次准备：
+
+```powershell
+.\start.cmd setup
+```
+
+之后双击 `start.cmd`，或直接运行：
+
+```powershell
+.\start.cmd
+```
+
+入口会自动检查 `.env`、Docker、Python 环境和 Sandbox 镜像，启动 PostgreSQL、执行迁移、
+启动 FastAPI 与 Vite，等待 `/api/v1/health/ready` 后打开浏览器。
+
+```powershell
+.\start.cmd status
+.\start.cmd stop
+```
+
+默认使用 `8000` 和 `5173`，日志与受管 PID 位于 `.run/`。常用选项：
+
+```powershell
+.\start.cmd start -Mock -NoBrowser
+.\start.cmd start -ApiPort 8010 -WebPort 5183
+```
+
+`Stop` 只终止经 PID 和进程启动时间验证的 CodeTurn 进程树，不删除 PostgreSQL 数据卷。
+日常启动不会重复安装依赖或构建 Sandbox；只有 `setup` 执行这些耗时操作。
+
+### 手动预检与依赖准备
 
 ```powershell
 .\scripts\reproduce.ps1 -Mode Check
@@ -294,7 +326,7 @@ CodeTurn 使用模块化单体和轻量六边形边界：
 `Baseline` 继续执行静态检查、后端测试、前端测试、构建和浏览器 E2E。脚本不会读取或
 打印 `.env`、密钥或客户数据。
 
-### 1. 安装依赖与配置
+### 手动安装依赖与配置
 
 ```powershell
 Set-Location E:\Projects\repairpilot
@@ -313,7 +345,7 @@ CODETURN_ARTIFACT_ROOT=E:/Projects/codeturn-artifacts/artifacts
 
 README 不包含真实模型密钥或数据库密码。`.env` 不提交到 Git。
 
-### 2. 启动 PostgreSQL
+### 手动启动 PostgreSQL
 
 ```powershell
 docker compose up -d --wait postgres
@@ -327,7 +359,7 @@ docker compose ps
 
 `postgres` 服务应为 `healthy`，监听 `127.0.0.1:5433`。
 
-### 3. 构建 Sandbox 并迁移数据库
+### 手动构建 Sandbox 并迁移数据库
 
 ```powershell
 docker build -t repairpilot-sandbox:py314-v1 docker/sandbox
@@ -336,7 +368,7 @@ uv run alembic upgrade head
 
 Sandbox 镜像用于真实 Pytest 执行。只浏览默认 Workspace 和已配置仓库时，也建议先完成镜像构建。
 
-### 4. 启动 API
+### 手动启动 API
 
 ```powershell
 uv run uvicorn codeturn.composition:create_api_app --factory `
@@ -355,7 +387,7 @@ Swagger UI：
 - <http://127.0.0.1:8000/docs>
 - <http://127.0.0.1:8000/openapi.json>
 
-### 5. 启动 Web
+### 手动启动 Web
 
 另开一个 PowerShell：
 
@@ -366,7 +398,7 @@ pnpm --dir E:\Projects\repairpilot\web dev
 
 打开 <http://127.0.0.1:5173>。
 
-### 6. 配置模型
+### 配置模型
 
 未配置模型时，Runtime 使用确定性 Demo Provider，可体验 Session、Turn、Event、Workspace 和审批 UI。
 

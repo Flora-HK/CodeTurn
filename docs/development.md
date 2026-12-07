@@ -21,6 +21,36 @@
 `Baseline` 模式继续运行完整静态门禁、后端测试、前端测试与构建。脚本只输出依赖状态，
 不输出 `.env`、密钥或客户数据。
 
+## 一键日常开发
+
+首次准备：
+
+```powershell
+.\start.cmd setup
+```
+
+启动、查看和停止：
+
+```powershell
+.\start.cmd
+.\start.cmd status
+.\start.cmd stop
+```
+
+`start.cmd` 会启动 PostgreSQL、执行迁移、启动 FastAPI 和 Vite，等待 readiness 后打开
+浏览器。日志和受管进程状态位于 `.run/`，该目录不进入 Git。
+
+常用参数：
+
+```powershell
+.\start.cmd start -Mock -NoBrowser
+.\start.cmd start -ApiPort 8010 -WebPort 5183
+.\start.cmd status -StateDirectory .run\devtest
+```
+
+`Start` 默认不安装依赖、不构建 Sandbox、不预热 Repository RAG 模型。`Stop` 只终止经
+PID 与启动时间验证的进程树，并停止 Compose PostgreSQL 容器，但不删除数据卷。
+
 ## 配置
 
 复制 `.env.example` 为 `.env`。关键变量：
