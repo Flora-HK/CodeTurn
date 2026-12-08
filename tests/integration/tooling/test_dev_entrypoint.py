@@ -1,4 +1,6 @@
+import os
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 
@@ -13,6 +15,8 @@ pytestmark = pytest.mark.integration
 def run_dev(
     *arguments: str,
     state_directory: Path,
+    env: dict[str, str] | None = None,
+    timeout: int = 60,
 ) -> subprocess.CompletedProcess[str]:
     assert POWERSHELL, "Windows PowerShell is required for the local dev entrypoint"
     return subprocess.run(
@@ -31,7 +35,8 @@ def run_dev(
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=60,
+        timeout=timeout,
+        env=env,
     )
 
 
@@ -88,3 +93,48 @@ def test_dev_rejects_unknown_action(tmp_path: Path) -> None:
     assert "cannot validate argument on parameter 'action'" in (
         result.stderr + result.stdout
     ).lower()
+
+
+def test_dev_start_fails_fast_and_rolls_back_when_vite_exits(
+    tmp_path: Path,
+) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "pnpm.cmd").write_text(
+        "@echo off\r\n"
+        "echo Port 5173 is in use, trying another one...\r\n"
+        "exit /b 1\r\n",
+        encoding="utf-8",
+    )
+    with socket.socket() as api_probe:
+        api_probe.bind(("127.0.0.1", 0))
+        api_port = api_probe.getsockname()[1]
+    with socket.socket() as web_probe:
+        web_probe.bind(("127.0.0.1", 0))
+        web_port = web_probe.getsockname()[1]
+    env = {
+        **os.environ,
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
+    }
+
+    result = run_dev(
+        "Start",
+        "-Mock",
+        "-NoBrowser",
+        "-ApiPort",
+        str(api_port),
+        "-WebPort",
+        str(web_port),
+        state_directory=tmp_path / "run",
+        env=env,
+        timeout=25,
+    )
+
+    assert result.returncode != 0
+    assert "web process exited before readiness" in (
+        result.stderr + result.stdout
+    ).lower()
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(("127.0.0.1", api_port))
+    assert not (tmp_path / "run" / "dev-state.json").exists()

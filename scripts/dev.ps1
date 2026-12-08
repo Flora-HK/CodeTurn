@@ -80,11 +80,20 @@ function Wait-Http {
     param(
         [string]$Uri,
         [int]$TimeoutSeconds,
-        [scriptblock]$Validate
+        [scriptblock]$Validate,
+        [System.Diagnostics.Process]$Process = $null,
+        [int]$Port = 0,
+        [string]$ProcessLabel = "service"
     )
 
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ([DateTime]::UtcNow -lt $deadline) {
+        if ($null -ne $Process) {
+            $Process.Refresh()
+            if ($Process.HasExited -and ($Port -eq 0 -or -not (Test-TcpPort $Port))) {
+                throw "$ProcessLabel process exited before readiness."
+            }
+        }
         try {
             $response = Invoke-WebRequest -UseBasicParsing -Uri $Uri -TimeoutSec 3
             if ($null -eq $Validate -or (& $Validate $response)) {
@@ -311,10 +320,13 @@ function Invoke-Start {
         & $python -m alembic -c (Join-Path $repoRoot "alembic.ini") upgrade head
     }
 
+    $startedBackendProcess = $null
+    $startedWebProcess = $null
+    try {
     if (-not (Test-ManagedProcess $state.backend)) {
         $backendStdout = Join-Path $logDirectory "backend.out.log"
         $backendStderr = Join-Path $logDirectory "backend.err.log"
-        $backend = Start-Process `
+        $startedBackendProcess = Start-Process `
             -FilePath $python `
             -ArgumentList @(
                 "-m", "uvicorn", "codeturn.composition:create_api_app",
@@ -325,12 +337,18 @@ function Invoke-Start {
             -RedirectStandardOutput $backendStdout `
             -RedirectStandardError $backendStderr `
             -PassThru
-        $state.backend = New-StateEntry $backend
+        $state.backend = New-StateEntry $startedBackendProcess
         $state.api_url = $apiBase
         Save-State $state
     }
 
-    Wait-Http "$apiBase/api/v1/health/ready" 90 $null | Out-Null
+    Wait-Http `
+        "$apiBase/api/v1/health/ready" `
+        90 `
+        $null `
+        -Process $startedBackendProcess `
+        -Port $ApiPort `
+        -ProcessLabel "backend" | Out-Null
 
     if (-not (Test-ManagedProcess $state.web)) {
         $pnpmCommand = Get-Command "pnpm.cmd" -ErrorAction SilentlyContinue
@@ -340,24 +358,48 @@ function Invoke-Start {
         $env:VITE_API_TARGET = $apiBase
         $webStdout = Join-Path $logDirectory "web.out.log"
         $webStderr = Join-Path $logDirectory "web.err.log"
-        $web = Start-Process `
+        $startedWebProcess = Start-Process `
             -FilePath $pnpmCommand.Source `
             -ArgumentList @(
                 "--dir", (Join-Path $repoRoot "web"),
-                "dev", "--host", "127.0.0.1", "--port", [string]$WebPort
+                "dev", "--host", "127.0.0.1", "--port", [string]$WebPort,
+                "--strictPort"
             ) `
             -WorkingDirectory (Join-Path $repoRoot "web") `
             -WindowStyle Hidden `
             -RedirectStandardOutput $webStdout `
             -RedirectStandardError $webStderr `
             -PassThru
-        $state.web = New-StateEntry $web
-        $state.web_url = $webBase
-        Save-State $state
     }
 
-    Wait-Http $webBase 60 { param($response) $response.StatusCode -eq 200 } | Out-Null
+    Wait-Http `
+        $webBase `
+        60 `
+        { param($response) $response.StatusCode -eq 200 } `
+        -Process $startedWebProcess `
+        -Port $WebPort `
+        -ProcessLabel "web" | Out-Null
+    if ($null -ne $startedWebProcess) {
+        $state.web = New-StateEntry $startedWebProcess
+        $state.web_url = $webBase
+    }
     Save-State $state
+    }
+    catch {
+        if ($null -ne $startedWebProcess) {
+            Stop-ManagedProcess (New-StateEntry $startedWebProcess) "web"
+        }
+        if ($null -ne $startedBackendProcess) {
+            Stop-ManagedProcess (New-StateEntry $startedBackendProcess) "backend"
+        }
+        if ($null -eq $loadedState) {
+            Remove-Item -LiteralPath $statePath -Force -ErrorAction SilentlyContinue
+        }
+        else {
+            Save-State $loadedState
+        }
+        throw
+    }
 
     Write-Host "CodeTurn is ready."
     Write-Host "Web: $webBase"

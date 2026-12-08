@@ -50,6 +50,8 @@
 
 `Start` 默认不安装依赖、不构建 Sandbox、不预热 Repository RAG 模型。`Stop` 只终止经
 PID 与启动时间验证的进程树，并停止 Compose PostgreSQL 容器，但不删除数据卷。
+Vite 使用 `--strictPort`；指定端口被其他进程占用时立即失败并回滚本次新启动的后端，
+不会悄悄切换到其他端口。
 
 ## 配置
 
