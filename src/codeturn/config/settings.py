@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     model_temperature: float = Field(default=0.0, ge=0, le=2)
     model_json_mode: bool = True
     model_timeout_seconds: float = Field(default=60.0, gt=0)
+    model_context_window_tokens: int = Field(default=128_000, gt=0)
+    model_max_output_tokens: int = Field(default=16_000, gt=0)
+    model_safety_margin_tokens: int = Field(default=4_000, ge=0)
     model_max_retries: int = Field(default=2, ge=0, le=10)
     model_retry_base_delay_seconds: float = Field(default=0.25, ge=0, le=30)
     model_retry_max_delay_seconds: float = Field(default=4.0, ge=0, le=120)
@@ -79,6 +82,11 @@ class Settings(BaseSettings):
             )
         ):
             raise ValueError("repository index root must be outside workspace_root")
+        if (
+            self.model_context_window_tokens
+            <= self.model_max_output_tokens + self.model_safety_margin_tokens
+        ):
+            raise ValueError("model context window must leave usable input capacity")
         return self
 
     @property

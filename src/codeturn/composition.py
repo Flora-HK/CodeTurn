@@ -219,6 +219,9 @@ def provider_from_settings(settings: Settings) -> ModelProvider:
         temperature=settings.model_temperature,
         json_mode=settings.model_json_mode,
         timeout_seconds=settings.model_timeout_seconds,
+        context_window_tokens=settings.model_context_window_tokens,
+        provider_max_output_tokens=settings.model_max_output_tokens,
+        safety_margin_tokens=settings.model_safety_margin_tokens,
         input_cost_per_million_usd=settings.model_input_cost_per_million_usd,
         output_cost_per_million_usd=settings.model_output_cost_per_million_usd,
     )

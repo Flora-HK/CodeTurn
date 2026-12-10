@@ -46,6 +46,7 @@ from codeturn.ports.lease_store import LeaseStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
 from codeturn.ports.workspace_runtime import WorkspaceRuntime
+from codeturn.runtime.event_reader import list_all_events
 from codeturn.runtime.session_compactor import SessionContextCompactor
 from codeturn.runtime.tools.registry import ToolRuntime
 from codeturn.runtime.turn_runner import TurnRunner
@@ -512,7 +513,7 @@ class SessionService:
         turn = await self.get_turn(turn_id)
         if turn.session_id != session_id:
             raise TurnNotFound("turn does not belong to session")
-        events = await self._repository.list_events(session_id)
+        events = await list_all_events(self._repository, session_id)
         return project_execution_plan(
             events,
             turn_id=turn.id,
@@ -1066,7 +1067,7 @@ class SessionService:
         )
         checkpoint_id: UUID | None = None
         if self._checkpoint_store is not None:
-            events = await self._repository.list_events(session_id)
+            events = await list_all_events(self._repository, session_id)
             completed_tool_call_ids = tuple(
                 {
                     UUID(str(event.payload["tool_call_id"]))
@@ -1148,7 +1149,7 @@ class SessionService:
             return
         heartbeat = self._start_heartbeat(lease, turn.id)
         try:
-            events = await self._repository.list_events(session.id)
+            events = await list_all_events(self._repository, session.id)
             try:
                 checkpoint = (
                     await self._checkpoint_store.latest(turn.id)

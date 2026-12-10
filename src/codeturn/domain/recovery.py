@@ -167,19 +167,14 @@ def _checkpoint_valid(
         for event in events
     ):
         return False
-    terminal_tools = {
+    observed_tools = {
         str(event.payload.get("tool_call_id"))
         for event in events
-        if event.type
-        in {
-            EventType.TOOL_FINISHED,
-            EventType.TOOL_FAILED,
-            EventType.OBSERVATION_RECORDED,
-        }
+        if event.type is EventType.OBSERVATION_RECORDED
         and event.payload.get("tool_call_id") is not None
     }
     return all(
-        str(tool_call_id) in terminal_tools
+        str(tool_call_id) in observed_tools
         for tool_call_id in checkpoint.completed_tool_call_ids
     )
 
@@ -192,11 +187,7 @@ def _uncertain_tool_call(events: Sequence[SessionEvent]) -> UUID | None:
             continue
         if event.type is EventType.TOOL_STARTED:
             started.add(tool_call_id)
-        elif event.type in {
-            EventType.TOOL_FINISHED,
-            EventType.TOOL_FAILED,
-            EventType.OBSERVATION_RECORDED,
-        }:
+        elif event.type is EventType.OBSERVATION_RECORDED:
             started.discard(tool_call_id)
     if not started:
         return None

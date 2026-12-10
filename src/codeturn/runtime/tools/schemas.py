@@ -16,7 +16,8 @@ class ToolResultBase(DomainModel):
 
 class ListFilesArguments(DomainModel):
     path: str = Field(default=".", min_length=1, max_length=1024)
-    recursive: bool = True
+    recursive: bool = False
+    depth: int = Field(default=1, ge=1, le=20)
     include_hidden: bool = False
     max_entries: int = Field(default=500, ge=1, le=2000)
 
@@ -28,6 +29,26 @@ class FileEntry(DomainModel):
 
 class ListFilesResult(ToolResultBase):
     entries: tuple[FileEntry, ...] = Field(default=(), max_length=2000)
+
+
+class GlobArguments(DomainModel):
+    pattern: str = Field(min_length=1, max_length=256)
+    max_results: int = Field(default=200, ge=1, le=1000)
+
+
+class GlobResult(ToolResultBase):
+    paths: tuple[str, ...] = Field(default=(), max_length=1000)
+
+
+class RepositoryOverviewArguments(DomainModel):
+    max_entries: int = Field(default=100, ge=1, le=500)
+
+
+class RepositoryOverviewResult(ToolResultBase):
+    top_level: tuple[str, ...] = Field(default=(), max_length=500)
+    entry_files: tuple[str, ...] = Field(default=(), max_length=100)
+    file_types: dict[str, int] = Field(default_factory=dict)
+    total_files: int = Field(default=0, ge=0)
 
 
 class SearchCodeArguments(DomainModel):

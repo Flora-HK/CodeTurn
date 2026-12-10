@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import re
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime
@@ -12,7 +13,8 @@ from pydantic import ValidationError
 from codeturn.domain.budgets import budget_exhaustion
 from codeturn.domain.checkpoint import TurnCheckpoint
 from codeturn.domain.context import ContextSummary
-from codeturn.domain.decision import CallToolDecision, RespondDecision, parse_decision
+from codeturn.domain.context_ledger import EvidenceLedger
+from codeturn.domain.decision import CallToolDecision, RespondDecision
 from codeturn.domain.enums import (
     ApprovalDecision,
     ArtifactKind,
@@ -23,15 +25,18 @@ from codeturn.domain.enums import (
     ToolCallStatus,
     TurnStatus,
 )
-from codeturn.domain.errors import SessionNotFound
+from codeturn.domain.errors import ErrorCode, SessionNotFound
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import AssistantMessage, Message
-from codeturn.domain.progress import assess_no_progress
+from codeturn.domain.model import ModelResponse, ProviderCapabilities
+from codeturn.domain.model_protocol import normalize_model_response
+from codeturn.domain.progress import assess_evidence_progress
 from codeturn.domain.session import AgentSession
 from codeturn.domain.tooling import (
     Observation,
     ToolEvidence,
     ToolExecutionScope,
+    arguments_digest,
 )
 from codeturn.domain.turn import (
     AgentTurn,
@@ -41,16 +46,29 @@ from codeturn.domain.turn import (
 )
 from codeturn.ports.artifact_store import ArtifactStore
 from codeturn.ports.checkpoint_store import CheckpointStore
-from codeturn.ports.model_provider import ModelProvider
+from codeturn.ports.model_provider import ModelProvider, ModelProviderError
 from codeturn.ports.session_store import SessionRepository
+from codeturn.runtime.context_assembler import (
+    ContextAssembler,
+    ContextAssemblyError,
+    estimate_request_tokens,
+)
 from codeturn.runtime.context_pipeline import ContextPipeline
+from codeturn.runtime.event_reader import list_all_events
 from codeturn.runtime.session_compactor import (
     ContextBudgetExhausted,
     SessionContextCompactor,
 )
+from codeturn.runtime.tool_intent import ReusableEvidence, find_reusable_evidence
 from codeturn.runtime.tools.registry import ToolRuntime
 
 T = TypeVar("T")
+_SIMPLE_REQUEST_PATTERN = re.compile(
+    r"^(?:你好|您好|嗨|哈喽|在吗|谢谢|感谢|多谢|好的|收到|明白|"
+    r"hi|hello|hey|thanks|thank you|ok|okay|嗯+|？|\?)"
+    r"[\s!！。,.，?？]*$",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +90,7 @@ class TurnRunner:
     _id_factory: Callable[[], UUID]
     _tool_runtime: ToolRuntime | None
     _context_pipeline: ContextPipeline
+    _context_assembler: ContextAssembler
     _is_cancelled: Callable[[UUID], bool]
     _wait_for_cancel: Callable[[UUID], Coroutine[Any, Any, None]]
     _checkpoint_store: CheckpointStore | None
@@ -87,6 +106,7 @@ class TurnRunner:
         id_factory: Callable[[], UUID],
         tool_runtime: ToolRuntime | None = None,
         context_pipeline: ContextPipeline | None = None,
+        context_assembler: ContextAssembler | None = None,
         is_cancelled: Callable[[UUID], bool] | None = None,
         wait_for_cancel: Callable[[UUID], Coroutine[Any, Any, None]] | None = None,
         checkpoint_store: CheckpointStore | None = None,
@@ -99,6 +119,7 @@ class TurnRunner:
         self._id_factory = id_factory
         self._tool_runtime = tool_runtime
         self._context_pipeline = context_pipeline or ContextPipeline()
+        self._context_assembler = context_assembler or ContextAssembler()
         self._is_cancelled: Callable[[UUID], bool] = (
             is_cancelled if is_cancelled is not None else _never_cancelled
         )
@@ -111,10 +132,10 @@ class TurnRunner:
 
     async def run(self, session: AgentSession, turn: AgentTurn) -> AgentTurn:
         messages = await self._repository.list_messages(session.id)
-        events = await self._repository.list_events(session.id)
+        events = await list_all_events(self._repository, session.id)
         evidence = _evidence_from_events(events)
         summary = (
-            await self._context_compactor.load(session)
+            await self._context_compactor.load(session, events)
             if self._context_compactor is not None
             else None
         )
@@ -174,8 +195,7 @@ class TurnRunner:
                 step_id=step_id,
             )
         try:
-            response_content = content.decode("utf-8")
-            decision = parse_decision(response_content)
+            response = _decode_model_output(content)
         except Exception:
             turn = await self._record(
                 session,
@@ -196,22 +216,21 @@ class TurnRunner:
             )
 
         step = _StepContext(step_id=step_id, step_index=step_index)
-        if isinstance(decision, RespondDecision):
-            return await self._respond(session, turn, decision, step)
         messages = await self._repository.list_messages(session.id)
-        events = await self._repository.list_events(session.id)
+        events = await list_all_events(self._repository, session.id)
         evidence = _evidence_from_events(events)
         summary = (
-            await self._context_compactor.load(session)
+            await self._context_compactor.load(session, events)
             if self._context_compactor is not None
             else None
         )
-        turn, evidence, stop = await self._call_tool(
+        turn, evidence, stop = await self._continue_model_response(
             session,
             turn,
-            decision,
+            response,
             evidence,
             step,
+            allow_tools=not _is_simple_request(messages, turn.id),
         )
         if stop:
             return turn
@@ -228,7 +247,7 @@ class TurnRunner:
         pending = turn.pending_approval
         if turn.status is not TurnStatus.WAITING_APPROVAL or pending is None:
             raise ValueError("turn is not waiting for approval")
-        events = await self._repository.list_events(session.id)
+        events = await list_all_events(self._repository, session.id)
         matching = _approval_decision(events, pending.tool_call_id)
         if matching is None:
             return await self._fail(
@@ -247,7 +266,7 @@ class TurnRunner:
         messages = await self._repository.list_messages(session.id)
         evidence = _evidence_from_events(events)
         summary = (
-            await self._context_compactor.load(session)
+            await self._context_compactor.load(session, events)
             if self._context_compactor is not None
             else None
         )
@@ -310,13 +329,24 @@ class TurnRunner:
                 *evidence,
                 ToolEvidence(
                     tool_call_id=pending.tool_call_id,
+                    provider_call_id=pending.provider_call_id,
+                    step_id=step_id,
                     tool_name=pending.tool_name,
+                    arguments=dict(matching.payload.get("arguments", {})),
                     arguments_digest=pending.arguments_digest,
                     observation=observation,
                     recorded_at=self._clock(),
                 ),
             )
-            return await self._run_loop(session, running, messages, evidence, summary)
+            return await self._continue_batch_after_approval(
+                session,
+                running,
+                evidence,
+                step_id=step_id,
+                step_index=_step_index(matching),
+                messages=messages,
+                summary=summary,
+            )
 
         if self._tool_runtime is None:
             return await self._fail(
@@ -330,6 +360,7 @@ class TurnRunner:
                 tool_name=str(matching.payload["tool_name"]),
                 arguments=dict(matching.payload["arguments"]),
                 reason=str(matching.payload["reason"]),
+                provider_call_id=pending.provider_call_id,
             )
         except KeyError, TypeError, ValueError, ValidationError:
             return await self._fail(
@@ -354,7 +385,7 @@ class TurnRunner:
                 "TOOL_ARGUMENT_INVALID",
                 "approved tool arguments changed",
             )
-        approved_events = await self._repository.list_events(session.id)
+        approved_events = await list_all_events(self._repository, session.id)
         exhausted = budget_exhaustion(
             running.budget,
             running.budget_usage,
@@ -417,13 +448,60 @@ class TurnRunner:
             *evidence,
             ToolEvidence(
                 tool_call_id=pending.tool_call_id,
+                provider_call_id=pending.provider_call_id,
+                step_id=step_id,
                 tool_name=pending.tool_name,
+                arguments=dict(matching.payload["arguments"]),
                 arguments_digest=pending.arguments_digest,
                 observation=observation,
                 recorded_at=self._clock(),
             ),
         )
-        return await self._run_loop(session, running, messages, evidence, summary)
+        return await self._continue_batch_after_approval(
+            session,
+            running,
+            evidence,
+            step_id=step_id,
+            step_index=_step_index(matching),
+            messages=messages,
+            summary=summary,
+        )
+
+    async def _continue_batch_after_approval(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        evidence: tuple[ToolEvidence, ...],
+        *,
+        step_id: UUID,
+        step_index: int,
+        messages: tuple[Message, ...],
+        summary: ContextSummary | None,
+    ) -> AgentTurn:
+        try:
+            response = await self._load_model_response_for_step(session, step_id)
+        except Exception:
+            return await self._fail(
+                session,
+                turn,
+                "CHECKPOINT_INVALID",
+                "model output batch is unavailable after approval",
+                step_id=step_id,
+            )
+        restored = _evidence_from_events(
+            await list_all_events(self._repository, session.id)
+        )
+        turn, restored, stopped = await self._continue_model_response(
+            session,
+            turn,
+            response,
+            restored,
+            _StepContext(step_id=step_id, step_index=step_index),
+            allow_tools=True,
+        )
+        if stopped:
+            return turn
+        return await self._run_loop(session, turn, messages, restored, summary)
 
     async def _run_loop(
         self,
@@ -437,13 +515,16 @@ class TurnRunner:
             tuple[ToolEvidence, ...],
             evidence,
         )
-        tools = (
+        available_tools = (
             self._tool_runtime.definitions
             if self._tool_runtime is not None and session.mode is SessionMode.PROJECT
             else ()
         )
+        allow_tools = not _is_simple_request(messages, turn.id)
+        if not allow_tools:
+            available_tools = ()
         while True:
-            events = await self._repository.list_events(session.id)
+            events = await list_all_events(self._repository, session.id)
             turn = cast(  # ty: ignore[redundant-cast]  # pyright: ignore[reportUnnecessaryCast]
                 AgentTurn,
                 turn,
@@ -459,6 +540,17 @@ class TurnRunner:
                     "operator_cancelled",
                     step_id=_latest_step_id(events, turn.id),
                 )
+            progress = assess_evidence_progress(
+                events,
+                turn_id=turn.id,
+                limit=turn.budget.no_progress_limit,
+            )
+            gate_active = progress.reached_gate or any(
+                event.type is EventType.PROGRESS_GATE_TRIGGERED
+                and event.turn_id == turn.id
+                for event in events
+            )
+            tools = () if gate_active else available_tools
             active_elapsed = _active_elapsed_seconds(events, turn.id, self._clock())
             turn = turn.model_copy(
                 update={
@@ -482,12 +574,24 @@ class TurnRunner:
                     step_id=_latest_step_id(events, turn.id),
                     budget_kind=exhausted,
                 )
+            capabilities = _provider_capabilities(self._provider)
+            usable_context = capabilities.usable_context_tokens
+            remaining_total_input = (
+                turn.budget.max_total_input_tokens - turn.budget_usage.input_tokens
+            )
             if self._context_compactor is not None:
-                if self._context_compactor.should_compact(
-                    messages,
-                    safe_evidence,
-                    summary,
-                ):
+                probe_request = self._context_pipeline.build_from_events(
+                    session,
+                    events,
+                    tools,
+                    summary=summary,  # pyright: ignore[reportUnknownArgumentType]
+                    max_output_tokens=turn.budget.max_output_tokens,
+                )
+                should_compact = self._context_compactor.should_compact_request(
+                    probe_request,
+                    usable_context_tokens=usable_context,
+                )
+                if should_compact:
                     compaction_payload: dict[str, object] = {
                         "reason": "context_budget",
                         "evidence_count": len(
@@ -557,20 +661,32 @@ class TurnRunner:
                                 "last_event_sequence": checkpoint.last_event_sequence,
                             },
                         )
-            request = self._context_pipeline.build(
-                session,
-                messages,
-                safe_evidence,
-                tools,
-                summary=summary,
-                max_output_tokens=turn.budget.max_output_tokens,
-            )
+            try:
+                assembly = self._context_assembler.build(
+                    session,
+                    events,
+                    tools,
+                    turn_id=turn.id,
+                    capabilities=capabilities,
+                    summary=summary,  # pyright: ignore[reportUnknownArgumentType]
+                    progress_gate=gate_active,
+                    max_output_tokens=turn.budget.max_output_tokens,
+                )
+            except ContextAssemblyError:
+                return await self._fail(
+                    session,
+                    turn,
+                    "BUDGET_EXHAUSTED",
+                    "context cannot fit within the provider window",
+                    step_id=_latest_step_id(events, turn.id),
+                    budget_kind=BudgetKind.INPUT_TOKENS,
+                )
+            request = assembly.request
             if self._context_compactor is not None:
-                remaining_input = turn.budget.max_input_tokens - turn.budget_usage.input_tokens
                 try:
                     self._context_compactor.ensure_request_fits(
                         request,
-                        remaining_input,
+                        usable_context,
                     )
                 except ContextBudgetExhausted:
                     return await self._fail(
@@ -579,8 +695,17 @@ class TurnRunner:
                         "BUDGET_EXHAUSTED",
                         "context exceeds input token budget",
                     )
+            if estimate_request_tokens(request) > remaining_total_input:
+                return await self._fail(
+                    session,
+                    turn,
+                    "BUDGET_EXHAUSTED",
+                    "turn input token budget exhausted",
+                    budget_kind=BudgetKind.INPUT_TOKENS,
+                )
             step, resuming_model = _step_for_iteration(
                 events,
+                turn_id=turn.id,
                 current_step=turn.current_step,
                 id_factory=self._id_factory,
             )
@@ -594,6 +719,35 @@ class TurnRunner:
                         "step_index": step.step_index,
                         "provider": self._provider.name,
                         "model": self._provider.model,
+                        "context_manifest": {
+                            "schema_version": assembly.manifest.schema_version,
+                            "source_event_range": list(
+                                assembly.manifest.source_event_range
+                            ),
+                            "workspace_generation": (
+                                assembly.manifest.workspace_generation
+                            ),
+                            "working_state_version": (
+                                assembly.manifest.working_state_version
+                            ),
+                            "estimated_request_tokens": (
+                                assembly.manifest.estimated_request_tokens
+                            ),
+                            "usable_context_tokens": (
+                                assembly.manifest.usable_context_tokens
+                            ),
+                            "context_window_utilization": (
+                                assembly.manifest.context_window_utilization
+                            ),
+                            "selected_evidence_count": (
+                                assembly.manifest.selected_evidence_count
+                            ),
+                            "omitted_evidence_count": (
+                                assembly.manifest.omitted_evidence_count
+                            ),
+                            "compaction_level": assembly.manifest.compaction_level,
+                            "manifest_hash": assembly.manifest.manifest_hash,
+                        },
                     },
                     step_id=step.step_id,
                 )
@@ -605,10 +759,12 @@ class TurnRunner:
                     step_id=step.step_id,
                 )
             try:
-                response = await self._interruptible(
+                response = normalize_model_response(
+                    await self._interruptible(
                     self._provider.decide(request),
                     turn,
                     events,
+                    )
                 )
             except _TurnInterrupted as exc:
                 if exc.budget_kind is None:
@@ -625,6 +781,16 @@ class TurnRunner:
                     "wall time budget exhausted",
                     step_id=step.step_id,
                     budget_kind=exc.budget_kind,
+                )
+            except ModelProviderError as exc:
+                return await self._fail(
+                    session,
+                    turn,
+                    "MODEL_ERROR",
+                    "model provider failed",
+                    step_id=step.step_id,
+                    failure_kind=exc.kind.value,
+                    provider_status_code=exc.status_code,
                 )
             except Exception:
                 return await self._fail(
@@ -644,7 +810,7 @@ class TurnRunner:
             model_output_artifact_id: UUID | None = None
             model_output_sha256: str | None = None
             if self._artifact_store is not None:
-                content = response.content.encode("utf-8")
+                content = response.model_dump_json().encode("utf-8")
                 expected_sha256 = hashlib.sha256(content).hexdigest()
                 try:
                     artifact = await self._artifact_store.put(
@@ -699,6 +865,10 @@ class TurnRunner:
                         else None
                     ),
                     "model_output_sha256": model_output_sha256,
+                    "finish_reason": response.finish_reason,
+                    "tool_call_count": len(response.tool_calls),
+                    "primary_failure_kind": response.primary_failure_kind,
+                    "primary_status_code": response.primary_status_code,
                 },
                 step_id=step.step_id,
             )
@@ -706,7 +876,7 @@ class TurnRunner:
                 turn.budget,
                 turn.budget_usage,
                 active_elapsed_seconds=_active_elapsed_seconds(
-                    await self._repository.list_events(session.id),
+                    await list_all_events(self._repository, session.id),
                     turn.id,
                     self._clock(),
                 ),
@@ -720,30 +890,6 @@ class TurnRunner:
                     step_id=step.step_id,
                     budget_kind=exhausted,
                 )
-            try:
-                decision = parse_decision(response.content)
-            except ValidationError, ValueError:
-                turn = await self._record(
-                    session,
-                    turn,
-                    EventType.DECISION_REJECTED,
-                    {
-                        "error_code": "ACTION_INVALID",
-                        "message": "model output is not a valid decision",
-                    },
-                    step_id=step.step_id,
-                )
-                return await self._fail(
-                    session,
-                    turn,
-                    "ACTION_INVALID",
-                    "invalid model decision",
-                    step_id=step.step_id,
-                )
-
-            if isinstance(decision, RespondDecision):
-                return await self._respond(session, turn, decision, step)
-
             if self._is_cancelled(turn.id):
                 return await self._cancel(
                     session,
@@ -751,15 +897,200 @@ class TurnRunner:
                     "operator_cancelled",
                     step_id=step.step_id,
                 )
-            turn, safe_evidence, waiting = await self._call_tool(
+            turn, safe_evidence, stopped = await self._continue_model_response(
                 session,
                 turn,
-                decision,
+                response,
                 safe_evidence,
                 step,
+                allow_tools=allow_tools,
+                progress_gate_active=gate_active,
             )
-            if waiting:
+            if stopped:
                 return turn
+            updated_events = await list_all_events(self._repository, session.id)
+            updated_progress = assess_evidence_progress(
+                updated_events,
+                turn_id=turn.id,
+                limit=turn.budget.no_progress_limit,
+            )
+            if updated_progress.reached_gate and not any(
+                event.type is EventType.PROGRESS_GATE_TRIGGERED
+                and event.turn_id == turn.id
+                for event in updated_events
+            ):
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.PROGRESS_GATE_TRIGGERED,
+                    {
+                        "no_novelty_streak": updated_progress.no_novelty_streak,
+                        "step_id": str(step.step_id),
+                        "latest_novelty": (
+                            updated_progress.latest_novelty.model_dump(mode="json")
+                        ),
+                    },
+                    step_id=step.step_id,
+                )
+
+    async def _continue_model_response(
+        self,
+        session: AgentSession,
+        turn: AgentTurn,
+        response: ModelResponse,
+        evidence: tuple[ToolEvidence, ...],
+        step: _StepContext,
+        *,
+        allow_tools: bool,
+        progress_gate_active: bool = False,
+    ) -> tuple[AgentTurn, tuple[ToolEvidence, ...], bool]:
+        if response.tool_calls:
+            if progress_gate_active:
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.DECISION_REJECTED,
+                    {
+                        "error_code": "NO_PROGRESS",
+                        "message": (
+                            "progress gate is active; tool calls are unavailable until "
+                            "the turn ends"
+                        ),
+                    },
+                    step_id=step.step_id,
+                )
+                return (
+                    await self._fail(
+                        session,
+                        turn,
+                        "NO_PROGRESS",
+                        "model continued tool exploration after the progress gate",
+                        step_id=step.step_id,
+                    ),
+                    evidence,
+                    True,
+                )
+            if not allow_tools:
+                content = response.text.strip()
+                if content:
+                    completed = await self._respond(
+                        session,
+                        turn,
+                        RespondDecision(content=content),
+                        step,
+                    )
+                    return completed, evidence, True
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.DECISION_REJECTED,
+                    {
+                        "error_code": "TOOL_DENIED",
+                        "message": "tools are unavailable for this simple request",
+                    },
+                    step_id=step.step_id,
+                )
+                return (
+                    await self._fail(
+                        session,
+                        turn,
+                        "TOOL_DENIED",
+                        "tools are unavailable for this simple request",
+                        step_id=step.step_id,
+                    ),
+                    evidence,
+                    True,
+                )
+            events = await list_all_events(self._repository, session.id)
+            observed_provider_calls = _observed_provider_call_ids(
+                events,
+                step_id=step.step_id,
+            )
+            for call in response.tool_calls:
+                if call.provider_call_id in observed_provider_calls:
+                    continue
+                decision = CallToolDecision(
+                    tool_name=call.tool_name,
+                    arguments=call.arguments,
+                    reason=f"Model requested {call.tool_name}",
+                    provider_call_id=call.provider_call_id,
+                )
+                turn, evidence, stopped = await self._call_tool(
+                    session,
+                    turn,
+                    decision,
+                    evidence,
+                    step,
+                )
+                if stopped:
+                    return turn, evidence, True
+            return turn, evidence, False
+        content = response.text.strip()
+        if not content:
+            turn = await self._record(
+                session,
+                turn,
+                EventType.DECISION_REJECTED,
+                {
+                    "error_code": "ACTION_INVALID",
+                    "message": "model response contained no text or tool calls",
+                },
+                step_id=step.step_id,
+            )
+            return (
+                await self._fail(
+                    session,
+                    turn,
+                    "ACTION_INVALID",
+                    "model response contained no content",
+                    step_id=step.step_id,
+                ),
+                evidence,
+                True,
+            )
+        completed = await self._respond(
+            session,
+            turn,
+            RespondDecision(content=content),
+            step,
+        )
+        return completed, evidence, True
+
+    async def _load_model_response_for_step(
+        self,
+        session: AgentSession,
+        step_id: UUID,
+    ) -> ModelResponse:
+        if self._artifact_store is None:
+            raise ValueError("model output artifact store is unavailable")
+        events = await list_all_events(self._repository, session.id)
+        response_event = next(
+            (
+                event
+                for event in reversed(events)
+                if event.step_id == step_id
+                and event.type is EventType.MODEL_RESPONDED
+            ),
+            None,
+        )
+        if response_event is None:
+            raise ValueError("model response event is unavailable")
+        artifact_value = response_event.payload.get("model_output_artifact_id")
+        if not isinstance(artifact_value, str):
+            raise ValueError("model output artifact reference is unavailable")
+        artifact_id = UUID(artifact_value)
+        artifact = next(
+            (
+                item
+                for item in await self._artifact_store.list(session.id)
+                if item.artifact_id == artifact_id
+                and item.kind is ArtifactKind.MODEL_OUTPUT
+            ),
+            None,
+        )
+        if artifact is None:
+            raise ValueError("model output artifact is unavailable")
+        return _decode_model_output(await self._artifact_store.get(artifact))
 
     async def _call_tool(
         self,
@@ -769,20 +1100,69 @@ class TurnRunner:
         evidence: tuple[ToolEvidence, ...],
         step: _StepContext,
     ) -> tuple[AgentTurn, tuple[ToolEvidence, ...], bool]:
+        tool_call_id = self._id_factory()
         if self._tool_runtime is None or session.mode is not SessionMode.PROJECT:
+            digest = arguments_digest(decision.arguments)
             turn = await self._record(
                 session,
                 turn,
-                EventType.DECISION_REJECTED,
+                EventType.DECISION_RECORDED,
                 {
-                    "error_code": "TOOL_DENIED",
+                    "decision_type": decision.type,
+                    "tool_call_id": str(tool_call_id),
+                    "provider_call_id": decision.provider_call_id,
                     "tool_name": decision.tool_name,
-                    "message": "chat sessions cannot use repository tools",
+                    "arguments_digest": digest,
+                    "arguments": decision.arguments,
+                    "arguments_preview": {},
+                    "reason": decision.reason,
                 },
                 step_id=step.step_id,
             )
-            return turn, evidence, False
-        tool_call_id = self._id_factory()
+            turn = await self._record(
+                session,
+                turn,
+                EventType.POLICY_DECIDED,
+                {
+                    "tool_call_id": str(tool_call_id),
+                    "tool_name": decision.tool_name,
+                    "tool_risk": "READ",
+                    "decision": "DENY",
+                    "reason_code": "TOOL_DENIED",
+                },
+                step_id=step.step_id,
+            )
+            observation = Observation(
+                status=ToolCallStatus.DENIED,
+                summary="chat sessions cannot use repository tools",
+                error_code=ErrorCode.TOOL_DENIED,
+            )
+            turn = await self._record_observation(
+                session,
+                turn,
+                tool_call_id,
+                decision.tool_name,
+                digest,
+                observation,
+                step.step_id,
+            )
+            return (
+                turn,
+                (
+                    *evidence,
+                    ToolEvidence(
+                        tool_call_id=tool_call_id,
+                        provider_call_id=decision.provider_call_id,
+                        step_id=step.step_id,
+                        tool_name=decision.tool_name,
+                        arguments=decision.arguments,
+                        arguments_digest=digest,
+                        observation=observation,
+                        recorded_at=self._clock(),
+                    ),
+                ),
+                False,
+            )
         scope = ToolExecutionScope(
             session_id=session.id,
             turn_id=turn.id,
@@ -804,6 +1184,7 @@ class TurnRunner:
                 "arguments": decision.arguments,
                 "arguments_preview": prepared.arguments_preview,
                 "reason": decision.reason,
+                "provider_call_id": decision.provider_call_id,
             },
             step_id=step.step_id,
         )
@@ -824,12 +1205,65 @@ class TurnRunner:
             },
             step_id=step.step_id,
         )
+        current_events = await list_all_events(self._repository, session.id)
+        workspace_generation = EvidenceLedger.from_events(
+            current_events
+        ).workspace_generation
+        reusable = find_reusable_evidence(
+            current_events,
+            tool_name=decision.tool_name,
+            arguments=prepared.arguments,
+            workspace_generation=workspace_generation,
+        )
+        if reusable is not None:
+            turn = await self._record(
+                session,
+                turn,
+                EventType.TOOL_INTENT_DEDUPLICATED,
+                {
+                    "tool_call_id": str(tool_call_id),
+                    "tool_name": decision.tool_name,
+                    "intent_key": reusable.intent.intent_key,
+                    "existing_evidence_id": str(reusable.evidence_id),
+                    "workspace_generation": workspace_generation,
+                },
+                step_id=step.step_id,
+            )
+            observation = _duplicate_observation(reusable)
+            turn = await self._record_tool_result(
+                session,
+                turn,
+                tool_call_id,
+                decision.tool_name,
+                prepared.arguments_digest,
+                observation,
+                step.step_id,
+                terminal_type=EventType.TOOL_FINISHED,
+            )
+            return (
+                turn,
+                (
+                    *evidence,
+                    ToolEvidence(
+                        tool_call_id=tool_call_id,
+                        provider_call_id=decision.provider_call_id,
+                        step_id=step.step_id,
+                        tool_name=decision.tool_name,
+                        arguments=decision.arguments,
+                        arguments_digest=prepared.arguments_digest,
+                        observation=observation,
+                        recorded_at=self._clock(),
+                    ),
+                ),
+                False,
+            )
         if prepared.decision is not PolicyDecision.ALLOW:
             if prepared.decision is PolicyDecision.ASK:
                 approval_id = self._id_factory()
                 pending = PendingApproval(
                     approval_id=approval_id,
                     tool_call_id=tool_call_id,
+                    provider_call_id=decision.provider_call_id,
                     tool_name=decision.tool_name,
                     arguments_digest=prepared.arguments_digest,
                     arguments_preview=prepared.arguments_preview,
@@ -854,6 +1288,7 @@ class TurnRunner:
                         "arguments_digest": prepared.arguments_digest,
                         "arguments_preview": prepared.arguments_preview,
                         "reason": decision.reason,
+                        "provider_call_id": decision.provider_call_id,
                     },
                     step_id=step.step_id,
                 )
@@ -902,7 +1337,10 @@ class TurnRunner:
                     *evidence,
                     ToolEvidence(
                         tool_call_id=tool_call_id,
+                        provider_call_id=decision.provider_call_id,
+                        step_id=step.step_id,
                         tool_name=decision.tool_name,
+                        arguments=decision.arguments,
                         arguments_digest=prepared.arguments_digest,
                         observation=observation,
                         recorded_at=self._clock(),
@@ -911,7 +1349,7 @@ class TurnRunner:
                 False,
             )
 
-        tool_events = await self._repository.list_events(session.id)
+        tool_events = await list_all_events(self._repository, session.id)
         exhausted = budget_exhaustion(
             turn.budget,
             turn.budget_usage,
@@ -1067,7 +1505,10 @@ class TurnRunner:
                 )
         item = ToolEvidence(
             tool_call_id=tool_call_id,
+            provider_call_id=decision.provider_call_id,
+            step_id=step.step_id,
             tool_name=decision.tool_name,
+            arguments=decision.arguments,
             arguments_digest=prepared.arguments_digest,
             observation=observation,
             recorded_at=self._clock(),
@@ -1192,7 +1633,7 @@ class TurnRunner:
             ToolCallStatus.SUCCEEDED,
             ToolCallStatus.FAILED,
             ToolCallStatus.UNCERTAIN,
-        }:
+        } and observation.structured_data.get("status") != "DUPLICATE_REUSED":
             turn = turn.model_copy(
                 update={
                     "budget_usage": turn.budget_usage.model_copy(
@@ -1255,19 +1696,6 @@ class TurnRunner:
             observation,
             step_id,
         )
-        progress = assess_no_progress(
-            await self._repository.list_events(session.id),
-            turn_id=turn.id,
-            limit=turn.budget.no_progress_limit,
-        )
-        if progress.reached_limit:
-            return await self._fail(
-                session,
-                turn,
-                "NO_PROGRESS",
-                "repeated tool call produced no new evidence",
-                step_id=step_id,
-            )
         if self._checkpoint_store is not None:
             checkpoint = TurnCheckpoint(
                 checkpoint_id=self._id_factory(),
@@ -1384,6 +1812,8 @@ class TurnRunner:
         *,
         step_id: UUID | None = None,
         budget_kind: BudgetKind | None = None,
+        failure_kind: str | None = None,
+        provider_status_code: int | None = None,
     ) -> AgentTurn:
         current_session = await self._require_session(session.id)
         now = self._clock()
@@ -1417,6 +1847,16 @@ class TurnRunner:
                 **(
                     {"budget_kind": budget_kind.value}
                     if budget_kind is not None
+                    else {}
+                ),
+                **(
+                    {"failure_kind": failure_kind}
+                    if failure_kind is not None
+                    else {}
+                ),
+                **(
+                    {"status_code": provider_status_code}
+                    if provider_status_code is not None
                     else {}
                 ),
             },
@@ -1485,16 +1925,44 @@ class TurnRunner:
 
 def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidence, ...]:
     evidence: list[ToolEvidence] = []
+    decisions: dict[str, SessionEvent] = {}
+    for event in events:
+        if event.type is not EventType.DECISION_RECORDED:
+            continue
+        tool_call_id = event.payload.get("tool_call_id")
+        if isinstance(tool_call_id, str):
+            decisions[tool_call_id] = event
     for event in events:
         if event.type is not EventType.OBSERVATION_RECORDED:
             continue
         payload = event.payload
         try:
             observation = Observation.model_validate(payload["observation"])
+            tool_call_id = str(payload["tool_call_id"])
+            decision = decisions.get(tool_call_id)
+            provider_call_id = (
+                decision.payload.get("provider_call_id")
+                if decision is not None
+                else None
+            )
+            arguments = (
+                decision.payload.get("arguments")
+                if decision is not None
+                else None
+            )
             evidence.append(
                 ToolEvidence(
-                    tool_call_id=UUID(str(payload["tool_call_id"])),
+                    tool_call_id=UUID(tool_call_id),
+                    provider_call_id=(
+                        provider_call_id if isinstance(provider_call_id, str) else None
+                    ),
+                    step_id=event.step_id,
                     tool_name=str(payload["tool_name"]),
+                    arguments=(
+                        dict(cast(dict[str, Any], arguments))
+                        if isinstance(arguments, dict)
+                        else {}
+                    ),
                     arguments_digest=str(payload["arguments_digest"]),
                     observation=observation,
                     recorded_at=event.created_at,
@@ -1503,6 +1971,82 @@ def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidenc
         except KeyError, ValueError, ValidationError:
             continue
     return tuple(evidence)
+
+
+def _duplicate_observation(reusable: ReusableEvidence) -> Observation:
+    return Observation(
+        status=ToolCallStatus.SUCCEEDED,
+        summary="相同 Tool Intent 已执行且 Workspace 未变化，已复用现有 Evidence",
+        structured_data={
+            "status": "DUPLICATE_REUSED",
+            "existing_evidence_id": str(reusable.evidence_id),
+            "intent_key": reusable.intent.intent_key,
+            "reused_summary": reusable.summary,
+            "key_facts": list(reusable.key_facts),
+            "file_refs": list(reusable.file_refs),
+            "result_fingerprint": reusable.result_fingerprint,
+        },
+        artifact_refs=reusable.artifact_refs,
+        made_progress=False,
+    )
+
+
+def _provider_capabilities(provider: ModelProvider) -> ProviderCapabilities:
+    value = getattr(provider, "capabilities", None)
+    return value if isinstance(value, ProviderCapabilities) else ProviderCapabilities()
+
+
+def _decode_model_output(content: bytes) -> ModelResponse:
+    raw = content.decode("utf-8")
+    try:
+        return normalize_model_response(ModelResponse.model_validate_json(raw))
+    except (ValidationError, ValueError):
+        return normalize_model_response(
+            ModelResponse(
+                content=raw,
+                input_tokens=0,
+                output_tokens=0,
+            )
+        )
+
+
+def _is_simple_request(messages: tuple[Message, ...], turn_id: UUID) -> bool:
+    content = next(
+        (
+            message.content
+            for message in reversed(messages)
+            if message.role.value == "USER" and message.turn_id == turn_id
+        ),
+        None,
+    )
+    if not content:
+        return False
+    normalized = " ".join(content.strip().split())
+    return len(normalized) <= 40 and bool(_SIMPLE_REQUEST_PATTERN.fullmatch(normalized))
+
+
+def _observed_provider_call_ids(
+    events: tuple[SessionEvent, ...],
+    *,
+    step_id: UUID,
+) -> set[str]:
+    provider_by_internal: dict[str, str] = {}
+    observed_internal: set[str] = set()
+    for event in events:
+        tool_call_id = event.payload.get("tool_call_id")
+        if event.step_id != step_id or not isinstance(tool_call_id, str):
+            continue
+        if event.type is EventType.DECISION_RECORDED:
+            provider_call_id = event.payload.get("provider_call_id")
+            if isinstance(provider_call_id, str):
+                provider_by_internal[tool_call_id] = provider_call_id
+        elif event.type is EventType.OBSERVATION_RECORDED:
+            observed_internal.add(tool_call_id)
+    return {
+        provider_by_internal[internal_id]
+        for internal_id in observed_internal
+        if internal_id in provider_by_internal
+    }
 
 
 def _approval_decision(
@@ -1539,6 +2083,8 @@ def _tool_was_started(events: tuple[SessionEvent, ...], tool_call_id: UUID) -> b
 
 def _unanswered_model_request(
     events: tuple[SessionEvent, ...],
+    *,
+    turn_id: UUID,
 ) -> SessionEvent | None:
     answered = {
         event.step_id
@@ -1550,7 +2096,8 @@ def _unanswered_model_request(
         (
             event
             for event in reversed(events)
-            if event.type is EventType.MODEL_REQUESTED
+            if event.turn_id == turn_id
+            and event.type is EventType.MODEL_REQUESTED
             and event.step_id is not None
             and event.step_id not in answered
         ),
@@ -1561,10 +2108,11 @@ def _unanswered_model_request(
 def _step_for_iteration(
     events: tuple[SessionEvent, ...],
     *,
+    turn_id: UUID,
     current_step: int,
     id_factory: Callable[[], UUID],
 ) -> tuple[_StepContext, bool]:
-    pending_request = _unanswered_model_request(events)
+    pending_request = _unanswered_model_request(events, turn_id=turn_id)
     if pending_request is not None and pending_request.step_id is not None:
         return (
             _StepContext(

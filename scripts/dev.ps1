@@ -166,6 +166,51 @@ function New-StateEntry {
     }
 }
 
+function ConvertTo-CmdArgument {
+    param([AllowEmptyString()][string]$Value)
+
+    if ($Value -match '[\s"&|<>^]') {
+        return '"' + ($Value -replace '"', '""') + '"'
+    }
+    return $Value
+}
+
+function Start-DetachedProcess {
+    param(
+        [string]$FilePath,
+        [string[]]$ArgumentList,
+        [string]$WorkingDirectory,
+        [string]$StandardOutputPath,
+        [string]$StandardErrorPath
+    )
+
+    $quotedArguments = @(
+        foreach ($argument in $ArgumentList) {
+            ConvertTo-CmdArgument $argument
+        }
+    ) -join " "
+    $command = (
+        '"{0}" {1} < NUL > "{2}" 2> "{3}"' -f
+        $FilePath,
+        $quotedArguments,
+        $StandardOutputPath,
+        $StandardErrorPath
+    )
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $env:ComSpec
+    $startInfo.WorkingDirectory = $WorkingDirectory
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardInput = $true
+    $startInfo.Arguments = '/d /s /c "{0}"' -f $command
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    if ($null -eq $process) {
+        throw "Could not start detached process '$FilePath'."
+    }
+    $process.StandardInput.Close()
+    return $process
+}
+
 function Stop-ManagedProcess {
     param([object]$Entry, [string]$Name)
 
@@ -326,17 +371,15 @@ function Invoke-Start {
     if (-not (Test-ManagedProcess $state.backend)) {
         $backendStdout = Join-Path $logDirectory "backend.out.log"
         $backendStderr = Join-Path $logDirectory "backend.err.log"
-        $startedBackendProcess = Start-Process `
+        $startedBackendProcess = Start-DetachedProcess `
             -FilePath $python `
             -ArgumentList @(
                 "-m", "uvicorn", "codeturn.composition:create_api_app",
                 "--factory", "--host", "127.0.0.1", "--port", [string]$ApiPort
             ) `
             -WorkingDirectory $repoRoot `
-            -WindowStyle Hidden `
-            -RedirectStandardOutput $backendStdout `
-            -RedirectStandardError $backendStderr `
-            -PassThru
+            -StandardOutputPath $backendStdout `
+            -StandardErrorPath $backendStderr
         $state.backend = New-StateEntry $startedBackendProcess
         $state.api_url = $apiBase
         Save-State $state
@@ -358,7 +401,7 @@ function Invoke-Start {
         $env:VITE_API_TARGET = $apiBase
         $webStdout = Join-Path $logDirectory "web.out.log"
         $webStderr = Join-Path $logDirectory "web.err.log"
-        $startedWebProcess = Start-Process `
+        $startedWebProcess = Start-DetachedProcess `
             -FilePath $pnpmCommand.Source `
             -ArgumentList @(
                 "--dir", (Join-Path $repoRoot "web"),
@@ -366,10 +409,8 @@ function Invoke-Start {
                 "--strictPort"
             ) `
             -WorkingDirectory (Join-Path $repoRoot "web") `
-            -WindowStyle Hidden `
-            -RedirectStandardOutput $webStdout `
-            -RedirectStandardError $webStderr `
-            -PassThru
+            -StandardOutputPath $webStdout `
+            -StandardErrorPath $webStderr
     }
 
     Wait-Http `

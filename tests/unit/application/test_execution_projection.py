@@ -188,3 +188,25 @@ def test_execution_plan_marks_no_progress_step_and_failure() -> None:
     assert plan.steps[0].progress_status == "EVIDENCE"
     assert plan.steps[1].progress_status == "NO_PROGRESS"
     assert plan.steps[1].no_progress_streak == 2
+
+
+def test_step_projection_includes_multiple_tool_calls() -> None:
+    step_id = STEP_IDS[0]
+    events = (
+        event(1, EventType.MODEL_REQUESTED, step_id=step_id, payload={"step_index": 1}),
+        event(2, EventType.MODEL_RESPONDED, step_id=step_id),
+        *tool_events(3, step_id, TOOL_CALL_IDS[0]),
+        *tool_events(8, step_id, TOOL_CALL_IDS[1]),
+    )
+
+    plan = project_execution_plan(
+        events,
+        turn_id=TURN_ID,
+        turn_status=TurnStatus.RUNNING,
+        last_event_sequence=12,
+        no_progress_limit=3,
+    )
+
+    step = plan.steps[0]
+    assert [tool.tool_call_id for tool in step.tools] == list(TOOL_CALL_IDS)
+    assert step.tool == step.tools[0]

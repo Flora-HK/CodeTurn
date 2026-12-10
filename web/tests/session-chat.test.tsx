@@ -96,4 +96,47 @@ describe('ChatStream', () => {
     expect(screen.getByText('TURN_STARTED')).toBeVisible()
     expect(screen.getByText('TURN_COMPLETED')).toBeVisible()
   })
+
+  it('renders assistant Markdown without raw HTML or remote images', () => {
+    const markdownSession: SessionDetailResponse = {
+      ...session,
+      messages: [
+        session.messages[0]!,
+        {
+          ...session.messages[1]!,
+          content: [
+            '## Repository',
+            '',
+            '- runtime',
+            '- adapters',
+            '',
+            '| Area | Files |',
+            '| --- | ---: |',
+            '| Runtime | 12 |',
+            '',
+            '```python',
+            'print("hello")',
+            '```',
+            '',
+            '[Docs](https://example.com/docs)',
+            '',
+            '<script>alert("unsafe")</script>',
+            '![tracking](https://example.com/pixel.png)',
+          ].join('\n'),
+        },
+      ],
+    }
+
+    render(<ChatStream session={markdownSession} events={events} />)
+
+    expect(screen.getByRole('heading', { name: 'Repository', level: 2 })).toBeVisible()
+    expect(screen.getByRole('table')).toBeVisible()
+    expect(screen.getByText('print("hello")')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute(
+      'target',
+      '_blank',
+    )
+    expect(document.querySelector('script')).not.toBeInTheDocument()
+    expect(document.querySelector('img')).not.toBeInTheDocument()
+  })
 })

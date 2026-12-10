@@ -1,0 +1,222 @@
+# 实现证据
+
+> 本页只汇总可检查结果，不把测试数量当作智能能力或生产稳定性证明。
+
+## 当前基线
+
+2026-12-09 本地实际运行：
+
+```text
+Ruff / ty / Pyright / import-linter: passed
+Unit + Contract + Component: 180 passed, 1 skipped in 32.10s
+Integration: 37 passed in 228.88s
+Alembic check: No new upgrade operations detected
+git diff --check: passed
+Web lint / test / build: passed, 35 tests
+Web E2E: 21 passed, 3 skipped
+```
+
+跳过项为 Windows 当前用户无法创建符号链接。
+
+## B01 真实 OS 强杀恢复
+
+2026-12-09 在真实 PostgreSQL 和隔离 Git Workspace 上实际运行：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/integration/api/test_process_crash_recovery.py -q -m integration --log-cli-level=INFO
+```
+
+结果：`8 passed in 108.17s`。每个被测试的恢复进程由独立 Python/Uvicorn 子进程启动，
+父测试进程调用 OS 强杀。记录的 8 个强杀场景退出码均为 `1`。
+
+覆盖证据：
+
+- 模型请求已持久化、Provider 未返回：新进程复用原 Step，`MODEL_REQUESTED` 总数保持 1。
+- Tool 已产生副作用但无 Observation：恢复为 `TOOL_RESULT_UNCERTAIN`，副作用计数保持 1。
+- `TOOL_FINISHED` 已写入但 Observation 未写入：同样 fail closed，不自动重放。
+- Observation 和 `CHECKPOINT_SAVED` 已完成：复用 Observation 和 Checkpoint，不再次执行 Tool。
+- Artifact 文件写入但事件未写入：孤儿 Artifact 不构成成功，原 Step 重试。
+- 已引用 Artifact 被破坏：恢复返回 `CHECKPOINT_INVALID`，不调用 Provider。
+- 未知 Tool：保持 `TOOL_NOT_FOUND`，没有 `TOOL_STARTED` 或 Handler 执行。
+- 租约未过期时不能恢复；过期后两个恢复进程竞争，只产生一个 `TURN_RESUMED` 和一个终态。
+- 终态 Turn 再次启动恢复进程不增加 Event。
+
+测试入口：
+
+- `tests/integration/api/test_process_crash_recovery.py`
+- `tests/integration/support/crash_harness.py`
+- `tests/integration/support/crash_worker.py`
+
+边界：Provider 使用确定性脚本，不使用真实模型；本矩阵证明恢复和副作用一致性，不证明模型
+任务能力或 Docker 容器编排器崩溃恢复。
+
+## Native Function Calling
+
+2026-12-09 实际验证：
+
+- `ModelRequest` 携带严格 Tool JSON Schema；OpenAI 兼容响应解析 `message.tool_calls`。
+- assistant Tool Call 与 Tool Result 通过 Provider Call ID 配对。
+- 一个响应可执行多个 Tool Call，并生成同 Step 的多项 Decision/Policy/Observation。
+- 同一响应的多个审批暂停后可继续原批次，不会提前请求下一次模型。
+- Context 从 Event 时间线重建 `user → assistant(tool_calls) → tool(result)` 消息。
+- 旧 `codeturn-v1` JSON Decision Artifact 可恢复为新内容块。
+- Provider 失败 Event 保存 `failure_kind` 和安全 HTTP `status_code`。
+- `list_files` 默认一层；新增 `glob` 和 `repository_overview` 限制仓库结构输出。
+- 纯问候、致谢和确认类消息不发送 Tool Schema，模型必须直接回答。
+- 压缩触发使用真实 `ModelRequest` 和 Turn 剩余输入预算，并在摘要后剔除范围内旧 Event。
+- Fallback 响应保存主模型失败类别和状态码，避免降级掩盖根因。
+- 普通文本响应不再强制 JSON mode；缺失 `tool_calls` 按无调用的空列表处理。
+
+主要测试：
+
+- `tests/unit/domain/test_model_protocol.py`
+- `tests/unit/adapters/model/test_openai_native_tools.py`
+- `tests/component/application/test_project_tool_turns.py`
+- `tests/component/application/test_approval_turn.py`
+- `tests/component/runtime/test_native_tool_context.py`
+- `tests/component/runtime/test_file_tool_scope.py`
+
+真实 Provider Smoke：
+
+- 绑定 `repairpilot` 后发送“你好”。
+- Turn `COMPLETED`。
+- 1 次 `MODEL_REQUESTED`、0 次 `TOOL_STARTED`、0 次 Fallback。
+- 返回正常中文问候。
+
+边界：单个真实问候 Smoke 只证明当前 Provider 的基础文本路径，不证明复杂 Coding 任务质量。
+
+## Markdown Message Rendering
+
+- Assistant Message 使用 `react-markdown + remark-gfm` 渲染。
+- 支持标题、列表、引用、代码块、表格和外部链接。
+- User Message 继续保持纯文本。
+- 原始 HTML 被忽略，远程图片被禁用，外部链接使用新标签页和 `noopener`。
+- 测试覆盖 Markdown 结构、外部链接、原始 `<script>` 和远程图片阻断。
+
+## T01 请求链与复现
+
+证据：
+
+- `.\scripts\reproduce.ps1` 支持 Check、Dependencies、Smoke 和 Baseline。
+- API → Session → Turn → Tool Loop → Event/SSE 使用真实 PostgreSQL 和隔离 Workspace。
+- 同一 Turn 完成 3 个 Model Step、2 个只读 Tool Call，并以 `TURN_COMPLETED` 收口。
+- Event sequence 连续递增，Session/Turn/Step 关联稳定。
+
+主要测试：
+
+- `tests/integration/api/test_t01_request_path.py`
+- `tests/integration/tooling/test_reproduce_entrypoint.py`
+
+边界：使用 Scripted/Demo Provider，不证明真实模型任务能力。
+
+## T02 模型调用可靠性
+
+证据：
+
+- 429、5xx、超时、连接错误和非法响应进入有界指数退避。
+- 认证、普通 4xx 和未知异常立即失败。
+- 重试和 Fallback 不重放已执行 Tool。
+- Fallback 可确定性返回原生文本，或关闭后稳定返回 `MODEL_ERROR`。
+- Metrics 记录请求、尝试、失败类别、重试、Fallback、Token、成本和 P50/P95。
+
+主要测试：
+
+- `tests/unit/adapters/model/test_resilient_provider.py`
+- `tests/unit/adapters/model/test_openai_compatible.py`
+- `tests/component/application/test_reliable_model_step.py`
+- `tests/integration/api/test_model_reliability.py`
+
+边界：延迟样本使用注入时钟，不代表真实网络或模型性能。
+
+## T03 Metrics 与 Tracing
+
+证据：
+
+- `X-Trace-ID` 从 HTTP 贯穿 Session、Turn、Model、Tool 和持久 Event。
+- `/observability/metrics` 与 `/observability/traces/{trace_id}` 可查询。
+- 故障注入可从失败指标定位到同一 trace 的 `TURN_FAILED`。
+- 公开 Trace 不包含 Prompt、模型正文、密钥或宿主路径。
+
+主要测试：
+
+- `tests/unit/observability/test_event_metrics.py`
+- `tests/integration/api/test_observability.py`
+
+边界：
+
+- HTTP 指标为进程内窗口。
+- Metrics/Trace 当前需要读取数据库 Event，尚未接入 Prometheus/OTel。
+- 已发现取消审批的 Turn 仍可能被统计为 pending，需要后续修正。
+
+## T04 Step、预算和恢复
+
+证据：
+
+- Model、Decision、Policy、Approval、Tool、Observation 和终态共享 `step_id`。
+- 原始模型响应保存为 `MODEL_OUTPUT` Artifact，Event 只保存引用和 SHA-256。
+- Artifact 缺失、不可读或哈希不一致时使用 `CHECKPOINT_INVALID`。
+- Execution Plan 从 Event 稳定重放，不保存可变计划实体。
+- Step、Tool、费用、墙钟和无进展限制均有独立失败路径。
+- `TOOL_STARTED` 无终态时不自动重放。
+- 模型在途中断可复用原 Step 重发。
+- 两个逻辑恢复竞争者只有一个可以继续。
+
+主要测试：
+
+- `tests/component/application/test_model_output_artifact.py`
+- `tests/component/application/test_turn_limits.py`
+- `tests/component/application/test_recovery_flow.py`
+- `tests/unit/domain/test_recovery_assessment.py`
+- `tests/integration/api/test_restart_recovery.py`
+
+边界：历史 T04 重启测试在同一 Python 进程内重建应用；真实 OS 强杀证据见 B01。
+
+## T05 Repository RAG
+
+实现：
+
+- 安全 Workspace 扫描和 Repository Map。
+- Python AST、Tree-sitter、Markdown 结构切分。
+- BM25F、Jina code embedding、multilingual-e5-large、RRF。
+- BGE Reranker、文件/行级引用、无结果门限。
+- `search_repository` 复用 Tool Policy、预算、取消、Artifact 和 Context。
+- Repository Index/Search Event、Metrics、Trace 和公开投影。
+
+固定评测：
+
+```text
+60 cases
+B3 Recall@10: 0.836364
+B3 MRR@10: 0.643074
+B3 NDCG@10: 0.682576
+Citation correctness: 100%
+Forbidden path leaks: 0
+No-result forgery: 0
+Deterministic replay: 100%
+```
+
+边界：
+
+- 主要语料是当前仓库和固定 Fixture，不代表大型异构仓库。
+- Rerank 查询成本明显高于普通关键词搜索。
+- 本轮文档整理未重跑 B0–B3。
+
+## Evaluation
+
+现有报告：
+
+- Mock v1：20 个任务，B0/B1/B2 各 `20/20` 完成，使用真实 Docker Sandbox。
+- Real Model：DeepSeek Flash 完成 1 个修复任务，5 次模型调用、4 次工具调用。
+- T05 Retrieval：60 条固定查询，B3 达到当前门槛。
+
+这些结果分别证明工程管线、单次真实模型路径和固定检索质量，不证明普遍 Coding Agent
+成功率、生产 SLA 或跨仓库泛化能力。
+
+## 证据规则
+
+- 只有实际运行成功的命令才能写成通过。
+- Mock、Fixture、真实模型和生产结果必须分开。
+- 没有基线不写提升百分比。
+- Port、计划、设计稿和未来工作不能替代实际能力。
+- 任何 `PARTIAL` 或 `NOT MET` 都必须在当前状态中明确保留。
+

@@ -148,8 +148,10 @@ def test_model_response_content_is_persisted_as_referenced_artifact() -> None:
         ]
         assert len(stored) == 1
         artifact, content = stored[0]
-        assert content.decode("utf-8") == raw
-        assert artifact.sha256 == hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        payload = json.loads(content)
+        assert payload["blocks"] == [{"type": "text", "text": "durable answer"}]
+        assert payload["content"] == "durable answer"
+        assert artifact.sha256 == hashlib.sha256(content).hexdigest()
 
         events = await service.list_events(session.id)
         response = next(

@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections.abc import Callable
 from datetime import datetime
@@ -11,6 +12,7 @@ from codeturn.domain.context import (
     EvidenceFacts,
     SemanticContextSummary,
 )
+from codeturn.domain.context_ledger import EvidenceLedger, WorkingState
 from codeturn.domain.enums import ArtifactKind
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import Message
@@ -36,7 +38,7 @@ class ContextCompactionConfig:
         *,
         trigger_ratio: float = 0.8,
         max_estimated_tokens: int = 12_000,
-        max_summary_chars: int = 8_000,
+        max_summary_chars: int = 32_000,
         keep_recent_messages: int = 12,
         keep_recent_evidence: int = 6,
     ) -> None:
@@ -76,17 +78,65 @@ class SessionContextCompactor:
         *,
         messages: tuple[Message, ...] = (),
     ) -> ContextSummary:
+        return await self._rebuild(
+            session,
+            events,
+            evidence=evidence,
+            messages=messages,
+        )
+
+    async def rebuild(
+        self,
+        session: AgentSession,
+        events: tuple[SessionEvent, ...],
+    ) -> ContextSummary:
+        return await self._rebuild(session, events)
+
+    async def _rebuild(
+        self,
+        session: AgentSession,
+        events: tuple[SessionEvent, ...],
+        *,
+        evidence: tuple[ToolEvidence, ...] = (),
+        messages: tuple[Message, ...] = (),
+    ) -> ContextSummary:
         source_range = (events[0].sequence, events[-1].sequence) if events else (0, 0)
-        facts = self._evidence_compactor.compact(evidence)
-        message_text = tuple(message.content for message in messages)
-        goal_hint = next(
-            (message.content for message in reversed(messages) if message.role.value == "USER"),
-            "Continue the session",
-        )[:800]
+        ledger = EvidenceLedger.from_events(events)
+        turn_id = next(
+            (event.turn_id for event in reversed(events) if event.turn_id is not None),
+            session.id,
+        )
+        working_state = WorkingState.from_events(
+            events,
+            turn_id=turn_id,
+            ledger=ledger,
+        )
+        facts = _merge_evidence_facts(
+            self._evidence_compactor.compact_ledger(ledger),
+            self._evidence_compactor.compact(evidence),
+        )
+        event_user_messages = tuple(
+            str(event.payload["content"])
+            for event in events
+            if event.type.value == "USER_MESSAGE_RECORDED"
+            and isinstance(event.payload.get("content"), str)
+        )
+        message_user_messages = tuple(
+            message.content
+            for message in messages
+            if message.role.value == "USER"
+        )
+        user_messages = _dedupe((*event_user_messages, *message_user_messages))
+        goal_hint = (
+            working_state.original_goal
+            if working_state.original_goal != "Continue the session"
+            else (user_messages[0] if user_messages else "Continue the session")
+        )[:8000]
         semantic = await self._summarizer.summarize(
             ContextSummaryRequest(
                 goal_hint=goal_hint,
-                messages=message_text[-40:],
+                messages=user_messages[-40:],
+                user_messages=user_messages[-40:],
                 facts=facts,
                 source_event_range=source_range,
             )
@@ -95,7 +145,14 @@ class SessionContextCompactor:
             raise ContextSummaryInvalid(
                 "semantic summary references events outside the compaction range"
             )
-        summary = _merge(facts, semantic)
+        summary = _merge(
+            facts,
+            semantic,
+            working_state=working_state,
+            goal_hint=goal_hint,
+            source_event_range=source_range,
+            workspace_generation=ledger.workspace_generation,
+        )
         encoded = summary.render().encode("utf-8")
         if len(encoded) > self.config.max_summary_chars:
             raise ContextSummaryInvalid("summary exceeds configured character limit")
@@ -111,7 +168,11 @@ class SessionContextCompactor:
             raise ContextBudgetExhausted("compacted context exceeds token budget")
         return summary
 
-    async def load(self, session: AgentSession) -> ContextSummary | None:
+    async def load(
+        self,
+        session: AgentSession,
+        events: tuple[SessionEvent, ...] = (),
+    ) -> ContextSummary | None:
         if session.session_context_artifact_id is None:
             return None
         reference = next(
@@ -125,12 +186,21 @@ class SessionContextCompactor:
         if reference is None or reference.kind is not ArtifactKind.SUMMARY:
             return None
         try:
-            summary = ContextSummary.model_validate_json(
-                (await self._artifacts.get(reference)).decode("utf-8")
-            )
-            return summary.model_copy(update={"summary_artifact_id": reference.artifact_id})
-        except (UnicodeDecodeError, ValidationError) as exc:
-            raise ContextSummaryInvalid("stored context summary is invalid") from exc
+            content = await self._artifacts.get(reference)
+            if hashlib.sha256(content).hexdigest() != reference.sha256:
+                return None
+            summary = ContextSummary.model_validate_json(content.decode("utf-8"))
+        except (OSError, UnicodeDecodeError, ValidationError, ValueError):
+            return None
+        if not summary.has_valid_manifest_hash:
+            return None
+        if events:
+            ledger = EvidenceLedger.from_events(events)
+            if summary.workspace_generation != ledger.workspace_generation:
+                return None
+            if summary.source_event_range[1] > events[-1].sequence:
+                return None
+        return summary.model_copy(update={"summary_artifact_id": reference.artifact_id})
 
     def should_compact(
         self,
@@ -148,8 +218,25 @@ class SessionContextCompactor:
         )
         return estimated >= (self.config.max_estimated_tokens * self.config.trigger_ratio)
 
+    def should_compact_request(
+        self,
+        request: ModelRequest,
+        *,
+        usable_context_tokens: int,
+    ) -> bool:
+        if usable_context_tokens <= 0:
+            raise ValueError("usable_context_tokens must be positive")
+        estimated = self.estimate_request(request)
+        return estimated >= usable_context_tokens * self.config.trigger_ratio
+
     def estimate_request(self, request: ModelRequest) -> int:
-        return self.estimate_text("".join(message.content for message in request.messages))
+        return self.estimate_text(
+            json.dumps(
+                request.model_dump(mode="json"),
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+        )
 
     def ensure_request_fits(self, request: ModelRequest, max_tokens: int) -> None:
         if self.estimate_request(request) > max_tokens:
@@ -164,16 +251,58 @@ class SessionContextCompactor:
 def _merge(
     facts: EvidenceFacts,
     semantic: SemanticContextSummary,
+    *,
+    working_state: WorkingState,
+    goal_hint: str,
+    source_event_range: tuple[int, int],
+    workspace_generation: int,
 ) -> ContextSummary:
-    return ContextSummary(
-        goal=semantic.goal,
-        confirmed_decisions=semantic.confirmed_decisions,
-        constraints=semantic.constraints,
+    summary = ContextSummary(
+        goal=goal_hint,
+        confirmed_decisions=_dedupe(
+            (*working_state.confirmed_decisions, *semantic.confirmed_decisions)
+        ),
+        constraints=_dedupe((*working_state.constraints, *semantic.constraints)),
         repository_facts=facts.repository_facts,
         modified_files=facts.modified_files,
         last_test_status=facts.last_test_status,
         failed_attempts=facts.failed_attempts,
-        open_questions=semantic.open_questions,
-        next_actions=semantic.next_actions,
-        source_event_range=semantic.source_event_range,
+        open_questions=working_state.open_gaps,
+        next_actions=working_state.next_actions or semantic.next_actions,
+        source_event_range=source_event_range,
+        workspace_generation=workspace_generation,
+        manifest_hash="0" * 64,
+        compaction_level=4,
     )
+    return summary.model_copy(update={"manifest_hash": summary.compute_manifest_hash()})
+
+
+def _merge_evidence_facts(
+    event_facts: EvidenceFacts,
+    provided_facts: EvidenceFacts,
+) -> EvidenceFacts:
+    return EvidenceFacts(
+        tool_calls=_dedupe((*event_facts.tool_calls, *provided_facts.tool_calls))[-200:],
+        modified_files=_dedupe(
+            (*event_facts.modified_files, *provided_facts.modified_files)
+        ),
+        repository_facts=_dedupe(
+            (*event_facts.repository_facts, *provided_facts.repository_facts)
+        )[-200:],
+        last_test_status=(
+            event_facts.last_test_status
+            if event_facts.last_test_status.value != "UNKNOWN"
+            else provided_facts.last_test_status
+        ),
+        failed_attempts=_dedupe(
+            (*event_facts.failed_attempts, *provided_facts.failed_attempts)
+        )[-100:],
+    )
+
+
+def _dedupe(values: tuple[str, ...]) -> tuple[str, ...]:
+    result: list[str] = []
+    for value in values:
+        if value and value not in result:
+            result.append(value)
+    return tuple(result)

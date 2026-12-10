@@ -56,7 +56,7 @@ export function ArtifactPanel({ sessionId }: { sessionId: string }) {
           <button
             key={artifact.artifact_id}
             type="button"
-            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg bg-panel-muted px-3 py-2 text-left text-xs text-ink transition-colors hover:bg-accent-ui-soft"
+            className="flex min-h-ctl w-full items-center justify-between gap-3 rounded-lg bg-panel-muted px-3 py-2 text-left text-xs text-ink transition-colors hover:bg-accent-ui-soft"
             onClick={() => void open(artifact.artifact_id)}
             aria-pressed={selected === artifact.artifact_id}
           >

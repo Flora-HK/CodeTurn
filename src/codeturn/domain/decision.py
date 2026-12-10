@@ -17,6 +17,7 @@ class CallToolDecision(DomainModel):
     tool_name: str = Field(min_length=1, max_length=128)
     arguments: dict[str, object]
     reason: str = Field(min_length=1, max_length=8000)
+    provider_call_id: str | None = Field(default=None, max_length=256)
 
 
 ModelDecision = Annotated[RespondDecision | CallToolDecision, Field(discriminator="type")]

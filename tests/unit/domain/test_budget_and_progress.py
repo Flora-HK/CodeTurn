@@ -5,6 +5,7 @@ from uuid import UUID
 from codeturn.domain.budgets import BudgetUsage, TurnBudget, budget_exhaustion
 from codeturn.domain.enums import BudgetKind, EventType
 from codeturn.domain.event import SessionEvent
+from codeturn.domain.model import ProviderCapabilities
 from codeturn.domain.progress import assess_no_progress
 
 SESSION_ID = UUID(int=1)
@@ -54,6 +55,41 @@ def test_budget_gate_reports_each_limit_independently() -> None:
         )
         is BudgetKind.WALL_TIME
     )
+
+
+def test_turn_input_budget_is_cumulative_and_separate_from_context_window() -> None:
+    budget = TurnBudget(max_total_input_tokens=250_000, max_output_tokens=16_000)
+    capabilities = ProviderCapabilities(
+        context_window_tokens=128_000,
+        max_output_tokens=16_000,
+        safety_margin_tokens=4_000,
+    )
+
+    assert capabilities.usable_context_tokens == 108_000
+    assert budget.max_total_input_tokens == 250_000
+    assert (
+        budget_exhaustion(
+            budget,
+            BudgetUsage(input_tokens=107_999),
+            active_elapsed_seconds=0,
+        )
+        is None
+    )
+    assert (
+        budget_exhaustion(
+            budget,
+            BudgetUsage(input_tokens=250_000),
+            active_elapsed_seconds=0,
+        )
+        is BudgetKind.INPUT_TOKENS
+    )
+
+
+def test_legacy_max_input_tokens_is_read_as_total_input_budget() -> None:
+    budget = TurnBudget(max_input_tokens=96_000)
+
+    assert budget.max_total_input_tokens == 96_000
+    assert budget.max_input_tokens == 96_000
 
 
 def event(

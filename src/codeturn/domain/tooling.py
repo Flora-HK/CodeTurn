@@ -45,7 +45,10 @@ class PreparedToolCall(DomainModel):
 
 class ToolEvidence(DomainModel):
     tool_call_id: UUID
+    provider_call_id: str | None = None
+    step_id: UUID | None = None
     tool_name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
     arguments_digest: str
     observation: Observation
     recorded_at: datetime

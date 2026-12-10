@@ -12,6 +12,7 @@ from codeturn.domain.progress import assess_no_progress
 
 class ToolProjection(DomainModel):
     tool_call_id: UUID | None = None
+    provider_call_id: str | None = None
     tool_name: str | None = None
     tool_risk: str | None = None
     arguments_digest: str | None = None
@@ -32,6 +33,7 @@ class StepProjection(DomainModel):
     model_output_artifact_id: UUID | None = None
     model_output_sha256: str | None = None
     tool: ToolProjection | None = None
+    tools: tuple[ToolProjection, ...] = ()
     failure_code: str | None = None
     progress_status: str
     no_progress_streak: int
@@ -129,80 +131,7 @@ def _project_step(
         (event for event in events if event.type is EventType.MODEL_RESPONDED),
         None,
     )
-    policy = next(
-        (event for event in events if event.type is EventType.POLICY_DECIDED),
-        None,
-    )
-    started = next(
-        (event for event in events if event.type is EventType.TOOL_STARTED),
-        None,
-    )
-    terminal = next(
-        (
-            event
-            for event in events
-            if event.type
-            in {
-                EventType.TOOL_FINISHED,
-                EventType.TOOL_FAILED,
-                EventType.OBSERVATION_RECORDED,
-            }
-        ),
-        None,
-    )
-    approved = next(
-        (
-            event
-            for event in events
-            if event.type in {EventType.APPROVAL_GRANTED, EventType.APPROVAL_DENIED}
-        ),
-        None,
-    )
-    tool_payload = (
-        terminal.payload
-        if terminal is not None
-        else started.payload
-        if started is not None
-        else policy.payload
-        if policy is not None
-        else decision.payload
-        if decision is not None
-        else {}
-    )
-    observation_value = terminal.payload.get("observation") if terminal is not None else None
-    observation = (
-        cast(dict[str, object], observation_value)
-        if isinstance(observation_value, dict)
-        else None
-    )
-    artifact_refs = _uuid_tuple(observation.get("artifact_refs")) if observation else ()
-    tool_call_id = _uuid(tool_payload.get("tool_call_id"))
-    tool = (
-        ToolProjection(
-            tool_call_id=tool_call_id,
-            tool_name=_string(tool_payload.get("tool_name")),
-            tool_risk=_string(
-                policy.payload.get("tool_risk") if policy is not None else None
-            ),
-            arguments_digest=_string(tool_payload.get("arguments_digest")),
-            arguments_preview=_dict(
-                decision.payload.get("arguments_preview") if decision is not None else None
-            ),
-            policy_decision=_string(
-                policy.payload.get("decision") if policy is not None else None
-            ),
-            approval_status=(
-                approved.type.value.replace("APPROVAL_", "") if approved is not None else None
-            ),
-            observation_event_id=terminal.event_id if terminal is not None else None,
-            observation_status=(
-                _string(observation.get("status")) if observation is not None else None
-            ),
-            artifact_refs=artifact_refs,
-        )
-        if tool_call_id is not None or decision is not None
-        else None
-    )
+    tools = _project_tools(events)
     return StepProjection(
         step_id=step_id,
         step_index=step_index,
@@ -219,7 +148,8 @@ def _project_step(
             if response is not None
             else None
         ),
-        tool=tool,
+        tool=tools[0] if tools else None,
+        tools=tools,
         failure_code=_step_failure(events),
         progress_status=_progress_status(
             events,
@@ -230,6 +160,118 @@ def _project_step(
         ),
         event_sequences=tuple(event.sequence for event in events),
     )
+
+
+def _project_tools(events: list[SessionEvent]) -> tuple[ToolProjection, ...]:
+    decisions = {
+        str(event.payload.get("tool_call_id")): event
+        for event in events
+        if event.type is EventType.DECISION_RECORDED
+        and event.payload.get("tool_call_id") is not None
+    }
+    policies = {
+        str(event.payload.get("tool_call_id")): event
+        for event in events
+        if event.type is EventType.POLICY_DECIDED
+        and event.payload.get("tool_call_id") is not None
+    }
+    started = {
+        str(event.payload.get("tool_call_id")): event
+        for event in events
+        if event.type is EventType.TOOL_STARTED
+        and event.payload.get("tool_call_id") is not None
+    }
+    terminal = {
+        str(event.payload.get("tool_call_id")): event
+        for event in events
+        if event.type
+        in {
+            EventType.TOOL_FINISHED,
+            EventType.TOOL_FAILED,
+            EventType.OBSERVATION_RECORDED,
+        }
+        and event.payload.get("tool_call_id") is not None
+    }
+    approvals = {
+        str(event.payload.get("tool_call_id")): event
+        for event in events
+        if event.type in {EventType.APPROVAL_GRANTED, EventType.APPROVAL_DENIED}
+        and event.payload.get("tool_call_id") is not None
+    }
+    ordered_ids: list[str] = []
+    for event in events:
+        tool_call_id = event.payload.get("tool_call_id")
+        if isinstance(tool_call_id, str) and tool_call_id not in ordered_ids:
+            ordered_ids.append(tool_call_id)
+
+    tools: list[ToolProjection] = []
+    for tool_call_id in ordered_ids:
+        decision = decisions.get(tool_call_id)
+        policy = policies.get(tool_call_id)
+        running = started.get(tool_call_id)
+        observed = terminal.get(tool_call_id)
+        approved = approvals.get(tool_call_id)
+        tool_payload = (
+            observed.payload
+            if observed is not None
+            else running.payload
+            if running is not None
+            else policy.payload
+            if policy is not None
+            else decision.payload
+            if decision is not None
+            else {}
+        )
+        observation_value = (
+            observed.payload.get("observation") if observed is not None else None
+        )
+        observation = (
+            cast(dict[str, object], observation_value)
+            if isinstance(observation_value, dict)
+            else None
+        )
+        tools.append(
+            ToolProjection(
+                tool_call_id=_uuid(tool_call_id),
+                provider_call_id=_string(
+                    decision.payload.get("provider_call_id")
+                    if decision is not None
+                    else None
+                ),
+                tool_name=_string(tool_payload.get("tool_name")),
+                tool_risk=_string(
+                    policy.payload.get("tool_risk") if policy is not None else None
+                ),
+                arguments_digest=_string(tool_payload.get("arguments_digest")),
+                arguments_preview=_dict(
+                    decision.payload.get("arguments_preview")
+                    if decision is not None
+                    else None
+                ),
+                policy_decision=_string(
+                    policy.payload.get("decision") if policy is not None else None
+                ),
+                approval_status=(
+                    approved.type.value.replace("APPROVAL_", "")
+                    if approved is not None
+                    else None
+                ),
+                observation_event_id=(
+                    observed.event_id if observed is not None else None
+                ),
+                observation_status=(
+                    _string(observation.get("status"))
+                    if observation is not None
+                    else None
+                ),
+                artifact_refs=(
+                    _uuid_tuple(observation.get("artifact_refs"))
+                    if observation
+                    else ()
+                ),
+            )
+        )
+    return tuple(tools)
 
 
 def _progress_status(

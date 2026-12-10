@@ -242,6 +242,52 @@ def test_observed_tool_can_continue_without_replaying_it() -> None:
     assert decision.action is RecoveryAction.CONTINUE
 
 
+def test_tool_terminal_event_without_observation_is_uncertain() -> None:
+    for terminal_type in (EventType.TOOL_FINISHED, EventType.TOOL_FAILED):
+        events = (
+            event(1, EventType.TURN_STARTED),
+            saved_checkpoint(2),
+            event(
+                3,
+                EventType.TOOL_STARTED,
+                payload={"tool_call_id": str(TOOL_CALL_ID)},
+            ),
+            event(4, terminal_type, payload={"tool_call_id": str(TOOL_CALL_ID)}),
+        )
+
+        decision = assess_recovery(
+            turn(),
+            events,
+            checkpoint(2),
+            workspace_available=True,
+        )
+
+        assert decision.classification is RecoveryClassification.TOOL_RESULT_UNCERTAIN
+        assert decision.tool_call_id == TOOL_CALL_ID
+
+
+def test_checkpoint_completed_tool_requires_observation() -> None:
+    events = (
+        event(1, EventType.TURN_STARTED),
+        saved_checkpoint(2),
+        event(3, EventType.TOOL_STARTED, payload={"tool_call_id": str(TOOL_CALL_ID)}),
+        event(4, EventType.TOOL_FINISHED, payload={"tool_call_id": str(TOOL_CALL_ID)}),
+    )
+    observed_checkpoint = checkpoint(2).model_copy(
+        update={"completed_tool_call_ids": (TOOL_CALL_ID,)}
+    )
+
+    decision = assess_recovery(
+        turn(),
+        events,
+        observed_checkpoint,
+        workspace_available=True,
+    )
+
+    assert decision.classification is RecoveryClassification.TOOL_RESULT_UNCERTAIN
+    assert decision.tool_call_id == TOOL_CALL_ID
+
+
 def test_model_response_with_artifact_can_replay_without_decision() -> None:
     events = (
         event(1, EventType.TURN_STARTED),

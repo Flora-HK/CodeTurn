@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
-import { ArrowUp, LoaderCircle } from 'lucide-react'
+import { LoaderCircle, Send } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 
 import {
@@ -160,7 +160,7 @@ export function SessionPage() {
 
   return (
     <div className="flex h-full min-h-0 min-[1280px]:grid min-[1280px]:grid-cols-[minmax(0,1fr)_auto]">
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <section className="surface-glow flex min-h-0 min-w-0 flex-1 flex-col">
         <SessionHeader
           session={session}
           streamState={stream.streamState}
@@ -172,8 +172,9 @@ export function SessionPage() {
         <ChatStream session={session} events={stream.events} />
         <form
           onSubmit={submit}
-          className="border-t border-line bg-panel p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4"
+          className="border-t border-line bg-canvas p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4"
         >
+          <div className="mx-auto w-full max-w-3xl">
           {session.latest_turn?.pending_approval ? (
             <div className="mb-3">
               <ApprovalCard
@@ -191,7 +192,7 @@ export function SessionPage() {
           <label htmlFor="session-message" className="sr-only">
             发送消息
           </label>
-          <div className="flex items-end gap-3 rounded-xl border border-line bg-canvas p-2 focus-within:ring-2 focus-within:ring-focus-ui">
+          <div className="composer-box flex items-end gap-2 rounded-2xl border border-line bg-panel p-2">
             <textarea
               id="session-message"
               className="min-h-11 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-ink outline-none placeholder:text-ink-muted"
@@ -213,7 +214,7 @@ export function SessionPage() {
             />
             <button
               type="submit"
-              className="ui-button size-11 shrink-0 p-0"
+              className="composer-send"
               disabled={
                 session.status === 'ARCHIVED' || sendMutation.isPending || !draft.trim()
               }
@@ -222,7 +223,7 @@ export function SessionPage() {
               {sendMutation.isPending ? (
                 <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
               ) : (
-                <ArrowUp className="size-4" aria-hidden="true" />
+                <Send className="size-4" aria-hidden="true" />
               )}
             </button>
           </div>
@@ -231,6 +232,7 @@ export function SessionPage() {
               {sendMutation.error.message}
             </p>
           ) : null}
+          </div>
         </form>
       </section>
       <EvidenceDrawer

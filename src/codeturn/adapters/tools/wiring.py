@@ -14,6 +14,8 @@ def build_workspace_tool_handlers(
 ) -> dict[str, ToolHandler]:
     handlers: dict[str, ToolHandler] = {
         "list_files": files.list_files,
+        "glob": files.glob,
+        "repository_overview": files.repository_overview,
         "search_code": files.search_code,
         "read_file": files.read_file,
         "git_diff": git.git_diff,

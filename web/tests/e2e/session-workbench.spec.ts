@@ -297,7 +297,7 @@ test('person creates a project session and inspects its evidence drawer', async 
 
     await page.getByRole('button', { name: '执行记录' }).click()
     await drawer.getByRole('tab', { name: '轨迹' }).click()
-    await expect(drawer.getByText('list_files').first()).toBeVisible()
+    await expect(drawer.getByText('repository_overview').first()).toBeVisible()
 
     const accessibility = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
