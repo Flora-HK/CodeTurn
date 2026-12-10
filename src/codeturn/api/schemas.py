@@ -157,6 +157,7 @@ class EventResponse(ApiModel):
 
 class ToolProjectionResponse(ApiModel):
     tool_call_id: UUID | None
+    provider_call_id: str | None
     tool_name: str | None
     tool_risk: str | None
     arguments_digest: str | None
@@ -177,6 +178,7 @@ class StepProjectionResponse(ApiModel):
     model_output_artifact_id: UUID | None
     model_output_sha256: str | None
     tool: ToolProjectionResponse | None
+    tools: tuple[ToolProjectionResponse, ...]
     failure_code: str | None
     progress_status: str
     no_progress_streak: int

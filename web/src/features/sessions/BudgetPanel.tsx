@@ -32,7 +32,7 @@ function Fact({ label, value }: { label: string; value: string }) {
         <Gauge className="size-3 text-ink-muted" aria-hidden="true" />
         {label}
       </dt>
-      <dd className="font-mono text-ink">{value}</dd>
+      <dd className="tabular-nums text-ink">{value}</dd>
     </div>
   )
 }

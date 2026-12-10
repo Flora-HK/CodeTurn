@@ -40,7 +40,7 @@ export function TurnActivitySummary({
     <div className="py-1">
       <button
         type="button"
-        className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-xs text-ink-muted transition-colors hover:bg-panel-muted hover:text-ink"
+        className="flex min-h-ctl w-full items-center gap-2 rounded-lg px-2 text-left text-xs text-ink-muted transition-colors hover:bg-panel-muted hover:text-ink"
         aria-expanded={expanded}
         aria-controls={detailsId}
         aria-label={`${expanded ? '收起' : '展开'}执行摘要：${summary.text}`}
@@ -90,7 +90,7 @@ export function TurnActivitySummary({
                 </>
               )}
               <details className="mt-1">
-                <summary className="flex min-h-11 cursor-pointer items-center text-[11px] text-ink-muted">
+                <summary className="flex min-h-ctl cursor-pointer items-center text-[11px] text-ink-muted">
                   查看原始事件数据
                 </summary>
                 <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md bg-panel p-2 font-mono text-[11px] leading-5 text-ink">

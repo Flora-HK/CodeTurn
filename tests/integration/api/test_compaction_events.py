@@ -32,7 +32,7 @@ def test_api_emits_compaction_and_checkpoint_events(tmp_path: Path) -> None:
             f"/api/v1/sessions/{created['id']}/messages",
             headers={"Idempotency-Key": "send-compaction-api-0001"},
             json={
-                "content": "必须保留这个目标。" + ("分析失败测试。" * 5000),
+                "content": "必须保留这个目标。" + ("分析失败测试。" * 6500),
                 "expected_session_version": created["version"],
             },
         )

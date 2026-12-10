@@ -66,7 +66,7 @@ export function SessionChanges({ sessionId }: { sessionId: string }) {
         <button
           key={artifact.artifact_id}
           type="button"
-          className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-lg bg-panel-muted px-3 py-2 text-left text-xs text-ink transition-colors hover:bg-accent-ui-soft"
+          className="mt-2 flex min-h-ctl w-full items-center justify-between gap-3 rounded-lg bg-panel-muted px-3 py-2 text-left text-xs text-ink transition-colors hover:bg-accent-ui-soft"
           onClick={() => void openArtifact(artifact.artifact_id)}
           aria-pressed={selected === artifact.artifact_id}
         >

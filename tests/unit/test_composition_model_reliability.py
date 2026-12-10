@@ -5,8 +5,7 @@ import pytest
 from codeturn.adapters.model.fallback import FallbackModelProvider
 from codeturn.composition import reliable_provider_from_settings
 from codeturn.config.settings import Settings
-from codeturn.domain.decision import RespondDecision, parse_decision
-from codeturn.domain.model import ModelRequest, ModelResponse
+from codeturn.domain.model import ModelRequest, ModelResponse, TextBlock
 from codeturn.ports.model_provider import ModelFailureKind, ModelProviderError
 
 REQUEST = ModelRequest(
@@ -50,12 +49,11 @@ def test_settings_wire_retry_budget_and_stable_fallback() -> None:
     asyncio.run(scenario())
 
 
-def test_stable_fallback_returns_a_valid_respond_decision() -> None:
+def test_stable_fallback_returns_native_text() -> None:
     async def scenario() -> None:
         response = await FallbackModelProvider().decide(REQUEST)
-        decision = parse_decision(response.content)
-        assert isinstance(decision, RespondDecision)
-        assert "降级" in decision.content
+        assert response.blocks == (TextBlock(text=response.text),)
+        assert "降级" in response.text
 
     asyncio.run(scenario())
 

@@ -56,6 +56,9 @@ describe('ApprovalCard', () => {
     render(<ApprovalCard turn={turn} busy={false} onDecision={onDecision} />)
 
     expect(screen.getByText('apply_patch')).toBeVisible()
+    expect(screen.getByText('120 字节')).toBeVisible()
+    expect(screen.queryByText(/"patch_bytes": 120/)).not.toBeVisible()
+    await user.click(screen.getByText('查看完整参数'))
     expect(screen.getByText(/"patch_bytes": 120/)).toBeVisible()
     await user.click(screen.getByRole('button', { name: '批准并执行' }))
     expect(onDecision).toHaveBeenCalledWith('APPROVE')

@@ -1,3 +1,4 @@
+import json
 from collections.abc import Callable
 
 import httpx
@@ -85,6 +86,31 @@ def test_malformed_json_is_retryable() -> None:
     assert raised.value.kind is ModelFailureKind.INVALID_RESPONSE
     assert raised.value.retryable is True
     assert raised.value.fallback_eligible is True
+
+
+def test_plain_text_request_does_not_force_json_mode() -> None:
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model",
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"role": "assistant", "content": "你好"},
+                    }
+                ],
+                "usage": {"prompt_tokens": 4, "completion_tokens": 2},
+            },
+        )
+
+    response = asyncio_run(provider(handler).decide(REQUEST))
+
+    assert response.text == "你好"
+    assert "response_format" not in captured
 
 
 def asyncio_run(awaitable):

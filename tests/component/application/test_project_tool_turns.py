@@ -14,7 +14,7 @@ from codeturn.application.event_projection import InMemorySessionRepository
 from codeturn.application.session_service import SessionService
 from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.enums import ArtifactKind
-from codeturn.domain.model import ModelResponse
+from codeturn.domain.model import ModelResponse, TextBlock, ToolCallBlock
 from codeturn.runtime.tools.registry import ToolRuntime
 
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
@@ -122,6 +122,40 @@ def respond(content: str) -> ModelResponse:
     )
 
 
+def native_tool_call(
+    provider_call_id: str,
+    name: str,
+    arguments: dict,
+) -> ModelResponse:
+    return ModelResponse(
+        blocks=(
+            ToolCallBlock(
+                provider_call_id=provider_call_id,
+                tool_name=name,
+                arguments=arguments,
+            ),
+        ),
+        input_tokens=3,
+        output_tokens=2,
+    )
+
+
+def native_tool_batch(*calls: ToolCallBlock) -> ModelResponse:
+    return ModelResponse(
+        blocks=calls,
+        input_tokens=3,
+        output_tokens=2,
+    )
+
+
+def native_text(content: str) -> ModelResponse:
+    return ModelResponse(
+        blocks=(TextBlock(text=content),),
+        input_tokens=3,
+        output_tokens=2,
+    )
+
+
 def test_project_turn_uses_read_only_tools_and_reuses_evidence(
     tmp_path: Path,
 ) -> None:
@@ -210,6 +244,60 @@ def test_project_turn_uses_read_only_tools_and_reuses_evidence(
             message.role.value == "tool" and "search_code" in message.content
             for message in second_request.messages
         )
+
+    asyncio.run(scenario())
+
+
+def test_project_greeting_is_answered_without_repository_tools(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        sources = tmp_path / "sources"
+        sources.mkdir()
+        make_repo(sources)
+        clock = Clock()
+        workspace_runtime = LocalWorkspaceRuntime(
+            allowed_root=sources,
+            workspace_root=tmp_path / "workspaces",
+            clock=clock,
+            id_factory=ids(),
+        )
+        provider = ScriptedModelProvider((native_text("你好，有什么可以帮你？"),))
+        service = SessionService(
+            repository=InMemorySessionRepository(),
+            provider=provider,
+            clock=clock,
+            id_factory=ids(),
+            workspace_runtime=workspace_runtime,
+            tool_runtime=ToolRuntime(
+                handlers=build_workspace_tool_handlers(
+                    files=WorkspaceFileHandlers(workspace_runtime.handles),
+                    git=WorkspaceGitHandlers(
+                        handles=workspace_runtime.handles,
+                        artifacts=MemoryArtifactStore(),
+                    ),
+                )
+            ),
+            run_scheduled_turns=True,
+        )
+        session = await service.create_session(
+            mode="PROJECT",
+            title="Greeting",
+            repository_ref="local:demo",
+            test_command=("python", "-m", "pytest", "-q"),
+            idempotency_key="create-project-greeting-0001",
+        )
+        await service.send_message(
+            session.id,
+            content="你好",
+            expected_session_version=session.version,
+            idempotency_key="send-project-greeting-0001",
+        )
+        await service.wait_for_idle()
+
+        messages = await service.list_messages(session.id)
+        assert messages[-1].content == "你好，有什么可以帮你？"
+        assert provider.requests[0].tools == ()
 
     asyncio.run(scenario())
 
@@ -312,5 +400,110 @@ def test_turn_records_model_decision_tool_and_observation_in_same_step(
             event for event in events if event.type.value == "ASSISTANT_MESSAGE_RECORDED"
         )
         assert assistant.step_id == model_requests[-1].step_id
+
+    asyncio.run(scenario())
+
+
+def test_one_native_response_can_execute_multiple_tool_calls(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        sources = tmp_path / "sources"
+        sources.mkdir()
+        make_repo(sources)
+        clock = Clock()
+        workspace_runtime = LocalWorkspaceRuntime(
+            allowed_root=sources,
+            workspace_root=tmp_path / "workspaces",
+            clock=clock,
+            id_factory=ids(),
+        )
+        artifacts = MemoryArtifactStore()
+        tools = ToolRuntime(
+            handlers=build_workspace_tool_handlers(
+                files=WorkspaceFileHandlers(workspace_runtime.handles),
+                git=WorkspaceGitHandlers(
+                    handles=workspace_runtime.handles,
+                    artifacts=artifacts,
+                ),
+            )
+        )
+        provider = ScriptedModelProvider(
+            (
+                native_tool_batch(
+                    ToolCallBlock(
+                        provider_call_id="call-list",
+                        tool_name="list_files",
+                        arguments={"path": ".", "recursive": False},
+                    ),
+                    ToolCallBlock(
+                        provider_call_id="call-read",
+                        tool_name="read_file",
+                        arguments={"path": "example.py"},
+                    ),
+                ),
+                native_text("The example defines answer() and returns 42."),
+            )
+        )
+        service = SessionService(
+            repository=InMemorySessionRepository(),
+            provider=provider,
+            clock=clock,
+            id_factory=ids(),
+            workspace_runtime=workspace_runtime,
+            tool_runtime=tools,
+            artifact_store=artifacts,
+            run_scheduled_turns=True,
+        )
+        session = await service.create_session(
+            mode="PROJECT",
+            title="Native multi tool",
+            repository_ref="local:demo",
+            test_command=("python", "-m", "pytest", "-q"),
+            idempotency_key="create-native-multi-tool-0001",
+        )
+        sent = await service.send_message(
+            session.id,
+            content="Inspect the repository",
+            expected_session_version=session.version,
+            idempotency_key="send-native-multi-tool-0001",
+        )
+        await service.wait_for_idle()
+
+        events = tuple(
+            event
+            for event in await service.list_events(session.id)
+            if event.turn_id == sent.turn.id
+        )
+        assert sum(event.type.value == "MODEL_REQUESTED" for event in events) == 2
+        assert sum(event.type.value == "TOOL_STARTED" for event in events) == 2
+        assert sum(event.type.value == "OBSERVATION_RECORDED" for event in events) == 2
+        decisions = [
+            event for event in events if event.type.value == "DECISION_RECORDED"
+        ]
+        assert [event.payload["provider_call_id"] for event in decisions[:2]] == [
+            "call-list",
+            "call-read",
+        ]
+        assert len({event.step_id for event in decisions[:2]}) == 1
+
+        final_request = provider.requests[-1]
+        assistant = next(
+            message
+            for message in final_request.messages
+            if message.role.value == "assistant" and message.tool_calls
+        )
+        tool_messages = [
+            message
+            for message in final_request.messages
+            if message.role.value == "tool"
+        ]
+        assert [
+            call.provider_call_id for call in assistant.tool_calls
+        ] == ["call-list", "call-read"]
+        assert [message.tool_call_id for message in tool_messages] == [
+            "call-list",
+            "call-read",
+        ]
 
     asyncio.run(scenario())

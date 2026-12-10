@@ -1,0 +1,165 @@
+# 设计决策
+
+> 本页合并原 ADR，只保留仍影响当前实现和面试叙事的决策。完整历史可从 Git 查看。
+
+## D01：模块化单体与轻量六边形
+
+采用 API → Application → Runtime/Domain → Ports，Adapters 通过 Composition Root 接线。
+
+原因：
+
+- 本地作品集需要清晰边界，但不需要微服务。
+- Domain 可以独立测试，不依赖 FastAPI、SQLAlchemy、Docker、httpx 或模型 SDK。
+- Runtime 只依赖领域契约和 Port，便于替换 Provider 和测试恢复逻辑。
+
+拒绝方案：微服务、服务总线、完整插件平台和过早拆库。
+
+## D02：Event 是唯一执行事实源
+
+Session、Turn、Tool Trace、Budget、Execution Plan 和 UI 展示均为 Event 投影。
+
+原因：
+
+- 一致恢复需要稳定顺序和可重放事实。
+- Step 不需要成为可变实体。
+- 同一 Event 可重建执行计划和失败证据。
+
+约束：Event 只追加；Session 内 sequence 单调递增；终态 Turn 不恢复。
+
+## D03：持久 Workspace 与独立 Artifact Root
+
+Project Session 绑定隔离 Git Snapshot，Artifact 独立于 Workspace 生命周期保存。
+
+原因：
+
+- 来源仓库不能被直接修改。
+- 后续 Turn 需要复用同一 Workspace。
+- 摘要、模型输出、Diff 和测试日志需要在 Workspace 变化后继续可读。
+
+## D04：进程内异步执行与持久 Event SSE
+
+当前 Turn 任务在 FastAPI 进程内调度，Event 持久化后通过 REST/SSE 投影。
+
+原因：
+
+- 本地单操作员场景不需要外部 Queue。
+- SSE 可从最后 sequence 重连。
+- 恢复依赖持久事实，而不是进程内 Task。
+
+拒绝方案：Temporal、Kubernetes、远程 Worker 和外部 Queue。
+
+## D05：持久审批与安全检查点恢复
+
+Patch 和测试默认 `ASK`。审批与原始 Tool Call、参数 digest 和策略绑定。
+
+原因：
+
+- 模型不能自行授权。
+- 批准后只能执行一次。
+- 重启后等待状态仍然有效。
+- Tool 已开始但结果未知时必须 fail closed。
+
+## D06：Step、预算、证据与恢复
+
+同一 Step 的所有 Event 共享 `step_id`。预算和无进展由 Event 可重建。
+
+关键决策：
+
+- `MODEL_REQUESTED` 持久化成功后才调用模型。
+- Provider 重试和中断重发不创建虚假 Step。
+- 预算在外部调用前检查。
+- Tool 在 `TOOL_STARTED` 时占用调用预算。
+- 无进展键包含参数、Workspace generation 和 Observation fingerprint。
+- 模型响应可重放；不确定 Tool 不重试。
+- `TOOL_FINISHED/FAILED` 单独出现不构成完成证据；只有 `OBSERVATION_RECORDED` 可以满足
+  Tool 记录和 Checkpoint 的完成条件。
+
+## D07：模型原始输出使用 Artifact 契约
+
+Provider 原始结构化响应保存为 `MODEL_OUTPUT` Artifact。`MODEL_RESPONDED` 只保存引用和哈希。
+
+恢复规则：
+
+- 校验 Session、Turn、Artifact Kind 和 SHA-256。
+- 校验通过后重放文本和 Tool Call 内容块，不重新调用 Provider。
+- Artifact 缺失、不可读或哈希不一致时返回 `CHECKPOINT_INVALID`。
+
+这避免在 Event 中复制模型正文，同时保留可重放证据。
+
+## D08：Repository RAG 使用 Workspace 派生缓存
+
+Repository Map、BM25、Dense 和 Rerank 结果不进入执行事实源。
+
+实现：
+
+- SQLite 保存正文索引和向量。
+- 模型权重和索引位于 Workspace 外。
+- Jina code embedding、multilingual-e5-large 和 BGE Reranker 本地 ONNX 运行。
+- 三通道先召回，再由加权 RRF 融合，Rerank 只处理 Top 30。
+- 模型或通道失败时允许降级，但必须标记 `degraded=true`。
+
+原因：
+
+- 需要文件/行级引用和无结果防伪。
+- 不引入默认向量数据库。
+- 索引可删除重建，Event 和 Workspace 仍是恢复依据。
+
+## D09：单 Agent 优先
+
+在恢复、上下文、安全、评测和性能门禁通过前，不建设 Router–Worker、持久 Ticket 或多 Agent。
+
+原因：
+
+- 多 Agent 不能替代单 Agent 的可靠执行能力。
+- 作品集需要证明深度，而不是功能数量。
+- 当前最高优先级是 OS 强杀恢复、长对话和注入评测。
+
+## D10：Provider 原生 Function Calling
+
+模型通过原生 Tool Calling 内容块决定是否调用工具，不再要求模型输出文本 JSON Decision。
+
+实现规则：
+
+- Domain 使用 Provider-neutral 的 `TextBlock` 和 `ToolCallBlock`。
+- OpenAI 兼容层发送 `tools`，解析 `message.tool_calls`。
+- assistant Tool Call 消息与 Tool Result 消息必须通过 Provider Call ID 配对。
+- 一个响应可以有多个调用，默认按模型顺序串行执行副作用。
+- 内部 UUID `tool_call_id` 继续绑定 Event、审批和幂等；Provider Call ID 不作为内部主键。
+- 原始响应整体进入 `MODEL_OUTPUT` Artifact，恢复时先校验 Artifact 再重放内容块。
+- 旧 `codeturn-v1` 文本 Decision 只作为历史 Artifact 兼容格式。
+- 纯问候、致谢和确认类消息不暴露 Tool Schema，避免无意义仓库探索。
+- 压缩触发必须使用真实 `ModelRequest` 和 Provider 单次可用上下文，不能使用 Turn
+  累计输入或只估算 Message/Observation。
+- Fallback 成功结果保留主模型失败类别和状态码。
+
+拒绝方案：发送孤立 `role=tool` 文本消息、让模型解析自然语言 Tool 结果，或把 Provider
+Call ID 直接用于审批身份。
+
+## D11：Event 驱动的 Context Evidence Ledger
+
+采用：
+
+- Provider 单次窗口和 Turn 累计输入预算分离。
+- Working State、Evidence Ledger、Coverage 和 Context Manifest 从 Event/Artifact 重建。
+- Context Assembler 用确定性预算选择上下文，并保证当前请求和 Tool Call/Result 批次完整。
+- `MODEL_REQUESTED` 记录 Manifest 摘要和 hash，不复制完整 Prompt。
+- Summary 逐步降级为可删除、可校验、可重建的缓存。
+
+拒绝方案：
+
+- 用累计输入 Token 判断单次窗口是否即将溢出。
+- 让新摘要替换旧摘要并成为唯一调查记忆。
+- 在 Tool Call 和 Tool Result 之间裁剪上下文。
+- 为上下文处理引入第二 Runtime、多 Agent、LangGraph 或 Temporal。
+
+当前实施状态覆盖切片 A–D：预算拆分、Working State、Evidence Ledger、Coverage、
+Assembler、Canonical Intent 去重、Progress Gate、分层压缩、Summary v2、旧 Session
+Event 重建和 5,000 Event 有界分页读取。
+
+## 回滚原则
+
+- 代码回滚使用 `git revert` 或已确认的路径恢复。
+- 不改写 Event 历史来掩盖失败。
+- 已发布 Artifact 和 Event 保留用于诊断。
+- 架构变更通过新决策补充，不静默改写既有语义。
+

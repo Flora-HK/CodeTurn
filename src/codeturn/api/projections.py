@@ -122,7 +122,7 @@ def _public_event_payload(event: SessionEvent) -> dict[str, object]:
         observation_value = payload.get("observation")
         if isinstance(observation_value, dict):
             observation = cast(dict[str, object], observation_value)
-            payload["observation"] = {
+            public_observation: dict[str, object] = {
                 key: observation.get(key)
                 for key in (
                     "status",
@@ -134,7 +134,57 @@ def _public_event_payload(event: SessionEvent) -> dict[str, object]:
                 )
                 if key in observation
             }
+            if payload.get("tool_name") == "search_repository":
+                structured = observation.get("structured_data")
+                if isinstance(structured, dict):
+                    public_observation["repository_search"] = _public_repository_search(
+                        cast(dict[str, object], structured)
+                    )
+            payload["observation"] = public_observation
     return payload
+
+
+def _public_repository_search(data: dict[str, object]) -> dict[str, object]:
+    public: dict[str, object] = {
+        key: data.get(key)
+        for key in (
+            "strategy",
+            "index_id",
+            "degraded",
+            "no_result",
+            "missing_channels",
+            "candidate_counts",
+            "index_file_count",
+            "index_chunk_count",
+            "index_decision",
+            "invalid_reference_count",
+        )
+        if key in data
+    }
+    raw_hits = data.get("hits")
+    if isinstance(raw_hits, list):
+        public["hits"] = [
+            {
+                key: hit.get(key)
+                for key in (
+                    "path",
+                    "start_line",
+                    "end_line",
+                    "symbol",
+                    "bm25_rank",
+                    "code_dense_rank",
+                    "multilingual_dense_rank",
+                    "rrf_score",
+                    "rerank_score",
+                    "artifact_id",
+                )
+                if key in hit
+            }
+            for raw_hit in cast(list[object], raw_hits)
+            if isinstance(raw_hit, dict)
+            for hit in (cast(dict[str, object], raw_hit),)
+        ]
+    return public
 
 
 def execution_plan_response(plan: ExecutionPlanProjection) -> ExecutionPlanResponse:

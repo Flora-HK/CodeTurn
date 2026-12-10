@@ -1,19 +1,45 @@
 from decimal import Decimal
+from typing import cast
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from codeturn.domain.base import DomainModel
 from codeturn.domain.enums import BudgetKind
 
 
 class TurnBudget(DomainModel):
-    max_steps: int = Field(default=16, gt=0)
-    max_tool_calls: int = Field(default=24, gt=0)
-    max_input_tokens: int = Field(default=48_000, gt=0)
-    max_output_tokens: int = Field(default=8_000, gt=0)
-    max_cost_usd: Decimal = Field(default=Decimal("0.25"), ge=0)
-    max_wall_time_seconds: int = Field(default=900, gt=0)
+    max_steps: int = Field(default=24, gt=0)
+    max_tool_calls: int = Field(default=32, gt=0)
+    max_total_input_tokens: int = Field(default=250_000, gt=0)
+    max_input_tokens: int | None = Field(default=None, gt=0)
+    max_output_tokens: int = Field(default=16_000, gt=0)
+    max_cost_usd: Decimal = Field(default=Decimal("0.50"), ge=0)
+    max_wall_time_seconds: int = Field(default=1_200, gt=0)
     no_progress_limit: int = Field(default=3, gt=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_total_input_budget(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        data = cast(dict[str, object], value).copy()
+        if "max_total_input_tokens" not in data and "max_input_tokens" in data:
+            data["max_total_input_tokens"] = data["max_input_tokens"]
+        if "max_input_tokens" not in data and "max_total_input_tokens" in data:
+            data["max_input_tokens"] = data["max_total_input_tokens"]
+        if "max_total_input_tokens" not in data and "max_input_tokens" not in data:
+            data["max_total_input_tokens"] = 250_000
+            data["max_input_tokens"] = 250_000
+        return data
+
+    @model_validator(mode="after")
+    def sync_legacy_total_input_budget(self) -> TurnBudget:
+        if (
+            self.max_input_tokens is not None
+            and self.max_input_tokens != self.max_total_input_tokens
+        ):
+            raise ValueError("max_input_tokens conflicts with max_total_input_tokens")
+        return self
 
 
 class BudgetUsage(DomainModel):
@@ -48,6 +74,8 @@ def budget_exhaustion(
         return BudgetKind.STEPS
     if starting_tool_call and usage.tool_calls_started >= budget.max_tool_calls:
         return BudgetKind.TOOL_CALLS
+    if usage.input_tokens >= budget.max_total_input_tokens:
+        return BudgetKind.INPUT_TOKENS
     if usage.cost_usd >= budget.max_cost_usd:
         return BudgetKind.COST_USD
     if active_elapsed_seconds >= budget.max_wall_time_seconds:

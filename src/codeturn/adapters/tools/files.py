@@ -8,13 +8,50 @@ from codeturn.domain.tooling import ToolExecutionScope
 from codeturn.runtime.tools.schemas import (
     CodeMatch,
     FileEntry,
+    GlobArguments,
+    GlobResult,
     ListFilesArguments,
     ListFilesResult,
     ReadFileArguments,
     ReadFileResult,
+    RepositoryOverviewArguments,
+    RepositoryOverviewResult,
     SearchCodeArguments,
     SearchCodeResult,
 )
+
+_ENTRY_FILE_NAMES = frozenset(
+    {
+        "README",
+        "README.md",
+        "README.rst",
+        "pyproject.toml",
+        "package.json",
+        "Cargo.toml",
+        "go.mod",
+        "pom.xml",
+        "build.gradle",
+        "compose.yaml",
+        "docker-compose.yml",
+    }
+)
+_EXTENSION_LANGUAGES = {
+    ".py": "Python",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".go": "Go",
+    ".rs": "Rust",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".cs": "C#",
+    ".md": "Markdown",
+    ".toml": "TOML",
+    ".json": "JSON",
+    ".yaml": "YAML",
+    ".yml": "YAML",
+}
 
 
 class WorkspaceFileHandlers:
@@ -30,11 +67,14 @@ class WorkspaceFileHandlers:
             raise WorkspaceEscape("workspace is unavailable")
         guard = self._guard(scope)
         directory = guard.resolve_directory(arguments.path)
-        paths = directory.rglob("*") if arguments.recursive else directory.iterdir()
+        paths = directory.rglob("*")
         entries: list[FileEntry] = []
         for candidate in sorted(paths, key=lambda path: path.as_posix()):
             relative = guard.relative(candidate)
+            relative_parts = Path(relative).parts
             if not arguments.include_hidden and _hidden(relative):
+                continue
+            if not arguments.recursive and len(relative_parts) > arguments.depth:
                 continue
             if candidate.is_symlink() or not candidate.is_file():
                 continue
@@ -48,6 +88,75 @@ class WorkspaceFileHandlers:
             summary=f"listed {len(entries)} files",
             entries=tuple(entries),
             truncated=len(entries) >= arguments.max_entries,
+        )
+
+    async def glob(
+        self,
+        arguments: DomainModel,
+        scope: ToolExecutionScope,
+    ) -> GlobResult:
+        if not isinstance(arguments, GlobArguments) or scope.workspace_ref is None:
+            raise WorkspaceEscape("workspace is unavailable")
+        guard = self._guard(scope)
+        root = guard.resolve_directory(".")
+        pattern = guard.validate_glob(arguments.pattern)
+        paths: list[str] = []
+        for candidate in sorted(root.glob(pattern), key=lambda path: path.as_posix()):
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            relative = guard.relative(candidate)
+            if _hidden(relative):
+                continue
+            paths.append(relative)
+            if len(paths) >= arguments.max_results:
+                break
+        return GlobResult(
+            summary=f"matched {len(paths)} files",
+            paths=tuple(paths),
+            truncated=len(paths) >= arguments.max_results,
+        )
+
+    async def repository_overview(
+        self,
+        arguments: DomainModel,
+        scope: ToolExecutionScope,
+    ) -> RepositoryOverviewResult:
+        if (
+            not isinstance(arguments, RepositoryOverviewArguments)
+            or scope.workspace_ref is None
+        ):
+            raise WorkspaceEscape("workspace is unavailable")
+        guard = self._guard(scope)
+        root = guard.resolve_directory(".")
+        top_level = sorted(
+            (
+                guard.relative(path)
+                for path in root.iterdir()
+                if not path.is_symlink()
+                and not _hidden(guard.relative(path))
+                and (path.is_file() or path.is_dir())
+            ),
+            key=str,
+        )[: arguments.max_entries]
+        files = [
+            path
+            for path in root.rglob("*")
+            if path.is_file()
+            and not path.is_symlink()
+            and not _hidden(guard.relative(path))
+        ]
+        file_types: dict[str, int] = {}
+        for path in files:
+            language = _EXTENSION_LANGUAGES.get(path.suffix.casefold())
+            if language is not None:
+                file_types[language] = file_types.get(language, 0) + 1
+        return RepositoryOverviewResult(
+            summary=f"found {len(files)} files across {len(top_level)} top-level entries",
+            top_level=tuple(top_level),
+            entry_files=tuple(name for name in top_level if name in _ENTRY_FILE_NAMES),
+            file_types=dict(sorted(file_types.items())),
+            total_files=len(files),
+            truncated=len(top_level) >= arguments.max_entries,
         )
 
     async def search_code(

@@ -20,6 +20,7 @@ class TurnOutcome(DomainModel):
 class PendingApproval(DomainModel):
     approval_id: UUID
     tool_call_id: UUID
+    provider_call_id: str | None = Field(default=None, max_length=256)
     tool_name: str = Field(min_length=1, max_length=128)
     arguments_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     arguments_preview: dict[str, object] = Field(default_factory=dict)

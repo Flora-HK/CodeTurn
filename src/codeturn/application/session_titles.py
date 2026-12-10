@@ -35,7 +35,7 @@ async def generate_session_title(
             temperature=0,
         )
     )
-    return parse_generated_title(response.content)
+    return parse_generated_title(response.text)
 
 
 def parse_generated_title(content: str) -> str | None:

@@ -46,6 +46,7 @@ from codeturn.ports.lease_store import LeaseStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.ports.session_store import SessionRepository
 from codeturn.ports.workspace_runtime import WorkspaceRuntime
+from codeturn.runtime.event_reader import list_all_events
 from codeturn.runtime.session_compactor import SessionContextCompactor
 from codeturn.runtime.tools.registry import ToolRuntime
 from codeturn.runtime.turn_runner import TurnRunner
@@ -111,6 +112,10 @@ class SessionService:
             context_compactor=context_compactor,
         )
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
+        self._pending_approval_executions: dict[
+            UUID,
+            tuple[AgentSession, AgentTurn, ApprovalDecision, str],
+        ] = {}
         self._idempotent: dict[str, tuple[str, object]] = {}
         self._cancel_requested: set[UUID] = set()
         self._cancel_events: dict[UUID, asyncio.Event] = {}
@@ -508,7 +513,7 @@ class SessionService:
         turn = await self.get_turn(turn_id)
         if turn.session_id != session_id:
             raise TurnNotFound("turn does not belong to session")
-        events = await self._repository.list_events(session_id)
+        events = await list_all_events(self._repository, session_id)
         return project_execution_plan(
             events,
             turn_id=turn.id,
@@ -552,15 +557,13 @@ class SessionService:
         ):
             raise VersionConflict("approval request is not pending")
         self._remember("DECIDE_APPROVAL", idempotency_key, request_hash, turn)
-        if session_id not in self._scheduled:
-            self._scheduled[session_id] = asyncio.create_task(
-                self._execute_approval(
-                    session,
-                    turn,
-                    decision=decision,
-                    reason=reason,
-                )
-            )
+        self._pending_approval_executions[session_id] = (
+            session,
+            turn,
+            decision,
+            reason,
+        )
+        self._schedule_approval(session_id)
         return turn
 
     async def cancel_turn(
@@ -751,6 +754,22 @@ class SessionService:
         task = asyncio.create_task(self._drain_session(session_id))
         self._scheduled[session_id] = task
 
+    def _schedule_approval(self, session_id: UUID) -> None:
+        if session_id in self._scheduled:
+            return
+        request = self._pending_approval_executions.pop(session_id, None)
+        if request is None:
+            return
+        session, turn, decision, reason = request
+        self._scheduled[session_id] = asyncio.create_task(
+            self._execute_approval(
+                session,
+                turn,
+                decision=decision,
+                reason=reason,
+            )
+        )
+
     def _schedule_title_generation(
         self,
         session_id: UUID,
@@ -923,6 +942,7 @@ class SessionService:
                     await self._release_lease(lease, heartbeat)
         finally:
             self._scheduled.pop(session_id, None)
+            self._schedule_approval(session_id)
 
     async def _execute_approval(
         self,
@@ -935,6 +955,7 @@ class SessionService:
         lease = await self._acquire_lease(turn.id)
         if self._lease_store is not None and lease is None:
             self._scheduled.pop(session.id, None)
+            self._schedule_approval(session.id)
             return
         heartbeat = self._start_heartbeat(lease, turn.id)
         try:
@@ -969,6 +990,7 @@ class SessionService:
             self._cancel_events.pop(turn.id, None)
             await self._release_lease(lease, heartbeat)
             self._scheduled.pop(session.id, None)
+            self._schedule_approval(session.id)
             turns = await self._repository.list_turns(session.id)
             if any(turn.status is TurnStatus.QUEUED for turn in turns):
                 self._schedule(session.id)
@@ -1045,7 +1067,7 @@ class SessionService:
         )
         checkpoint_id: UUID | None = None
         if self._checkpoint_store is not None:
-            events = await self._repository.list_events(session_id)
+            events = await list_all_events(self._repository, session_id)
             completed_tool_call_ids = tuple(
                 {
                     UUID(str(event.payload["tool_call_id"]))
@@ -1127,7 +1149,7 @@ class SessionService:
             return
         heartbeat = self._start_heartbeat(lease, turn.id)
         try:
-            events = await self._repository.list_events(session.id)
+            events = await list_all_events(self._repository, session.id)
             try:
                 checkpoint = (
                     await self._checkpoint_store.latest(turn.id)
@@ -1251,6 +1273,7 @@ class SessionService:
             self._cancel_events.pop(turn.id, None)
             await self._release_lease(lease, heartbeat)
             self._scheduled.pop(session.id, None)
+            self._schedule_approval(session.id)
 
     async def _record_turn_resumed(
         self,

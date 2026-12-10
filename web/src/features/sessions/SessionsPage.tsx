@@ -14,7 +14,7 @@ import {
   pickRepository,
   startSession,
 } from '../../api/client'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatRelativeTime } from '../../lib/format'
 import {
   clearNewChatDraft,
   readNewChatDraft,
@@ -23,6 +23,12 @@ import {
 import { fallbackSessionTitle } from './session-title'
 
 const TEST_COMMAND = ['python', '-m', 'pytest', '-q']
+
+const EXAMPLE_PROMPTS = [
+  '检查仓库结构，并告诉我有哪些模块',
+  '找出失败测试的原因，并给出修复方案',
+  '审查最近的变更，列出风险点',
+]
 
 export function SessionsPage() {
   const navigate = useNavigate()
@@ -80,7 +86,7 @@ export function SessionsPage() {
       .slice(0, 4) ?? []
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="surface-glow h-full overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col px-4 py-6 sm:px-6">
         <header className="text-center">
           <p className="text-xs font-medium tracking-[0.08em] text-ink-muted">
@@ -97,7 +103,7 @@ export function SessionsPage() {
               <label htmlFor="new-chat-prompt" className="sr-only">
                 首条消息
               </label>
-              <div className="rounded-2xl border border-line bg-panel p-3 focus-within:ring-2 focus-within:ring-focus-ui">
+              <div className="composer-box rounded-2xl border border-line bg-panel p-3">
                 <textarea
                   id="new-chat-prompt"
                   value={prompt}
@@ -120,7 +126,7 @@ export function SessionsPage() {
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
                   {repositoryPath ? (
-                    <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-panel-muted px-3 text-xs">
+                    <div className="flex min-h-ctl min-w-0 flex-1 items-center gap-2 rounded-lg bg-panel-muted px-3 text-xs">
                       <FolderGit2
                         className="size-4 shrink-0 text-accent-ui"
                         aria-hidden="true"
@@ -138,7 +144,7 @@ export function SessionsPage() {
                       </button>
                     </div>
                   ) : (
-                    <span className="inline-flex min-h-11 flex-1 items-center text-xs text-ink-muted">
+                    <span className="inline-flex min-h-ctl flex-1 items-center text-xs text-ink-muted">
                       默认工作区
                     </span>
                   )}
@@ -187,6 +193,19 @@ export function SessionsPage() {
                 Enter 发送，Shift + Enter 换行。未发送内容会保存在此浏览器。
               </p>
 
+              <div className="mt-4 flex flex-wrap gap-2" aria-label="示例任务">
+                {EXAMPLE_PROMPTS.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    className="min-h-ctl rounded-full border border-line bg-panel px-3 text-xs text-ink-muted transition-colors hover:border-accent-ui-line hover:text-ink"
+                    onClick={() => setPrompt(example)}
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+
               {pickerMutation.isError ? (
                 <p className="mt-3 text-sm text-danger-ui" role="alert">
                   {pickerMutation.error.message}
@@ -222,7 +241,13 @@ export function SessionsPage() {
                         {session.mode === 'CHAT'
                           ? '历史会话'
                           : session.repository_ref ?? '默认工作区'}{' '}
-                        · {formatDateTime(session.updated_at)}
+                        ·{' '}
+                        <time
+                          dateTime={session.updated_at}
+                          title={formatDateTime(session.updated_at)}
+                        >
+                          {formatRelativeTime(session.updated_at)}
+                        </time>
                       </span>
                     </span>
                     <ArrowUpRight

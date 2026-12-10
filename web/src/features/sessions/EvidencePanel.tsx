@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { formatDateTime, shortId } from '../../lib/format'
 import { ArtifactPanel } from './ArtifactPanel'
 import { BudgetPanel } from './BudgetPanel'
+import { RepositorySearchPanel } from './RepositorySearchPanel'
 import { SessionChanges } from './SessionChanges'
 import { TestsPanel } from './TestsPanel'
 import { ToolTrace } from './ToolTrace'
@@ -28,7 +29,7 @@ type EvidencePanelProps = {
 }
 
 const TAB_TRIGGER_CLASS =
-  'min-h-11 border-b-2 border-transparent px-2 text-xs font-medium text-ink-muted data-[state=active]:border-accent-ui data-[state=active]:text-ink'
+  'min-h-ctl border-b-2 border-transparent px-2 text-xs font-medium text-ink-muted data-[state=active]:border-accent-ui data-[state=active]:text-ink'
 
 export function EvidencePanel(props: EvidencePanelProps) {
   return (
@@ -71,6 +72,7 @@ export function EvidencePanel(props: EvidencePanelProps) {
 
 function OverviewTab({
   session,
+  events,
   archiving,
   onToggleArchive,
   canCancel,
@@ -94,11 +96,11 @@ function OverviewTab({
         </div>
         <dl className="mt-3 space-y-2.5 text-xs">
           <Fact label="轮次" value={turn ? shortId(turn.id) : '尚未开始'} mono />
-          <Fact label="步骤" value={turn ? `${used} / ${limit}` : '0'} mono />
+          <Fact label="步骤" value={turn ? `${used} / ${limit}` : '0'} numeric />
           <Fact
             label="工具调用"
             value={String(turn?.tool_call_count ?? 0)}
-            mono
+            numeric
           />
           <Fact
             label="Token 用量"
@@ -110,7 +112,7 @@ function OverviewTab({
                   )
                 : '0'
             }
-            mono
+            numeric
           />
         </dl>
         <div
@@ -162,6 +164,8 @@ function OverviewTab({
         <h2 className="text-xs font-semibold">产物</h2>
         <ArtifactPanel sessionId={session.id} />
       </section>
+
+      <RepositorySearchPanel events={events} />
 
       <section className="space-y-2 border-t border-line pt-4">
         <button
@@ -243,10 +247,12 @@ function Fact({
   label,
   value,
   mono = false,
+  numeric = false,
 }: {
   label: string
   value: string
   mono?: boolean
+  numeric?: boolean
 }) {
   return (
     <div className="flex items-start justify-between gap-4">
@@ -254,7 +260,7 @@ function Fact({
       <dd
         className={`max-w-[11rem] break-words text-right text-ink ${
           mono ? 'font-mono text-[11px]' : ''
-        }`}
+        } ${numeric ? 'tabular-nums' : ''}`}
       >
         {value}
       </dd>

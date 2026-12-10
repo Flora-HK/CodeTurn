@@ -53,6 +53,18 @@ class TransientProvider:
         )
 
 
+class RejectedProvider:
+    name = "rejected"
+    model = "rejected-v1"
+
+    async def decide(self, request: ModelRequest) -> ModelResponse:
+        _ = request
+        raise ModelProviderError(
+            ModelFailureKind.CLIENT_ERROR,
+            status_code=400,
+        )
+
+
 def test_turn_completes_after_retryable_provider_failure() -> None:
     async def scenario() -> None:
         primary = TransientProvider()
@@ -102,6 +114,43 @@ def test_turn_completes_after_retryable_provider_failure() -> None:
         assert metrics.provider_attempts == 2
         assert metrics.retries == 1
         assert metrics.failures_by_kind[ModelFailureKind.SERVER_ERROR] == 1
+
+    asyncio.run(scenario())
+
+
+def test_failed_turn_persists_provider_failure_kind_and_status() -> None:
+    async def scenario() -> None:
+        repository = InMemorySessionRepository()
+        service = SessionService(
+            repository=repository,
+            provider=RejectedProvider(),
+            clock=Clock(),
+            id_factory=ids(),
+            run_scheduled_turns=True,
+        )
+        session = await service.create_session(
+            mode="CHAT",
+            title="Rejected",
+            idempotency_key="create-rejected-chat-0001",
+        )
+        sent = await service.send_message(
+            session.id,
+            content="Fail with a typed provider error",
+            expected_session_version=session.version,
+            idempotency_key="send-rejected-chat-0001",
+        )
+        await service.wait_for_idle()
+
+        turn = await repository.get_turn(sent.turn.id)
+        events = await repository.list_events(session.id)
+        failure = next(
+            event for event in events if event.type.value == "TURN_FAILED"
+        )
+
+        assert turn is not None
+        assert turn.failure_code == "MODEL_ERROR"
+        assert failure.payload["failure_kind"] == "client_error"
+        assert failure.payload["status_code"] == 400
 
     asyncio.run(scenario())
 

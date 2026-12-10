@@ -8,7 +8,7 @@ from codeturn.adapters.model.resilient import (
     ReliableModelProvider,
     RetryPolicy,
 )
-from codeturn.domain.model import ModelRequest, ModelResponse
+from codeturn.domain.model import ModelRequest, ModelResponse, ToolCallBlock
 from codeturn.ports.model_provider import ModelFailureKind, ModelProviderError
 
 REQUEST = ModelRequest(
@@ -154,6 +154,8 @@ def test_timeout_after_retries_uses_fallback() -> None:
         result = await reliable.decide(REQUEST)
 
         assert result.model == "stable-fallback"
+        assert result.primary_failure_kind == "timeout"
+        assert result.primary_status_code is None
         assert provider.calls == 3
         assert fallback.calls == 1
         metrics = reliable.metrics.snapshot()
@@ -248,19 +250,24 @@ def test_fallback_failure_returns_stable_error() -> None:
     asyncio.run(scenario())
 
 
-def test_invalid_json_and_invalid_decision_are_retried_before_fallback() -> None:
+def test_plain_text_and_native_tool_calls_are_valid_responses() -> None:
     async def scenario() -> None:
         provider = ScriptedProvider(
             (
-                ModelResponse(content="not-json", input_tokens=2, output_tokens=1),
+                ModelResponse(content="plain markdown answer", input_tokens=2, output_tokens=1),
                 ModelResponse(
-                    content='{"type":"FINISH","schema_version":"codeturn-v1"}',
+                    blocks=(
+                        ToolCallBlock(
+                            provider_call_id="call-1",
+                            tool_name="list_files",
+                            arguments={"path": "."},
+                        ),
+                    ),
                     input_tokens=2,
                     output_tokens=1,
                 ),
             )
         )
-        fallback = ScriptedProvider((answer(model="stable-fallback"),))
         reliable = ReliableModelProvider(
             provider,
             policy=RetryPolicy(
@@ -269,18 +276,16 @@ def test_invalid_json_and_invalid_decision_are_retried_before_fallback() -> None
                 max_backoff_seconds=0,
                 jitter_ratio=0,
             ),
-            fallback=fallback,
             sleep=_no_sleep,
         )
 
-        result = await reliable.decide(REQUEST)
+        text = await reliable.decide(REQUEST)
+        tool_call = await reliable.decide(REQUEST)
 
-        assert result.model == "stable-fallback"
+        assert text.text == "plain markdown answer"
+        assert tool_call.tool_calls[0].provider_call_id == "call-1"
         assert provider.calls == 2
-        assert fallback.calls == 1
-        assert reliable.metrics.snapshot().failures_by_kind[
-            ModelFailureKind.INVALID_RESPONSE
-        ] == 2
+        assert reliable.metrics.snapshot().failures == 0
 
     asyncio.run(scenario())
 

@@ -1,4 +1,5 @@
 from codeturn.domain.context import EvidenceFacts
+from codeturn.domain.context_ledger import EvidenceLedger
 from codeturn.domain.enums import TestStatus
 from codeturn.domain.tooling import ToolEvidence
 
@@ -39,4 +40,25 @@ class TurnEvidenceCompactor:
             repository_facts=tuple(repository_facts[-50:]),
             last_test_status=last_test_status,
             failed_attempts=tuple(failed_attempts[-30:]),
+        )
+
+    def compact_ledger(self, ledger: EvidenceLedger) -> EvidenceFacts:
+        repository_facts: list[str] = []
+        for record in ledger.records:
+            for fact in record.key_facts:
+                if fact not in repository_facts:
+                    repository_facts.append(fact)
+        last_test_status = TestStatus.UNKNOWN
+        if ledger.coverage.test_runs:
+            last_test_status = (
+                TestStatus.PASSED
+                if ledger.coverage.test_runs[-1].exit_code == 0
+                else TestStatus.FAILED
+            )
+        return EvidenceFacts(
+            tool_calls=tuple(record.tool_name for record in ledger.records[-200:]),
+            modified_files=ledger.coverage.modified_files,
+            repository_facts=tuple(repository_facts[-200:]),
+            last_test_status=last_test_status,
+            failed_attempts=ledger.coverage.known_gaps[-100:],
         )

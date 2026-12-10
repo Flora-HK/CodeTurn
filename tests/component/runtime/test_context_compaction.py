@@ -1,16 +1,24 @@
 import asyncio
 import hashlib
+import json
 from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
 
 from codeturn.domain.context import SemanticContextSummary
-from codeturn.domain.enums import ArtifactKind, TestStatus, ToolCallStatus
+from codeturn.domain.enums import ArtifactKind, EventType, TestStatus, ToolCallStatus
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import AssistantMessage, UserMessage
+from codeturn.domain.model import (
+    ModelMessage,
+    ModelRequest,
+    PromptRole,
+    ProviderCapabilities,
+)
 from codeturn.domain.session import create_chat_session
 from codeturn.domain.tooling import Observation, ToolEvidence
+from codeturn.runtime.context_assembler import ContextAssembler
 from codeturn.runtime.context_pipeline import ContextPipeline
 from codeturn.runtime.evidence_compactor import TurnEvidenceCompactor
 from codeturn.runtime.session_compactor import (
@@ -55,7 +63,7 @@ class ArtifactMemory:
 
 
 class FixedSummarizer:
-    def __init__(self, *, end: int = 4) -> None:
+    def __init__(self, *, end: int | None = None) -> None:
         self.end = end
 
     async def summarize(self, request):
@@ -65,7 +73,14 @@ class FixedSummarizer:
             constraints=("Do not touch migrations",),
             open_questions=("Why does the fixture fail?",),
             next_actions=("Inspect the latest test failure",),
-            source_event_range=(request.source_event_range[0], self.end),
+            source_event_range=(
+                request.source_event_range[0],
+                (
+                    request.source_event_range[1]
+                    if self.end is None
+                    else self.end
+                ),
+            ),
         )
 
 
@@ -113,6 +128,159 @@ def events() -> tuple[SessionEvent, ...]:
         )
         for sequence in range(1, 5)
     )
+
+
+def tool_pair(
+    sequence: int,
+    *,
+    index: int,
+    tool_name: str,
+    arguments: dict[str, object],
+    structured_data: dict[str, object],
+) -> tuple[SessionEvent, ...]:
+    tool_call_id = UUID(int=60_000 + index)
+    step_id = UUID(int=61_000 + index)
+    return (
+        SessionEvent(
+            event_id=UUID(int=62_000 + sequence),
+            session_id=SESSION_ID,
+            turn_id=TURN_ID,
+            step_id=step_id,
+            sequence=sequence,
+            type=EventType.DECISION_RECORDED,
+            created_at=NOW,
+            payload={
+                "decision_type": "CALL_TOOL",
+                "tool_call_id": str(tool_call_id),
+                "provider_call_id": f"call-{index}",
+                "tool_name": tool_name,
+                "arguments": arguments,
+                "arguments_digest": f"{index:064d}",
+            },
+        ),
+        SessionEvent(
+            event_id=UUID(int=62_000 + sequence + 1),
+            session_id=SESSION_ID,
+            turn_id=TURN_ID,
+            step_id=step_id,
+            sequence=sequence + 1,
+            type=EventType.OBSERVATION_RECORDED,
+            created_at=NOW,
+            payload={
+                "tool_call_id": str(tool_call_id),
+                "tool_name": tool_name,
+                "arguments_digest": f"{index:064d}",
+                "observation": {
+                    "status": "SUCCEEDED",
+                    "summary": f"{tool_name} completed",
+                    "structured_data": structured_data,
+                    "artifact_refs": [],
+                    "truncated": False,
+                    "duration_ms": 1,
+                    "error_code": None,
+                    "made_progress": True,
+                },
+            },
+        ),
+    )
+
+
+def rich_events(*, total: int | None = None) -> tuple[SessionEvent, ...]:
+    tools = (
+        (
+            "read_file",
+            {"path": "src/app.py", "start_line": 1, "end_line": 20},
+            {"path": "src/app.py", "start_line": 1, "end_line": 20, "content": "value"},
+        ),
+        (
+            "search_code",
+            {"query": "repairpilot", "path": ".", "glob": "**/*.py"},
+            {"matches": [{"path": "src/app.py", "line": 10, "preview": "repairpilot"}]},
+        ),
+        ("glob", {"pattern": "src/**/*.py"}, {"paths": ["src/app.py"]}),
+        (
+            "repository_overview",
+            {"max_entries": 20},
+            {
+                "top_level": ["src"],
+                "entry_files": ["pyproject.toml"],
+                "file_types": {"Python": 1},
+                "total_files": 1,
+            },
+        ),
+        (
+            "run_tests",
+            {"targets": ["tests/test_app.py"]},
+            {"command": ["pytest"], "exit_code": 1, "tests_failed": 1},
+        ),
+        (
+            "apply_patch",
+            {"unified_diff": "--- a/src/app.py\n+++ b/src/app.py\n"},
+            {"changed_paths": ["src/app.py"], "patch_sha256": "a" * 64},
+        ),
+        (
+            "git_diff",
+            {"paths": ["src/app.py"]},
+            {"changed_files": 1, "diff": "diff --git a/src/app.py b/src/app.py"},
+        ),
+    )
+    values: list[SessionEvent] = [
+        SessionEvent(
+            event_id=UUID(int=62_001),
+            session_id=SESSION_ID,
+            turn_id=TURN_ID,
+            sequence=1,
+            type=EventType.USER_MESSAGE_RECORDED,
+            created_at=NOW,
+            payload={"content": "必须保留 API。Fix the parser."},
+        ),
+        SessionEvent(
+            event_id=UUID(int=62_002),
+            session_id=SESSION_ID,
+            turn_id=TURN_ID,
+            sequence=2,
+            type=EventType.APPROVAL_GRANTED,
+            created_at=NOW,
+            payload={"tool_call_id": str(UUID(int=60_001))},
+        ),
+    ]
+    sequence = 3
+    for index, (tool_name, arguments, data) in enumerate(tools, start=1):
+        values.extend(
+            tool_pair(
+                sequence,
+                index=index,
+                tool_name=tool_name,
+                arguments=arguments,
+                structured_data=data,
+            )
+        )
+        sequence += 2
+    if total is not None:
+        while len(values) < total - 1:
+            values.append(
+                SessionEvent(
+                    event_id=UUID(int=63_000 + len(values)),
+                    session_id=SESSION_ID,
+                    turn_id=TURN_ID,
+                    sequence=len(values) + 1,
+                    type=EventType.ASSISTANT_MESSAGE_RECORDED,
+                    created_at=NOW,
+                    payload={"content": "Should I continue investigating?"},
+                )
+            )
+        values.append(
+            SessionEvent(
+                event_id=UUID(int=64_000),
+                session_id=SESSION_ID,
+                turn_id=TURN_ID,
+                sequence=total,
+                type=EventType.USER_MESSAGE_RECORDED,
+                created_at=NOW,
+                payload={"content": "Current request: explain the evidence."},
+            )
+        )
+    return tuple(values)
 
 
 def test_turn_evidence_compactor_keeps_latest_failure_and_modified_files() -> None:
@@ -208,12 +376,196 @@ def test_compaction_preserves_events_and_rebuilds_context_within_budget() -> Non
         assert events() == original_events
         assert restored.modified_files == ("src/value.py",)
         assert restored.confirmed_decisions == ("Use the existing public API",)
-        assert restored.open_questions == ("Why does the fixture fail?",)
-        assert any("Keep the parser contract" in message.content for message in request.messages)
+        assert restored.open_questions == ()
+        assert any(
+            "Fix the parser" in (message.content or "")
+            for message in request.messages
+        )
         assert compactor.estimate_request(request) <= 3000
         assert artifacts.items[0][0].kind is ArtifactKind.SUMMARY
 
     asyncio.run(scenario())
+
+
+def test_three_compactions_inherit_goal_constraints_decisions_and_tool_facts() -> None:
+    async def scenario() -> None:
+        compactor = SessionContextCompactor(
+            artifacts=ArtifactMemory(),  # pyright: ignore[reportArgumentType]
+            summarizer=FixedSummarizer(),
+            clock=lambda: NOW,
+            id_factory=lambda: UUID(int=50_010),
+            config=ContextCompactionConfig(max_summary_chars=20_000),
+        )
+        session = create_chat_session(
+            session_id=SESSION_ID,
+            title="Repeated compaction",
+            created_at=NOW,
+        )
+        original_events = rich_events()
+
+        summaries = [
+            await compactor.compact(session, original_events, ())
+            for _ in range(3)
+        ]
+
+        for summary in summaries:
+            assert summary.goal == "必须保留 API。Fix the parser."
+            assert summary.confirmed_decisions
+            assert summary.constraints
+            assert summary.source_event_range == (1, len(original_events))
+            assert summary.workspace_generation == 1
+            assert summary.has_valid_manifest_hash
+            facts = " ".join(summary.repository_facts)
+            for tool_name in (
+                "read_file",
+                "search_code",
+                "glob",
+                "repository_overview",
+                "run_tests",
+                "apply_patch",
+                "git_diff",
+            ):
+                assert tool_name in facts
+            assert not any("Should I" in question for question in summary.open_questions)
+
+    asyncio.run(scenario())
+
+
+def test_stale_or_invalid_summary_is_ignored() -> None:
+    async def scenario() -> None:
+        artifacts = ArtifactMemory()
+        compactor = SessionContextCompactor(
+            artifacts=artifacts,  # pyright: ignore[reportArgumentType]
+            summarizer=FixedSummarizer(),
+            clock=lambda: NOW,
+            id_factory=lambda: UUID(int=50_011),
+        )
+        session = create_chat_session(
+            session_id=SESSION_ID,
+            title="Invalid summary",
+            created_at=NOW,
+        )
+        old = await artifacts.put(
+            session_id=session.id,
+            turn_id=TURN_ID,
+            kind=ArtifactKind.SUMMARY,
+            media_type="application/json",
+            content=json.dumps({"goal": "legacy summary"}).encode("utf-8"),
+        )
+
+        assert (
+            await compactor.load(
+                session.model_copy(update={"session_context_artifact_id": old.artifact_id})
+            )
+            is None
+        )
+
+    asyncio.run(scenario())
+
+
+def test_summary_is_invalidated_after_workspace_generation_changes() -> None:
+    async def scenario() -> None:
+        compactor = SessionContextCompactor(
+            artifacts=ArtifactMemory(),  # pyright: ignore[reportArgumentType]
+            summarizer=FixedSummarizer(),
+            clock=lambda: NOW,
+            id_factory=lambda: UUID(int=50_013),
+            config=ContextCompactionConfig(max_summary_chars=20_000),
+        )
+        session = create_chat_session(
+            session_id=SESSION_ID,
+            title="Workspace invalidation",
+            created_at=NOW,
+        )
+        original = rich_events()
+        summary = await compactor.compact(session, original, ())
+        changed = (
+            *original,
+            *tool_pair(
+                len(original) + 1,
+                index=8,
+                tool_name="apply_patch",
+                arguments={"unified_diff": "--- a/src/app.py\n+++ b/src/app.py\n"},
+                structured_data={
+                    "changed_paths": ["src/app.py"],
+                    "patch_sha256": "b" * 64,
+                },
+            ),
+        )
+
+        restored = await compactor.load(
+            session.model_copy(
+                update={"session_context_artifact_id": summary.summary_artifact_id}
+            ),
+            changed,
+        )
+
+        assert restored is None
+
+    asyncio.run(scenario())
+
+
+def test_336_event_session_rebuilds_manifest_and_current_request() -> None:
+    async def scenario() -> None:
+        compactor = SessionContextCompactor(
+            artifacts=ArtifactMemory(),  # pyright: ignore[reportArgumentType]
+            summarizer=FixedSummarizer(),
+            clock=lambda: NOW,
+            id_factory=lambda: UUID(int=50_012),
+            config=ContextCompactionConfig(max_summary_chars=20_000),
+        )
+        session = create_chat_session(
+            session_id=SESSION_ID,
+            title="Legacy rebuild",
+            created_at=NOW,
+        )
+        legacy_events = rich_events(total=336)
+
+        summary = await compactor.rebuild(session, legacy_events)
+        assembly = ContextAssembler().build(
+            session,
+            legacy_events,
+            (),
+            turn_id=TURN_ID,
+            capabilities=ProviderCapabilities(),
+            max_output_tokens=1_000,
+            summary=summary,
+        )
+
+        assert len(legacy_events) == 336
+        assert summary.source_event_range == (1, 336)
+        assert summary.has_valid_manifest_hash
+        assert summary.workspace_generation == 1
+        assert assembly.request.messages[-1].content == (
+            "Current request: explain the evidence."
+        )
+        assert assembly.manifest.current_request_preserved
+
+    asyncio.run(scenario())
+
+
+def test_compaction_trigger_uses_actual_request_and_remaining_budget() -> None:
+    compactor = SessionContextCompactor(
+        artifacts=ArtifactMemory(),  # pyright: ignore[reportArgumentType]
+        summarizer=FixedSummarizer(),
+        clock=lambda: NOW,
+        id_factory=lambda: UUID(int=50_003),
+    )
+    request = ModelRequest(
+        messages=(
+            ModelMessage(
+                role=PromptRole.SYSTEM,
+                content="system " + ("x" * 8000),
+            ),
+            ModelMessage(role=PromptRole.USER, content="你好"),
+        ),
+        max_output_tokens=1000,
+    )
+
+    assert compactor.should_compact_request(
+        request,
+        usable_context_tokens=2000,
+    )
 
 
 def test_cannot_fit_after_compaction_fails_with_budget_exhausted() -> None:

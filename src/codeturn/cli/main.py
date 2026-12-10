@@ -7,8 +7,10 @@ import typer
 from codeturn import __version__
 from codeturn.config.settings import get_settings
 from codeturn.evaluation.cli import run_evaluation
+from codeturn.evaluation.retrieval import run_retrieval_evaluation
 
 app = typer.Typer(no_args_is_help=True)
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @app.command()
@@ -43,3 +45,35 @@ def evaluate(
         )
     )
     typer.echo(str(path))
+
+
+@app.command("eval-retrieval")
+def evaluate_retrieval(
+    suite: Annotated[Path, typer.Option("--suite")] = (
+        ROOT / "evaluation" / "retrieval" / "suite.json"
+    ),
+    baseline: Annotated[list[str] | None, typer.Option("--baseline")] = None,
+    model_cache_root: Annotated[Path, typer.Option("--model-cache-root")] = (
+        ROOT / "artifacts" / "model-cache" / "fastembed"
+    ),
+    index_root: Annotated[Path, typer.Option("--index-root")] = (
+        ROOT / "artifacts" / "repository-index"
+    ),
+    output: Annotated[Path, typer.Option("--output")] = (
+        ROOT / "evaluation" / "reports" / "t05-retrieval.json"
+    ),
+) -> None:
+    """Run fixed B0-B3 repository retrieval evaluation with real local ONNX models."""
+    report = asyncio.run(
+        run_retrieval_evaluation(
+            root=ROOT,
+            suite_path=suite,
+            model_cache_root=model_cache_root,
+            index_root=index_root,
+            output=output,
+            baselines=tuple(baseline or ("b0", "b1", "b2", "b3")),
+        )
+    )
+    typer.echo(str(report.path))
+    if not report.passed:
+        raise typer.Exit(code=1)

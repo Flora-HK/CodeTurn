@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 
 import { listSessions } from '../../api/client'
 import type { SessionStatus } from '../../api/types'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatRelativeTime } from '../../lib/format'
 
 export function SessionIndex({
   activeSessionId,
@@ -106,10 +106,10 @@ export function SessionIndex({
                 <Link
                   to="/sessions/$sessionId"
                   params={{ sessionId: session.id }}
-                  className={`block min-h-16 rounded-lg px-3 py-2.5 transition-colors ${
+                  className={`block min-h-16 rounded-lg border-l-2 px-3 py-2.5 transition-colors ${
                     selected
-                      ? 'bg-panel-muted text-ink'
-                      : 'text-ink hover:bg-panel'
+                      ? 'border-l-accent-ui bg-panel-raised text-ink shadow-card-ui'
+                      : 'border-l-transparent text-ink hover:bg-panel'
                   }`}
                   aria-current={selected ? 'page' : undefined}
                 >
@@ -134,8 +134,9 @@ export function SessionIndex({
                   <time
                     className="mt-1.5 block text-xs text-ink-muted"
                     dateTime={session.updated_at}
+                    title={formatDateTime(session.updated_at)}
                   >
-                    {formatDateTime(session.updated_at)}
+                    {formatRelativeTime(session.updated_at)}
                   </time>
                 </Link>
               </li>

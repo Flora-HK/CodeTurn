@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from math import ceil, floor
 
-from pydantic import ValidationError
-
-from codeturn.domain.decision import parse_decision
-from codeturn.domain.model import ModelRequest, ModelResponse
+from codeturn.domain.model import (
+    ModelRequest,
+    ModelResponse,
+    ProviderCapabilities,
+    ToolCallBlock,
+)
 from codeturn.ports.model_provider import (
     ModelFailureKind,
     ModelProvider,
@@ -145,6 +147,12 @@ class ReliableModelProvider:
         self._random_value = random_value
         self.name = primary.name
         self.model = primary.model
+        capabilities = getattr(primary, "capabilities", None)
+        self.capabilities = (
+            capabilities
+            if isinstance(capabilities, ProviderCapabilities)
+            else ProviderCapabilities()
+        )
 
     async def decide(self, request: ModelRequest) -> ModelResponse:
         self.metrics.begin_request()
@@ -171,7 +179,7 @@ class ReliableModelProvider:
         started = self._clock()
         try:
             response = await provider.decide(request)
-            _validate_decision(response)
+            _validate_response(response)
         except ModelProviderError as error:
             self.metrics.record_attempt(
                 latency_ms=_elapsed_ms(started, self._clock()),
@@ -225,7 +233,12 @@ class ReliableModelProvider:
                 "fallback_provider": self._fallback.name,
             },
         )
-        return response
+        return response.model_copy(
+            update={
+                "primary_failure_kind": primary_error.kind.value,
+                "primary_status_code": primary_error.status_code,
+            }
+        )
 
     def _backoff(self, retry_index: int) -> float:
         delay = min(
@@ -238,11 +251,16 @@ class ReliableModelProvider:
         return max(delay * (1 + (jitter * self._policy.jitter_ratio)), 0)
 
 
-def _validate_decision(response: ModelResponse) -> None:
-    try:
-        parse_decision(response.content)
-    except (ValidationError, ValueError) as exc:
-        raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE) from exc
+def _validate_response(response: ModelResponse) -> None:
+    if not response.blocks:
+        raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE)
+    provider_call_ids = [
+        block.provider_call_id
+        for block in response.blocks
+        if isinstance(block, ToolCallBlock)
+    ]
+    if len(provider_call_ids) != len(set(provider_call_ids)):
+        raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE)
 
 
 def _elapsed_ms(started: float, finished: float) -> float:

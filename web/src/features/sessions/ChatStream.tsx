@@ -6,7 +6,8 @@ import type {
   MessageResponse,
   SessionDetailResponse,
 } from '../../api/types'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatRelativeTime } from '../../lib/format'
+import { MarkdownContent } from './MarkdownContent'
 import { groupConversation, type ConversationTurn } from './session-turns'
 import { TurnActivitySummary } from './TurnActivitySummary'
 
@@ -76,44 +77,59 @@ function TurnBlock({
   return (
     <li className="space-y-3">
       {userMessages.map((message) => (
-        <MessageBubble key={message.message_id} message={message} />
+        <UserMessage key={message.message_id} message={message} />
       ))}
       <TurnActivitySummary events={turn.events} sessionId={sessionId} />
-      {assistantMessages.map((message) => (
-        <MessageBubble key={message.message_id} message={message} />
-      ))}
+      {assistantMessages.length > 0 ? (
+        <AssistantBlock messages={assistantMessages} />
+      ) : null}
     </li>
   )
 }
 
-function MessageBubble({ message }: { message: MessageResponse }) {
-  const user = message.role === 'USER'
-
+function UserMessage({ message }: { message: MessageResponse }) {
   return (
-    <article
-      className={
-        user
-          ? 'ml-auto w-fit max-w-[88%] rounded-xl bg-panel-muted px-4 py-3'
-          : 'max-w-[92%] py-1'
-      }
-    >
-      <div className="mb-1.5 flex items-center justify-between gap-4">
-        <span className="text-xs font-medium text-ink-muted">
-          {user ? '你' : 'CodeTurn'}
-        </span>
-        <time
-          className="text-[11px] text-ink-muted"
-          dateTime={message.created_at}
-        >
-          {formatDateTime(message.created_at)}
-        </time>
+    <article className="msg-enter group grid justify-items-end gap-1">
+      <div className="w-fit max-w-[88%] rounded-2xl rounded-br-md border border-accent2-ui-line bg-accent2-ui-soft px-4 py-2.5">
+        <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink">
+          {message.content}
+        </p>
       </div>
-      <div
-        className={`whitespace-pre-wrap break-words text-sm leading-6 ${
-          user ? 'text-ink' : 'text-ink'
-        }`}
+      <time
+        className="text-[11px] text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        dateTime={message.created_at}
+        title={formatDateTime(message.created_at)}
       >
-        {message.content}
+        {formatRelativeTime(message.created_at)}
+      </time>
+    </article>
+  )
+}
+
+function AssistantBlock({ messages }: { messages: MessageResponse[] }) {
+  const latest = messages.at(-1)
+  return (
+    <article className="msg-enter group grid grid-cols-[28px_minmax(0,1fr)] gap-3">
+      <span className="avatar" aria-hidden="true">
+        CT
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-ink-muted">CodeTurn</p>
+        {messages.map((message) => (
+          <MarkdownContent
+            key={message.message_id}
+            content={message.content}
+          />
+        ))}
+        {latest ? (
+          <time
+            className="mt-1 block text-[11px] text-ink-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+            dateTime={latest.created_at}
+            title={formatDateTime(latest.created_at)}
+          >
+            {formatRelativeTime(latest.created_at)}
+          </time>
+        ) : null}
       </div>
     </article>
   )

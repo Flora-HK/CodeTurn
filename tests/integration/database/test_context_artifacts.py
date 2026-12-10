@@ -14,7 +14,7 @@ from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.model.mock import ScriptedModelProvider
 from codeturn.adapters.model.summary import DeterministicContextSummarizer
 from codeturn.application.session_service import SessionService
-from codeturn.domain.model import ModelResponse
+from codeturn.domain.model import ModelResponse, ProviderCapabilities
 from codeturn.runtime.session_compactor import (
     ContextCompactionConfig,
     SessionContextCompactor,
@@ -66,7 +66,8 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
             clock=clock,
             id_factory=id_factory,
             config=ContextCompactionConfig(
-                max_estimated_tokens=300,
+                    max_estimated_tokens=3_000,
+                trigger_ratio=0.2,
                 keep_recent_evidence=2,
             ),
         )
@@ -84,6 +85,11 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
                     output_tokens=2,
                 ),
             )
+        )
+        provider.capabilities = ProviderCapabilities(
+            context_window_tokens=5_000,
+            max_output_tokens=1_000,
+            safety_margin_tokens=400,
         )
         service = SessionService(
             repository=repository,
@@ -124,7 +130,10 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
             if artifact.artifact_id == stored.session_context_artifact_id
         )
         content = json.loads((await artifacts.get(summary)).decode("utf-8"))
+        assert content["schema_version"] == "context-summary-v2"
         assert content["goal"]
+        assert content["workspace_generation"] == 0
+        assert len(content["manifest_hash"]) == 64
         assert content["source_event_range"][0] >= 1
         assert content["source_event_range"][1] <= events[types.index("CONTEXT_COMPACTED")].sequence
 

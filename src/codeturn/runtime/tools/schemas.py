@@ -3,6 +3,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from codeturn.domain.base import DomainModel
+from codeturn.domain.extensions import RepositorySearchHit
 
 
 class ToolResultBase(DomainModel):
@@ -15,7 +16,8 @@ class ToolResultBase(DomainModel):
 
 class ListFilesArguments(DomainModel):
     path: str = Field(default=".", min_length=1, max_length=1024)
-    recursive: bool = True
+    recursive: bool = False
+    depth: int = Field(default=1, ge=1, le=20)
     include_hidden: bool = False
     max_entries: int = Field(default=500, ge=1, le=2000)
 
@@ -27,6 +29,26 @@ class FileEntry(DomainModel):
 
 class ListFilesResult(ToolResultBase):
     entries: tuple[FileEntry, ...] = Field(default=(), max_length=2000)
+
+
+class GlobArguments(DomainModel):
+    pattern: str = Field(min_length=1, max_length=256)
+    max_results: int = Field(default=200, ge=1, le=1000)
+
+
+class GlobResult(ToolResultBase):
+    paths: tuple[str, ...] = Field(default=(), max_length=1000)
+
+
+class RepositoryOverviewArguments(DomainModel):
+    max_entries: int = Field(default=100, ge=1, le=500)
+
+
+class RepositoryOverviewResult(ToolResultBase):
+    top_level: tuple[str, ...] = Field(default=(), max_length=500)
+    entry_files: tuple[str, ...] = Field(default=(), max_length=100)
+    file_types: dict[str, int] = Field(default_factory=dict)
+    total_files: int = Field(default=0, ge=0)
 
 
 class SearchCodeArguments(DomainModel):
@@ -45,6 +67,30 @@ class CodeMatch(DomainModel):
 
 class SearchCodeResult(ToolResultBase):
     matches: tuple[CodeMatch, ...] = Field(default=(), max_length=200)
+
+
+class SearchRepositoryArguments(DomainModel):
+    query: str = Field(min_length=1, max_length=512)
+    limit: int = Field(default=8, ge=1, le=20)
+    paths: tuple[str, ...] = Field(default=(), max_length=20)
+    language: str | None = Field(default=None, min_length=1, max_length=64)
+    include_tests: bool = True
+
+
+class SearchRepositoryResult(ToolResultBase):
+    query: str
+    strategy: str
+    index_id: str
+    degraded: bool
+    missing_channels: tuple[str, ...] = ()
+    candidate_counts: dict[str, int] = Field(default_factory=dict)
+    index_file_count: int = Field(default=0, ge=0)
+    index_chunk_count: int = Field(default=0, ge=0)
+    index_decision: str = Field(default="", max_length=32)
+    invalid_reference_count: int = Field(default=0, ge=0)
+    no_result: bool = False
+    hits: tuple[RepositorySearchHit, ...] = Field(default=(), max_length=20)
+    untrusted_evidence: bool = True
 
 
 class ReadFileArguments(DomainModel):

@@ -36,6 +36,7 @@ def test_builtin_provider_uses_runtime_manifests() -> None:
     manifests = provider.manifests()
     assert {item.name for item in manifests} >= {
         "read_file",
+        "search_repository",
         "apply_patch",
         "run_tests",
     }

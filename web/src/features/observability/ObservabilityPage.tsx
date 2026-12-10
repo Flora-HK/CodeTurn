@@ -15,7 +15,7 @@ import { useState } from 'react'
 
 import { getObservabilityMetrics, getTrace } from '../../api/client'
 import { ErrorState, LoadingState } from '../../components/AsyncState'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatRelativeTime } from '../../lib/format'
 
 export function ObservabilityPage() {
   const [traceInput, setTraceInput] = useState('')
@@ -60,7 +60,13 @@ export function ObservabilityPage() {
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs text-ink-muted">
-              更新于 {formatDateTime(metrics.generated_at)}
+              更新于{' '}
+              <time
+                dateTime={metrics.generated_at}
+                title={formatDateTime(metrics.generated_at)}
+              >
+                {formatRelativeTime(metrics.generated_at)}
+              </time>
             </span>
             <button
               type="button"
@@ -250,7 +256,7 @@ function MetricCard({
           aria-hidden="true"
         />
       </div>
-      <p className="mt-4 font-mono text-3xl font-semibold tracking-tight text-ink">{value}</p>
+      <p className="mt-4 text-3xl font-semibold tracking-tight tabular-nums text-ink">{value}</p>
       <p className="mt-2 text-xs leading-5 text-ink-muted">{detail}</p>
     </article>
   )
@@ -286,7 +292,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl bg-panel-muted px-3 py-3">
       <span className="block text-[11px] text-ink-muted">{label}</span>
-      <span className="mt-1 block font-mono text-sm font-medium text-ink">{value}</span>
+      <span className="mt-1 block text-sm font-medium tabular-nums text-ink">{value}</span>
     </div>
   )
 }
@@ -308,7 +314,7 @@ function StatusLine({
         <Icon className={danger ? 'size-4 text-danger-ui' : 'size-4'} aria-hidden="true" />
         {label}
       </dt>
-      <dd className={danger ? 'font-mono text-danger-ui' : 'font-mono text-ink'}>{value}</dd>
+      <dd className={danger ? 'tabular-nums text-danger-ui' : 'tabular-nums text-ink'}>{value}</dd>
     </div>
   )
 }
