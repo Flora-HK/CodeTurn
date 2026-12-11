@@ -68,3 +68,16 @@ def test_planner_enforces_message_limit_without_dropping_required_units() -> Non
 
     assert [item.sequence for item in plan.selected] == [1]
     assert plan.omitted[0].sequence == 2
+
+
+def test_required_unit_wins_even_when_optional_has_higher_priority() -> None:
+    planner = ContextPlanner()
+    units = (
+        ContextUnit(sequence=1, priority=1, token_cost=20, required=True),
+        ContextUnit(sequence=2, priority=100, token_cost=20),
+    )
+
+    plan = planner.plan(units, base_tokens=0, token_budget=20)
+
+    assert [item.sequence for item in plan.selected] == [1]
+    assert plan.omitted[0].sequence == 2

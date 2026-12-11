@@ -362,6 +362,16 @@ class WorkingState(DomainModel):
         constraints: list[StateAnchor] = []
         decisions: list[StateAnchor] = []
         for event in events:
+            if event.type is EventType.USER_MESSAGE_RECORDED:
+                content = event.payload.get("content")
+                if isinstance(content, str):
+                    for segment in _constraint_segments(content):
+                        _append_anchor(
+                            constraints,
+                            kind=AnchorKind.CONSTRAINT,
+                            text=segment,
+                            event_id=event.event_id,
+                        )
             for value in _string_list(event.payload.get("constraints")):
                 _append_anchor(
                     constraints,
@@ -647,6 +657,30 @@ def _append_anchor(
             text=normalized,
             source_event_ids=(event_id,),
         )
+    )
+
+
+def _constraint_segments(value: str) -> tuple[str, ...]:
+    markers = (
+        "must ",
+        "must not",
+        "do not",
+        "don't",
+        "不要",
+        "必须",
+        "禁止",
+        "不得",
+        "不能",
+    )
+    segments = (
+        segment.strip()
+        for segment in value.replace("\r", "\n").replace("\n", "。").split("。")
+    )
+    return tuple(
+        segment[:2000]
+        for segment in segments
+        if segment
+        and any(marker in segment.casefold() for marker in markers)
     )
 
 

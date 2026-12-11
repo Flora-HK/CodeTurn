@@ -91,3 +91,12 @@ def test_duplicate_constraint_merges_all_source_events() -> None:
         events[0].event_id,
         events[1].event_id,
     )
+
+
+def test_user_message_with_must_marker_becomes_source_anchored_constraint() -> None:
+    event = user_event(1, "Do not modify database migrations")
+
+    state = WorkingState.from_events((event,), turn_id=TURN_ID)
+
+    assert state.constraints[0].text == "Do not modify database migrations"
+    assert state.constraints[0].source_event_ids == (event.event_id,)

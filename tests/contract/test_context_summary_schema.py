@@ -40,6 +40,20 @@ def test_semantic_summary_cannot_create_confirmed_decision() -> None:
         )
 
 
+def test_semantic_note_range_must_be_inside_summary_range() -> None:
+    with pytest.raises(ValidationError):
+        SemanticContextSummary(
+            goal="Fix the parser",
+            semantic_notes=(
+                SemanticNote(
+                    text="Invented outside source",
+                    source_event_range=(100, 100),
+                ),
+            ),
+            source_event_range=(1, 20),
+        )
+
+
 def test_context_summary_v3_round_trips_anchors_and_notes() -> None:
     summary = ContextSummary(
         session_goal=anchor(AnchorKind.GOAL, "Fix the parser"),
@@ -63,6 +77,7 @@ def test_context_summary_v3_round_trips_anchors_and_notes() -> None:
             ),
         ),
         covered_event_segments=((1, 20),),
+        source_event_range=(1, 20),
         workspace_generation=0,
         manifest_hash="a" * 64,
         summary_artifact_id=UUID(int=91),
@@ -75,3 +90,38 @@ def test_context_summary_v3_round_trips_anchors_and_notes() -> None:
     assert encoded["schema_version"] == "continuity-summary-v3"
     assert restored.constraints[0].source_event_ids
     assert restored.semantic_notes[0].source_event_range == (1, 20)
+
+
+def test_continuity_render_budget_preserves_constraints_after_large_goal() -> None:
+    summary = ContextSummary(
+        session_goal=anchor(AnchorKind.GOAL, "x" * 2_000),
+        current_objective=StateAnchor(
+            kind=AnchorKind.REQUEST,
+            text="Inspect failure",
+            source_event_ids=(UUID(int=42_002),),
+        ),
+        confirmed_decisions=(
+            anchor(AnchorKind.DECISION, "Keep the public API"),
+        ),
+        constraints=(
+            anchor(AnchorKind.CONSTRAINT, "Do not modify migrations"),
+        ),
+        repository_facts=(),
+        modified_files=(),
+        last_test_status=TestStatus.FAILED,
+        failed_attempts=(),
+        open_gaps=("Parser fixture still fails",),
+        next_actions=("Inspect the failing assertion",),
+        semantic_notes=(),
+        covered_event_segments=((1, 20),),
+        source_event_range=(1, 20),
+        workspace_generation=0,
+        manifest_hash="a" * 64,
+        created_at=NOW,
+    )
+
+    rendered = summary.render_for_context(max_chars=512)
+
+    assert "Do not modify migrations" in rendered
+    assert "Keep the public API" in rendered
+    assert "Parser fixture still fails" in rendered

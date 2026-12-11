@@ -98,9 +98,8 @@ class OpenAICompatibleProvider:
         except httpx.RequestError as exc:
             raise ModelProviderError(ModelFailureKind.CONNECTION) from exc
         if not response.is_success:
-            error_body = _json_object_or_empty(response)
             raise ModelProviderError(
-                _failure_kind(response.status_code, error_body),
+                _failure_kind(response.status_code, response.text),
                 status_code=response.status_code,
             )
         try:
@@ -189,9 +188,9 @@ class OpenAICompatibleProvider:
 
 def _failure_kind(
     status_code: int,
-    error_body: dict[str, Any] | None = None,
+    error_text: str = "",
 ) -> ModelFailureKind:
-    error_text = json.dumps(error_body or {}, ensure_ascii=False).casefold()
+    error_text = error_text.casefold()
     if status_code in {400, 413} and any(
         marker in error_text
         for marker in (
@@ -211,14 +210,6 @@ def _failure_kind(
     if status_code >= 500:
         return ModelFailureKind.SERVER_ERROR
     return ModelFailureKind.CLIENT_ERROR
-
-
-def _json_object_or_empty(response: httpx.Response) -> dict[str, Any]:
-    try:
-        value = response.json()
-    except ValueError:
-        return {}
-    return cast(dict[str, Any], value) if isinstance(value, dict) else {}
 
 
 def _message_payload(message: ModelMessage) -> dict[str, Any]:

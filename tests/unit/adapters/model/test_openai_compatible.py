@@ -84,6 +84,17 @@ def test_context_length_error_is_classified_as_non_retryable_overflow() -> None:
     assert raised.value.fallback_eligible is False
 
 
+def test_plain_text_context_length_error_is_classified_as_overflow() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        _ = request
+        return httpx.Response(400, text="prompt is too long")
+
+    with pytest.raises(ModelProviderError) as raised:
+        asyncio_run(provider(handler).decide(REQUEST))
+
+    assert raised.value.kind is ModelFailureKind.CONTEXT_OVERFLOW
+
+
 def test_connection_error_is_retryable() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)

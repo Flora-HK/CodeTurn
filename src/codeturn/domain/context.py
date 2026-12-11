@@ -56,6 +56,12 @@ class SemanticContextSummary(DomainModel):
         start, end = self.source_event_range
         if start > end:
             raise ValueError("source_event_range start cannot exceed end")
+        if any(
+            note.source_event_range[0] < start
+            or note.source_event_range[1] > end
+            for note in self.semantic_notes
+        ):
+            raise ValueError("semantic note range is outside the summary range")
         return self
 
 
@@ -89,6 +95,12 @@ class ContextSummary(UtcDateTimeMixin):
             raise ValueError("source_event_range is invalid")
         if any(segment[0] > segment[1] for segment in self.covered_event_segments):
             raise ValueError("covered_event_segments contains an invalid range")
+        if any(
+            note.source_event_range[0] < start
+            or note.source_event_range[1] > end
+            for note in self.semantic_notes
+        ):
+            raise ValueError("semantic note range is outside the summary range")
         return self
 
     def render(self) -> str:
@@ -101,7 +113,7 @@ class ContextSummary(UtcDateTimeMixin):
             self.session_goal.source_event_ids
             == self.current_objective.source_event_ids
         )
-        lines = (
+        goal_lines = (
             ["Goal/current objective: [provided as the final user request]"]
             if goal_is_current
             else [
@@ -109,26 +121,47 @@ class ContextSummary(UtcDateTimeMixin):
                 f"Current objective: {self.current_objective.text}",
             ]
         )
-        lines.extend([
+        constraints = [
             "Constraints:",
             *(f"- {item.text}" for item in self.constraints),
+        ]
+        decisions = [
             "Confirmed decisions:",
             *(f"- {item.text}" for item in self.confirmed_decisions),
-            "Modified files:",
-            *(f"- {path}" for path in self.modified_files),
-            f"Last test status: {self.last_test_status.value}",
-            "Open gaps:",
-            *(f"- {item}" for item in self.open_gaps),
-            "Next actions:",
-            *(f"- {item}" for item in self.next_actions),
+        ]
+        state = [
+            "State:",
+            *(f"- modified file: {path}" for path in self.modified_files),
+            f"- last test status: {self.last_test_status.value}",
+            *(f"- gap: {item}" for item in self.open_gaps),
+            *(f"- next: {item}" for item in self.next_actions),
+        ]
+        notes = [
             "Semantic notes (non-authoritative):",
             *(
                 f"- {note.text} [events {note.source_event_range[0]}-"
                 f"{note.source_event_range[1]}]"
                 for note in self.semantic_notes
             ),
-        ])
-        rendered = "\n".join(lines)
+        ]
+        allocations = (
+            (goal_lines, 0.25),
+            (constraints, 0.20),
+            (decisions, 0.15),
+            (state, 0.25),
+            (notes, 0.15),
+        )
+        remaining = max_chars
+        rendered_sections: list[str] = []
+        for lines, ratio in allocations:
+            section_limit = max(32, int(max_chars * ratio))
+            section = "\n".join(lines)
+            rendered = section[:section_limit]
+            rendered_sections.append(rendered)
+            remaining -= len(rendered) + 1
+        rendered = "\n".join(rendered_sections)
+        if remaining > 0:
+            return rendered[: max_chars - remaining]
         return rendered[:max_chars]
 
     @property

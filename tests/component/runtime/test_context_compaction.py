@@ -7,7 +7,11 @@ from uuid import UUID
 import pytest
 
 from codeturn.adapters.model.summary import DeterministicContextSummarizer
-from codeturn.domain.context import SemanticContextSummary, SemanticNote
+from codeturn.domain.context import (
+    SemanticContextSummary,
+    SemanticNote,
+    SummaryMessageAnchor,
+)
 from codeturn.domain.enums import ArtifactKind, EventType, TestStatus, ToolCallStatus
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import AssistantMessage, UserMessage
@@ -27,6 +31,7 @@ from codeturn.runtime.session_compactor import (
     ContextCompactionConfig,
     ContextSummaryInvalid,
     SessionContextCompactor,
+    select_summary_user_messages,
 )
 
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
@@ -71,6 +76,7 @@ class FixedSummarizer:
         return SemanticContextSummary(
             goal="Keep the parser contract",
             repository_notes=("Use the existing public API",),
+            lookup_hints=("Inspect parser index",),
             semantic_notes=(
                 SemanticNote(
                     text="The parser summary is derived evidence.",
@@ -435,6 +441,10 @@ def test_compaction_preserves_events_and_rebuilds_context_within_budget() -> Non
         assert restored.modified_files == ("src/value.py",)
         assert restored.confirmed_decisions == ()
         assert restored.semantic_notes
+        assert any(
+            note.text == "Inspect parser index"
+            for note in restored.semantic_notes
+        )
         assert restored.open_gaps == ()
         assert any(
             "Fix the parser" in (message.content or "")
@@ -577,6 +587,38 @@ def test_default_summary_budget_handles_long_non_ascii_goal() -> None:
         assert assembly.manifest.estimated_request_tokens <= 56_000
 
     asyncio.run(scenario())
+
+
+def test_summary_input_fallback_preserves_first_marker_and_latest_message() -> None:
+    messages = (
+        SummaryMessageAnchor(
+            event_id=UUID(int=73_001),
+            sequence=1,
+            content="first" + ("x" * 116),
+        ),
+        SummaryMessageAnchor(
+            event_id=UUID(int=73_002),
+            sequence=2,
+            content="MUST preserve this constraint",
+        ),
+        *(
+            SummaryMessageAnchor(
+                event_id=UUID(int=73_100 + sequence),
+                sequence=sequence,
+                content="filler" + ("z" * 96),
+            )
+            for sequence in range(3, 24)
+        ),
+        SummaryMessageAnchor(
+            event_id=UUID(int=73_024),
+            sequence=24,
+            content="latest" + ("y" * 116),
+        ),
+    )
+
+    selected = select_summary_user_messages(messages, max_chars=300)
+
+    assert [message.sequence for message in selected] == [1, 2, 24]
 
 
 def test_context_assembler_renders_continuity_content_not_only_metadata() -> None:

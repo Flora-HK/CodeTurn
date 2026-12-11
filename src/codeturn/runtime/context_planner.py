@@ -42,8 +42,15 @@ class ContextPlanner:
         used_messages = base_messages
         selected: list[ContextSelection] = []
         omitted: list[ContextOmission] = []
-        ranked = sorted(units, key=lambda unit: (-unit.priority, unit.sequence))
-        for unit in ranked:
+        required = sorted(
+            (unit for unit in units if unit.required),
+            key=lambda unit: unit.sequence,
+        )
+        optional = sorted(
+            (unit for unit in units if not unit.required),
+            key=lambda unit: (-unit.priority, unit.sequence),
+        )
+        for unit in (*required, *optional):
             exceeds_tokens = used_tokens + unit.token_cost > token_budget
             exceeds_messages = (
                 max_messages is not None

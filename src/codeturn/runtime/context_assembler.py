@@ -147,10 +147,20 @@ class ContextAssembler:
             )
             for unit in units
         )
+        planner_base_tokens = _estimate_messages_tokens((system, current))
+        required_tokens = sum(
+            unit.token_cost for unit in planner_units if unit.required
+        )
+        if planner_base_tokens + required_tokens > usable:
+            raise ContextAssemblyError(
+                "latest tool call/result batch exceeds usable context"
+            )
+        if token_budget is None:
+            target = max(target, planner_base_tokens + required_tokens)
         try:
             plan = self._planner.plan(
                 planner_units,
-                base_tokens=_estimate_messages_tokens((system, current)),
+                base_tokens=planner_base_tokens,
                 token_budget=target,
                 base_messages=2,
                 max_messages=200,

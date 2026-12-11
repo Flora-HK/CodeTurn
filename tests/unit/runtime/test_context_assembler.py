@@ -234,6 +234,50 @@ def test_assembler_expands_target_up_to_usable_window_for_pinned_request() -> No
     assert assembly.manifest.estimated_request_tokens <= capabilities.usable_context_tokens
 
 
+def test_assembler_expands_target_to_include_required_tool_group() -> None:
+    session = create_chat_session(
+        session_id=SESSION_ID,
+        title="Required tool group",
+        created_at=NOW,
+    )
+    events_with_required_tool = (
+        event(
+            1,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Inspect the file"},
+        ),
+        *tool_batch(
+            2,
+            step=1,
+            tool_call_id=UUID(int=24_001),
+            provider_call_id="call-required",
+            content="z" * 5_000,
+        ),
+        event(
+            4,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Explain the result"},
+        ),
+    )
+    capabilities = ProviderCapabilities(
+        context_window_tokens=4_000,
+        max_output_tokens=1_000,
+        safety_margin_tokens=1_000,
+    )
+
+    assembly = ContextAssembler().build(
+        session,
+        events_with_required_tool,
+        (),
+        turn_id=TURN_ID,
+        capabilities=capabilities,
+        max_output_tokens=1_000,
+    )
+
+    assert assembly.manifest.tool_pairs_preserved
+    assert assembly.manifest.estimated_request_tokens <= capabilities.usable_context_tokens
+
+
 def test_assembler_manifest_hash_is_stable_for_same_events() -> None:
     session = create_chat_session(
         session_id=SESSION_ID,

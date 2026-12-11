@@ -738,6 +738,21 @@ class TurnRunner:
                 ),
                 default=0,
             )
+            pending_request = existing_requests[-1] if existing_requests else None
+            current_summary_manifest_hash = (
+                summary.manifest_hash
+                if isinstance(summary, ContextSummary)
+                else None
+            )
+            if (
+                resuming_model
+                and pending_request is not None
+                and _pending_request_context_changed(
+                    pending_request,
+                    current_summary_manifest_hash,
+                )
+            ):
+                context_was_rebuilt = True
             if not resuming_model or context_was_rebuilt:
                 request_generation += 1
                 request_reason = (
@@ -783,6 +798,9 @@ class TurnRunner:
                             ),
                             "compaction_level": assembly.manifest.compaction_level,
                             "manifest_hash": assembly.manifest.manifest_hash,
+                            "summary_manifest_hash": (
+                                current_summary_manifest_hash
+                            ),
                         },
                     },
                     step_id=step.step_id,
@@ -2166,6 +2184,19 @@ def _unanswered_model_request(
 def _request_generation(event: SessionEvent) -> int:
     value = event.payload.get("request_generation")
     return value if isinstance(value, int) and value > 0 else 1
+
+
+def _pending_request_context_changed(
+    event: SessionEvent,
+    current_summary_manifest_hash: str | None,
+) -> bool:
+    manifest = event.payload.get("context_manifest")
+    pending_summary_hash = (
+        cast(dict[str, Any], manifest).get("summary_manifest_hash")
+        if isinstance(manifest, dict)
+        else None
+    )
+    return bool(pending_summary_hash != current_summary_manifest_hash)
 
 
 def _tool_effect_in_flight(

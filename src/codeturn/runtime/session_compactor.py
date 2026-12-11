@@ -320,6 +320,10 @@ def _merge(
                 SemanticNote(text=item, source_event_range=semantic.source_event_range)
                 for item in semantic.failure_notes
             ),
+            *(
+                SemanticNote(text=item, source_event_range=semantic.source_event_range)
+                for item in semantic.lookup_hints
+            ),
         ),
         covered_event_segments=(source_event_range,),
         source_event_range=source_event_range,
@@ -405,7 +409,15 @@ def select_summary_user_messages(
     if sum(len(message.content) for message in selected) <= max_chars:
         return tuple(selected)
 
-    fallback_indexes = {0, len(messages) - 1}
+    fallback_indexes = {
+        0,
+        len(messages) - 1,
+        *(
+            index
+            for index, message in enumerate(messages)
+            if any(term in message.content.casefold() for term in marker_terms)
+        ),
+    }
     fallback = (
         message
         for index, message in enumerate(messages)
