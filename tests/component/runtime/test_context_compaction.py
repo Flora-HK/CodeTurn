@@ -6,7 +6,7 @@ from uuid import UUID
 
 import pytest
 
-from codeturn.domain.context import SemanticContextSummary
+from codeturn.domain.context import SemanticContextSummary, SemanticNote
 from codeturn.domain.enums import ArtifactKind, EventType, TestStatus, ToolCallStatus
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import AssistantMessage, UserMessage
@@ -69,10 +69,13 @@ class FixedSummarizer:
     async def summarize(self, request):
         return SemanticContextSummary(
             goal="Keep the parser contract",
-            confirmed_decisions=("Use the existing public API",),
-            constraints=("Do not touch migrations",),
-            open_questions=("Why does the fixture fail?",),
-            next_actions=("Inspect the latest test failure",),
+            repository_notes=("Use the existing public API",),
+            semantic_notes=(
+                SemanticNote(
+                    text="The parser summary is derived evidence.",
+                    source_event_range=request.source_event_range,
+                ),
+            ),
             source_event_range=(
                 request.source_event_range[0],
                 (
@@ -128,6 +131,57 @@ def events() -> tuple[SessionEvent, ...]:
         )
         for sequence in range(1, 5)
     )
+
+
+def events_with_early_constraint() -> tuple[SessionEvent, ...]:
+    values = [
+        SessionEvent(
+            event_id=UUID(int=71_001),
+            session_id=SESSION_ID,
+            turn_id=TURN_ID,
+            sequence=1,
+            type=EventType.USER_MESSAGE_RECORDED,
+            created_at=NOW,
+            payload={
+                "content": "MUST preserve the early API",
+                "constraint": "MUST preserve the early API",
+            },
+        )
+    ]
+    for sequence in range(2, 61):
+        values.append(
+            SessionEvent(
+                event_id=UUID(int=71_000 + sequence),
+                session_id=SESSION_ID,
+                turn_id=TURN_ID,
+                sequence=sequence,
+                type=EventType.USER_MESSAGE_RECORDED,
+                created_at=NOW,
+                payload={"content": f"user message {sequence}"},
+            )
+        )
+    values.append(
+        SessionEvent(
+            event_id=UUID(int=71_061),
+            session_id=SESSION_ID,
+            turn_id=TURN_ID,
+            sequence=61,
+            type=EventType.USER_MESSAGE_RECORDED,
+            created_at=NOW,
+            payload={"content": "Current request"},
+        )
+    )
+    return tuple(values)
+
+
+class CapturingSummarizer(FixedSummarizer):
+    def __init__(self) -> None:
+        super().__init__()
+        self.sequences: tuple[int, ...] = ()
+
+    async def summarize(self, request):
+        self.sequences = tuple(message.sequence for message in request.user_messages)
+        return await super().summarize(request)
 
 
 def tool_pair(
@@ -232,7 +286,10 @@ def rich_events(*, total: int | None = None) -> tuple[SessionEvent, ...]:
             sequence=1,
             type=EventType.USER_MESSAGE_RECORDED,
             created_at=NOW,
-            payload={"content": "必须保留 API。Fix the parser."},
+            payload={
+                "content": "必须保留 API。Fix the parser.",
+                "constraint": "必须保留 API",
+            },
         ),
         SessionEvent(
             event_id=UUID(int=62_002),
@@ -375,8 +432,9 @@ def test_compaction_preserves_events_and_rebuilds_context_within_budget() -> Non
 
         assert events() == original_events
         assert restored.modified_files == ("src/value.py",)
-        assert restored.confirmed_decisions == ("Use the existing public API",)
-        assert restored.open_questions == ()
+        assert restored.confirmed_decisions == ()
+        assert restored.semantic_notes
+        assert restored.open_gaps == ()
         assert any(
             "Fix the parser" in (message.content or "")
             for message in request.messages
@@ -409,7 +467,7 @@ def test_three_compactions_inherit_goal_constraints_decisions_and_tool_facts() -
         ]
 
         for summary in summaries:
-            assert summary.goal == "必须保留 API。Fix the parser."
+            assert summary.session_goal.text == "必须保留 API。Fix the parser."
             assert summary.confirmed_decisions
             assert summary.constraints
             assert summary.source_event_range == (1, len(original_events))
@@ -426,7 +484,75 @@ def test_three_compactions_inherit_goal_constraints_decisions_and_tool_facts() -
                 "git_diff",
             ):
                 assert tool_name in facts
-            assert not any("Should I" in question for question in summary.open_questions)
+                assert not any("Should I" in gap for gap in summary.open_gaps)
+
+    asyncio.run(scenario())
+
+
+def test_summary_v3_keeps_constraint_after_forty_messages() -> None:
+    async def scenario() -> None:
+        summarizer = CapturingSummarizer()
+        compactor = SessionContextCompactor(
+            artifacts=ArtifactMemory(),  # pyright: ignore[reportArgumentType]
+            summarizer=summarizer,
+            clock=lambda: NOW,
+            id_factory=lambda: UUID(int=71_100),
+            config=ContextCompactionConfig(max_summary_input_chars=8_000),
+        )
+        session = create_chat_session(
+            session_id=SESSION_ID,
+            title="Long constraint",
+            created_at=NOW,
+        )
+        events = events_with_early_constraint()
+
+        summary = await compactor.compact(session, events, ())
+
+        assert summary.schema_version == "continuity-summary-v3"
+        assert any(
+            item.text == "MUST preserve the early API"
+            and item.source_event_ids
+            for item in summary.constraints
+        )
+        assert all(
+            note.source_event_range[0] <= note.source_event_range[1]
+            for note in summary.semantic_notes
+        )
+        assert summarizer.sequences[0] == 1
+        assert summarizer.sequences[-1] == 61
+
+    asyncio.run(scenario())
+
+
+def test_context_assembler_renders_continuity_content_not_only_metadata() -> None:
+    async def scenario() -> None:
+        events = events_with_early_constraint()
+        session = create_chat_session(
+            session_id=SESSION_ID,
+            title="Continuity render",
+            created_at=NOW,
+        )
+        summary = await SessionContextCompactor(
+            artifacts=ArtifactMemory(),  # pyright: ignore[reportArgumentType]
+            summarizer=FixedSummarizer(),
+            clock=lambda: NOW,
+            id_factory=lambda: UUID(int=71_101),
+        ).compact(session, events, ())
+
+        assembly = ContextAssembler().build(
+            session,
+            events,
+            (),
+            turn_id=TURN_ID,
+            capabilities=ProviderCapabilities(),
+            max_output_tokens=1_000,
+            summary=summary,
+        )
+
+        system = assembly.request.messages[0].content
+        assert system is not None
+        assert "Continuity Summary" in system
+        assert "MUST preserve the early API" in system
 
     asyncio.run(scenario())
 

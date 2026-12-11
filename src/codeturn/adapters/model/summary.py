@@ -1,4 +1,8 @@
-from codeturn.domain.context import ContextSummaryRequest, SemanticContextSummary
+from codeturn.domain.context import (
+    ContextSummaryRequest,
+    SemanticContextSummary,
+    SemanticNote,
+)
 
 
 class DeterministicContextSummarizer:
@@ -6,25 +10,24 @@ class DeterministicContextSummarizer:
         self,
         request: ContextSummaryRequest,
     ) -> SemanticContextSummary:
-        user_messages = request.user_messages or request.messages
-        constraints = tuple(
-            message[:1000]
-            for message in user_messages[-20:]
+        notes = tuple(
+            SemanticNote(
+                text=message.content[:1000],
+                source_event_range=(message.sequence, message.sequence),
+            )
+            for message in request.user_messages
             if any(
-                marker in message.casefold()
+                marker in message.content.casefold()
                 for marker in ("must ", "must not", "do not", "不要", "必须", "禁止")
             )
         )
-        next_actions = ()
-        if request.facts.last_test_status.value == "FAILED":
-            next_actions = ("Analyze the latest test failure",)
-        elif request.facts.modified_files:
-            next_actions = ("Run tests for the modified files",)
         return SemanticContextSummary(
             goal=request.goal_hint[:8000] or "Continue the session",
-            confirmed_decisions=(),
-            constraints=constraints[-20:],
-            open_questions=(),
-            next_actions=next_actions,
+            lookup_hints=(
+                ("Analyze the latest test failure",)
+                if request.facts.last_test_status.value == "FAILED"
+                else ()
+            ),
+            semantic_notes=notes[-20:],
             source_event_range=request.source_event_range,
         )

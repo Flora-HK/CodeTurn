@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from codeturn.domain.context import ContextSummary
+from codeturn.domain.context_ledger import AnchorKind, StateAnchor
 from codeturn.domain.enums import EventType, TestStatus, ToolCallStatus
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import UserMessage
@@ -226,18 +227,30 @@ def test_compacted_context_excludes_events_covered_by_summary() -> None:
         ),
     )
     summary = ContextSummary(
-        goal="Old request",
+        session_goal=StateAnchor(
+            kind=AnchorKind.GOAL,
+            text="Old request",
+            source_event_ids=(UUID(int=2301),),
+        ),
+        current_objective=StateAnchor(
+            kind=AnchorKind.REQUEST,
+            text="Current request",
+            source_event_ids=(UUID(int=2302),),
+        ),
         confirmed_decisions=(),
         constraints=(),
         repository_facts=(),
         modified_files=(),
         last_test_status=TestStatus.UNKNOWN,
         failed_attempts=(),
-        open_questions=(),
+        open_gaps=(),
         next_actions=(),
+        semantic_notes=(),
+        covered_event_segments=((1, 3),),
         source_event_range=(1, 3),
         workspace_generation=0,
         manifest_hash="0" * 64,
+        created_at=NOW,
     )
 
     request = ContextPipeline().build_from_events(

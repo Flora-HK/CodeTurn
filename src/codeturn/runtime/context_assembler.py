@@ -281,19 +281,11 @@ def _system_content(
     )
     if summary is not None:
         sections.append(
-            "Summary cache metadata (non-authoritative; Event and Artifact remain the "
-            "facts):\n"
-            + json.dumps(
-                {
-                    "schema_version": summary.schema_version,
-                    "source_event_range": summary.source_event_range,
-                    "workspace_generation": summary.workspace_generation,
-                    "manifest_hash": summary.manifest_hash,
-                    "compaction_level": summary.compaction_level,
-                },
-                sort_keys=True,
-                separators=(",", ":"),
-            )
+            "Continuity Summary (derived cache; Event remains authoritative):\n"
+            f"schema={summary.schema_version} "
+            f"events={summary.source_event_range[0]}-{summary.source_event_range[1]} "
+            f"manifest_hash={summary.manifest_hash}\n"
+            + summary.render_for_context(max_chars=4_000)
         )
     if progress_gate:
         sections.append(

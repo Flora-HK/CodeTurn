@@ -11,8 +11,10 @@ from codeturn.domain.context import (
     ContextSummaryRequest,
     EvidenceFacts,
     SemanticContextSummary,
+    SemanticNote,
+    SummaryMessageAnchor,
 )
-from codeturn.domain.context_ledger import EvidenceLedger, WorkingState
+from codeturn.domain.context_ledger import EvidenceLedger, StateAnchor, WorkingState
 from codeturn.domain.enums import ArtifactKind
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import Message
@@ -39,6 +41,7 @@ class ContextCompactionConfig:
         trigger_ratio: float = 0.8,
         max_estimated_tokens: int = 12_000,
         max_summary_chars: int = 32_000,
+        max_summary_input_chars: int = 80_000,
         keep_recent_messages: int = 12,
         keep_recent_evidence: int = 6,
     ) -> None:
@@ -46,9 +49,12 @@ class ContextCompactionConfig:
             raise ValueError("trigger_ratio must be in (0, 1]")
         if max_estimated_tokens < 100:
             raise ValueError("max_estimated_tokens is too small")
+        if max_summary_input_chars < 4_000:
+            raise ValueError("max_summary_input_chars is too small")
         self.trigger_ratio = trigger_ratio
         self.max_estimated_tokens = max_estimated_tokens
         self.max_summary_chars = max_summary_chars
+        self.max_summary_input_chars = max_summary_input_chars
         self.keep_recent_messages = keep_recent_messages
         self.keep_recent_evidence = keep_recent_evidence
 
@@ -116,27 +122,48 @@ class SessionContextCompactor:
             self._evidence_compactor.compact(evidence),
         )
         event_user_messages = tuple(
-            str(event.payload["content"])
+            SummaryMessageAnchor(
+                event_id=event.event_id,
+                sequence=event.sequence,
+                content=str(event.payload["content"]),
+            )
             for event in events
             if event.type.value == "USER_MESSAGE_RECORDED"
             and isinstance(event.payload.get("content"), str)
         )
+        event_ids_by_sequence = {
+            event.sequence: event.event_id for event in events
+        }
         message_user_messages = tuple(
-            message.content
+            SummaryMessageAnchor(
+                event_id=event_ids_by_sequence[message.event_sequence],
+                sequence=message.event_sequence,
+                content=message.content,
+            )
             for message in messages
             if message.role.value == "USER"
+            and message.event_sequence in event_ids_by_sequence
         )
-        user_messages = _dedupe((*event_user_messages, *message_user_messages))
+        user_messages = _dedupe_summary_messages(
+            (*event_user_messages, *message_user_messages)
+        )
         goal_hint = (
             working_state.original_goal
             if working_state.original_goal != "Continue the session"
-            else (user_messages[0] if user_messages else "Continue the session")
+            else (
+                user_messages[0].content
+                if user_messages
+                else "Continue the session"
+            )
         )[:8000]
+        summary_messages = select_summary_user_messages(
+            user_messages,
+            max_chars=self.config.max_summary_input_chars,
+        )
         semantic = await self._summarizer.summarize(
             ContextSummaryRequest(
                 goal_hint=goal_hint,
-                messages=user_messages[-40:],
-                user_messages=user_messages[-40:],
+                user_messages=summary_messages,
                 facts=facts,
                 source_event_range=source_range,
             )
@@ -152,6 +179,7 @@ class SessionContextCompactor:
             goal_hint=goal_hint,
             source_event_range=source_range,
             workspace_generation=ledger.workspace_generation,
+            created_at=self._clock(),
         )
         encoded = summary.render().encode("utf-8")
         if len(encoded) > self.config.max_summary_chars:
@@ -256,31 +284,48 @@ def _merge(
     goal_hint: str,
     source_event_range: tuple[int, int],
     workspace_generation: int,
+    created_at: datetime,
 ) -> ContextSummary:
+    current_objective_text = (
+        goal_hint
+        if working_state.original_goal == "Continue the session"
+        else working_state.current_request
+    )
+    if len(current_objective_text) > 2_000:
+        current_objective_text = f"{current_objective_text[:1_999]}…"
     summary = ContextSummary(
-        goal=goal_hint,
-        confirmed_decisions=_dedupe(
-            (
-                *(item.text for item in working_state.confirmed_decisions),
-                *semantic.confirmed_decisions,
-            )
+        session_goal=working_state.session_goal_anchor,
+        current_objective=StateAnchor(
+            kind=working_state.current_request_anchor.kind,
+            text=current_objective_text,
+            source_event_ids=working_state.current_request_anchor.source_event_ids,
+            status=working_state.current_request_anchor.status,
         ),
-        constraints=_dedupe(
-            (
-                *(item.text for item in working_state.constraints),
-                *semantic.constraints,
-            )
-        ),
+        confirmed_decisions=working_state.confirmed_decisions,
+        constraints=working_state.constraints,
         repository_facts=facts.repository_facts,
         modified_files=facts.modified_files,
         last_test_status=facts.last_test_status,
         failed_attempts=facts.failed_attempts,
-        open_questions=working_state.open_gaps,
-        next_actions=working_state.next_actions or semantic.next_actions,
+        open_gaps=working_state.open_gaps,
+        next_actions=working_state.next_actions,
+        semantic_notes=(
+            *semantic.semantic_notes,
+            *(
+                SemanticNote(text=item, source_event_range=semantic.source_event_range)
+                for item in semantic.repository_notes
+            ),
+            *(
+                SemanticNote(text=item, source_event_range=semantic.source_event_range)
+                for item in semantic.failure_notes
+            ),
+        ),
+        covered_event_segments=(source_event_range,),
         source_event_range=source_event_range,
         workspace_generation=workspace_generation,
         manifest_hash="0" * 64,
         compaction_level=4,
+        created_at=created_at,
     )
     return summary.model_copy(update={"manifest_hash": summary.compute_manifest_hash()})
 
@@ -314,3 +359,64 @@ def _dedupe(values: tuple[str, ...]) -> tuple[str, ...]:
         if value and value not in result:
             result.append(value)
     return tuple(result)
+
+
+def _dedupe_summary_messages(
+    values: tuple[SummaryMessageAnchor, ...],
+) -> tuple[SummaryMessageAnchor, ...]:
+    result: list[SummaryMessageAnchor] = []
+    seen: set[UUID] = set()
+    for value in values:
+        if value.event_id not in seen:
+            result.append(value)
+            seen.add(value.event_id)
+    return tuple(result)
+
+
+def select_summary_user_messages(
+    messages: tuple[SummaryMessageAnchor, ...],
+    *,
+    max_chars: int,
+) -> tuple[SummaryMessageAnchor, ...]:
+    if sum(len(message.content) for message in messages) <= max_chars:
+        return messages
+
+    marker_terms = (
+        "must ",
+        "must not",
+        "do not",
+        "不要",
+        "必须",
+        "禁止",
+        "constraint",
+    )
+    indexes = {0, *range(max(len(messages) - 20, 0), len(messages))}
+    indexes.update(
+        index
+        for index, message in enumerate(messages)
+        if any(term in message.content.casefold() for term in marker_terms)
+    )
+    selected = [
+        message
+        for index, message in enumerate(messages)
+        if index in indexes
+    ]
+    if sum(len(message.content) for message in selected) <= max_chars:
+        return tuple(selected)
+
+    fallback_indexes = {0, len(messages) - 1}
+    fallback = (
+        message
+        for index, message in enumerate(messages)
+        if index in fallback_indexes
+    )
+    bounded: list[SummaryMessageAnchor] = []
+    used = 0
+    for message in fallback:
+        used += len(message.content)
+        if used > max_chars:
+            raise ContextBudgetExhausted(
+                "protected user messages exceed summary input budget"
+            )
+        bounded.append(message)
+    return tuple(bounded)

@@ -130,8 +130,9 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
             if artifact.artifact_id == stored.session_context_artifact_id
         )
         content = json.loads((await artifacts.get(summary)).decode("utf-8"))
-        assert content["schema_version"] == "context-summary-v2"
-        assert content["goal"]
+        assert content["schema_version"] == "continuity-summary-v3"
+        assert content["session_goal"]["text"]
+        assert content["current_objective"]["text"]
         assert content["workspace_generation"] == 0
         assert len(content["manifest_hash"]) == 64
         assert content["source_event_range"][0] >= 1
