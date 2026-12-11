@@ -12,6 +12,7 @@ from codeturn.adapters.database.artifact_store import PostgresArtifactStore
 from codeturn.adapters.database.checkpoint_store import PostgresCheckpointStore
 from codeturn.adapters.database.engine import create_database_engine, create_session_factory
 from codeturn.adapters.database.lease_store import PostgresLeaseStore
+from codeturn.adapters.database.memory_store import PostgresMemoryStore
 from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.model.fallback import FallbackModelProvider
 from codeturn.adapters.model.mock import DemoModelProvider, ScriptedModelProvider
@@ -42,6 +43,7 @@ from codeturn.api.app import create_app
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.model import ModelResponse
+from codeturn.ports.memory_store import MemoryStore
 from codeturn.ports.model_provider import ModelProvider
 from codeturn.runtime.session_compactor import SessionContextCompactor
 from codeturn.runtime.tools.registry import ToolRuntime
@@ -51,6 +53,7 @@ from codeturn.runtime.tools.registry import ToolRuntime
 class ApplicationServices:
     session_service: SessionService
     model_metrics: ModelReliabilityMetrics | None
+    memory_store: MemoryStore
     dispose: Callable[[], Any]
 
 
@@ -63,6 +66,7 @@ def build_application_services(
     sessions = create_session_factory(engine)
     repository = PostgresSessionRepository(sessions)
     lease_store = PostgresLeaseStore(sessions)
+    memory_store = PostgresMemoryStore(sessions)
     raw_provider = provider or provider_from_settings(settings)
     selected_provider = raw_provider
     title_provider = raw_provider
@@ -166,6 +170,7 @@ def build_application_services(
     return ApplicationServices(
         session_service=service,
         model_metrics=model_metrics,
+        memory_store=memory_store,
         dispose=dispose,
     )
 
