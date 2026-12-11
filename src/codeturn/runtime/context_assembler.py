@@ -22,6 +22,7 @@ from codeturn.domain.model import (
 )
 from codeturn.domain.session import AgentSession
 from codeturn.runtime.context_pipeline import tool_specs
+from codeturn.runtime.tools.projections import legacy_model_view
 from codeturn.runtime.tools.registry import ToolDefinition
 
 SYSTEM_INSTRUCTION = (
@@ -433,12 +434,28 @@ def _compact_tool_content(
     record: EvidenceRecord | None,
 ) -> str:
     observation = _object_dict(event.payload.get("observation"))
+    tool_name = (
+        record.tool_name
+        if record is not None
+        else str(event.payload.get("tool_name", ""))
+    )
+    raw_model_view = observation.get("model_view")
+    model_view = (
+        cast(dict[str, Any], raw_model_view)
+        if isinstance(raw_model_view, dict) and raw_model_view
+        else legacy_model_view(tool_name, observation)
+    )
     if record is None:
         return json.dumps(
             {
                 "tool_call_id": event.payload.get("tool_call_id"),
-                "tool_name": event.payload.get("tool_name"),
-                "observation": observation,
+                "tool_name": tool_name,
+                "status": observation.get("status"),
+                "summary": observation.get("summary"),
+                "model_view_schema": "tool-view-v1",
+                "model_view": model_view,
+                "artifact_refs": observation.get("artifact_refs", []),
+                "truncated": bool(observation.get("truncated")),
             },
             ensure_ascii=False,
             sort_keys=True,
@@ -451,6 +468,8 @@ def _compact_tool_content(
             "status": observation.get("status"),
             "summary": observation.get("summary"),
             "evidence_id": str(record.evidence_id),
+            "model_view_schema": "tool-view-v1",
+            "model_view": model_view,
             "key_facts": list(record.key_facts),
             "file_refs": [
                 {

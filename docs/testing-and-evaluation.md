@@ -44,6 +44,7 @@ git diff --check
 - Context Compaction 信息保留和预算。
 - 501、1,000 和 5,000 Event 的有界分页与当前 Step 可见性。
 - Canonical Intent 去重、Evidence Novelty 和 Progress Gate。
+- Tool Result Projection：正文、搜索 preview、测试输出、fallback 和 Duplicate Reuse。
 - Tool Schema、Policy、审批和路径边界。
 - Workspace 生命周期和重复副作用。
 

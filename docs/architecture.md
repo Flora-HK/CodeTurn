@@ -48,6 +48,10 @@ Ledger、Coverage 和 Context Manifest。Assembler 在 Provider 的
 `usable_context_tokens` 内选择完整历史消息和完整 Tool Call/Result 批次，并始终把当前
 Turn 的用户请求作为最后一条消息保留。
 
+Tool Runtime 在校验结果后同时产生 Evidence 和 `model_view`。Evidence 保存调查 provenance，
+`model_view` 保存模型实际可读的有界正文、搜索预览、测试输出或 diff 预览；Artifact 是
+原始大结果的可恢复引用，不能单独作为模型 Tool Result。
+
 ## 核心不变量
 
 1. Session 是长期聚合，Turn 是一次用户请求的执行生命周期。

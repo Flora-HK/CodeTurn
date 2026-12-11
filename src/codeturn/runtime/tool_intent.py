@@ -11,6 +11,7 @@ from codeturn.domain.tool_intent import (
     canonical_tool_intent,
 )
 from codeturn.domain.tooling import Observation
+from codeturn.runtime.tools.projections import legacy_model_view
 
 
 class ReusableEvidence:
@@ -26,6 +27,7 @@ class ReusableEvidence:
         file_refs: tuple[dict[str, object], ...],
         artifact_refs: tuple[UUID, ...],
         result_fingerprint: str,
+        model_view: dict[str, Any],
     ) -> None:
         self.evidence_id = evidence_id
         self.tool_call_id = tool_call_id
@@ -36,6 +38,7 @@ class ReusableEvidence:
         self.file_refs = file_refs
         self.artifact_refs = artifact_refs
         self.result_fingerprint = result_fingerprint
+        self.model_view = model_view
 
     @property
     def tool_name(self) -> str:
@@ -114,6 +117,14 @@ def _reusable(
         ),
         artifact_refs=record.artifact_refs,
         result_fingerprint=record.result_fingerprint,
+        model_view=(
+            observation.model_view
+            if observation.model_view
+            else legacy_model_view(
+                record.tool_name,
+                observation.model_dump(mode="json"),
+            )
+        ),
     )
 
 

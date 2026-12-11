@@ -1974,6 +1974,11 @@ def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidenc
 
 
 def _duplicate_observation(reusable: ReusableEvidence) -> Observation:
+    model_view = {
+        **reusable.model_view,
+        "status": "DUPLICATE_REUSED",
+        "existing_evidence_id": str(reusable.evidence_id),
+    }
     return Observation(
         status=ToolCallStatus.SUCCEEDED,
         summary="相同 Tool Intent 已执行且 Workspace 未变化，已复用现有 Evidence",
@@ -1986,6 +1991,7 @@ def _duplicate_observation(reusable: ReusableEvidence) -> Observation:
             "file_refs": list(reusable.file_refs),
             "result_fingerprint": reusable.result_fingerprint,
         },
+        model_view=model_view,
         artifact_refs=reusable.artifact_refs,
         made_progress=False,
     )

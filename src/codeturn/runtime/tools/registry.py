@@ -1,4 +1,5 @@
 import asyncio
+import json
 import shlex
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -15,6 +16,18 @@ from codeturn.domain.tooling import (
     PreparedToolCall,
     ToolExecutionScope,
     arguments_digest,
+)
+from codeturn.runtime.tools.projections import (
+    ModelViewProjector,
+    project_apply_patch,
+    project_git_diff,
+    project_glob,
+    project_list_files,
+    project_read_file,
+    project_repository_overview,
+    project_run_tests,
+    project_search_code,
+    project_search_repository,
 )
 from codeturn.runtime.tools.schemas import (
     ApplyPatchArguments,
@@ -52,6 +65,8 @@ class ToolDefinition:
     timeout_seconds: int
     max_output_bytes: int
     side_effects: bool
+    model_view_projector: ModelViewProjector
+    max_model_view_chars: int = 16_000
 
 
 DEFAULT_TOOL_DEFINITIONS = (
@@ -68,6 +83,7 @@ DEFAULT_TOOL_DEFINITIONS = (
         10,
         131_072,
         False,
+        project_list_files,
     ),
     ToolDefinition(
         "glob",
@@ -79,6 +95,7 @@ DEFAULT_TOOL_DEFINITIONS = (
         10,
         131_072,
         False,
+        project_glob,
     ),
     ToolDefinition(
         "repository_overview",
@@ -90,6 +107,7 @@ DEFAULT_TOOL_DEFINITIONS = (
         15,
         131_072,
         False,
+        project_repository_overview,
     ),
     ToolDefinition(
         "search_code",
@@ -101,6 +119,7 @@ DEFAULT_TOOL_DEFINITIONS = (
         10,
         131_072,
         False,
+        project_search_code,
     ),
     ToolDefinition(
         "search_repository",
@@ -112,6 +131,8 @@ DEFAULT_TOOL_DEFINITIONS = (
         900,
         262_144,
         False,
+        project_search_repository,
+        24_000,
     ),
     ToolDefinition(
         "read_file",
@@ -123,6 +144,8 @@ DEFAULT_TOOL_DEFINITIONS = (
         10,
         262_144,
         False,
+        project_read_file,
+        16_000,
     ),
     ToolDefinition(
         "git_diff",
@@ -134,6 +157,8 @@ DEFAULT_TOOL_DEFINITIONS = (
         10,
         262_144,
         False,
+        project_git_diff,
+        16_000,
     ),
     ToolDefinition(
         "apply_patch",
@@ -145,6 +170,8 @@ DEFAULT_TOOL_DEFINITIONS = (
         30,
         65_536,
         True,
+        project_apply_patch,
+        8_000,
     ),
     ToolDefinition(
         "run_tests",
@@ -156,6 +183,8 @@ DEFAULT_TOOL_DEFINITIONS = (
         600,
         262_144,
         True,
+        project_run_tests,
+        16_000,
     ),
 )
 
@@ -281,10 +310,37 @@ class ToolRuntime:
         for key in ("summary", "duration_ms", "made_progress", "truncated", "artifact_ids"):
             payload.pop(key, None)
         artifact_ids = tuple(result.artifact_ids)
+        try:
+            model_view = definition.model_view_projector(
+                result,
+                arguments,
+                definition.max_model_view_chars,
+            )
+            model_view_size = len(
+                json.dumps(
+                    model_view,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            )
+        except Exception:
+            return Observation(
+                status=ToolCallStatus.FAILED,
+                summary="tool model view projection failed",
+                error_code=ErrorCode.TOOL_EXECUTION_FAILED,
+            )
+        if model_view_size > definition.max_model_view_chars:
+            return Observation(
+                status=ToolCallStatus.FAILED,
+                summary="tool model view exceeds configured limit",
+                error_code=ErrorCode.TOOL_EXECUTION_FAILED,
+            )
         return Observation(
             status=ToolCallStatus.SUCCEEDED,
             summary=result.summary,
             structured_data=cast(dict[str, JsonValue], payload),
+            model_view=model_view,
             artifact_refs=artifact_ids,
             truncated=result.truncated,
             duration_ms=result.duration_ms,

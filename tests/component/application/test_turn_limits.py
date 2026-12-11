@@ -296,6 +296,16 @@ def test_no_progress_stops_after_identical_read_evidence() -> None:
             for observation in duplicate_observations
         )
         assert turn.budget_usage.tool_calls_completed == 1
+        duplicate_payload = next(
+            payload
+            for payload in (
+                json.loads(message.content or "{}")
+                for message in provider.requests[2].messages
+                if message.role.value == "tool"
+            )
+            if payload.get("model_view", {}).get("status") == "DUPLICATE_REUSED"
+        )
+        assert "same" in duplicate_payload["model_view"]["content"]
         assert provider.requests[-1].tools == ()
         failure = next(event for event in events if event.type.value == "TURN_FAILED")
         assert failure.step_id is not None

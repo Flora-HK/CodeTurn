@@ -161,6 +161,26 @@ Call ID 直接用于审批身份。
 Assembler、Canonical Intent 去重、Progress Gate、分层压缩、Summary v2、旧 Session
 Event 重建和 5,000 Event 有界分页读取。
 
+## D12：Tool Result Projection v1
+
+采用：
+
+- Raw Observation/Artifact、EvidenceRecord 和 `model_view` 分离。
+- 每个 ToolDefinition 必须提供 `model_view_projector` 和明确预算。
+- Context Assembler 只把 `model_view` 作为模型工作载荷，Evidence 负责审计和选择。
+- Artifact/Evidence ID 不得替代模型需要的正文、命中预览或失败输出。
+- 大结果保留原始 Event/Artifact，模型视图只保存有界预览和 continuation 信息。
+- Duplicate Reuse、历史 Event fallback、恢复和压缩都使用同一投影契约。
+
+原因：
+
+- 审计需要稳定引用和指纹，但模型推理需要实际内容。
+- 只保留“读取成功”元数据会造成有证据、无信息的假完成。
+- 在 Assembler 内按 Tool 名称临时特判会持续遗漏新 Tool。
+
+拒绝方案：仅给 `read_file` 增加 `content`、只发送 Artifact UUID、让模型额外调用
+`read_artifact` 才能推理，或绕过 Tool Runtime 直接拼装未验证结果。
+
 ## D13：T10 采用证据优先的编排协议
 
 该决策约束后续 Router–Worker 设计，不代表当前已经实现多 Agent。

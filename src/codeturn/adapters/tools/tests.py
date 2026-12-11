@@ -9,6 +9,7 @@ from codeturn.runtime.tools.schemas import RunTestsArguments, RunTestsResult
 _PASSED = re.compile(r"(\d+) passed")
 _FAILED = re.compile(r"(\d+) failed")
 _ERRORS = re.compile(r"(\d+) errors?")
+_FAILED_TEST = re.compile(r"^FAILED\s+(.+?)(?:\s+-\s+.*)?$", re.MULTILINE)
 
 
 class WorkspaceTestHandlers:
@@ -51,6 +52,11 @@ class WorkspaceTestHandlers:
             timed_out=False,
             tests_passed=_count(_PASSED, output),
             tests_failed=_count(_FAILED, output) + _count(_ERRORS, output),
+            failed_tests=tuple(
+                match.strip() for match in _FAILED_TEST.findall(output)
+            ),
+            stdout_summary=result.stdout_summary,
+            stderr_summary=result.stderr_summary,
             truncated=result.truncated,
             duration_ms=result.duration_ms,
             artifact_ids=artifact_ids,

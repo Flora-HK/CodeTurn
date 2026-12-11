@@ -146,3 +146,6 @@ class RunTestsResult(ToolResultBase):
     timed_out: bool
     tests_passed: int | None = Field(default=None, ge=0)
     tests_failed: int | None = Field(default=None, ge=0)
+    failed_tests: tuple[str, ...] = Field(default=(), max_length=200)
+    stdout_summary: str = Field(default="", max_length=8000)
+    stderr_summary: str = Field(default="", max_length=8000)

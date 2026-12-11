@@ -1,7 +1,7 @@
 import hashlib
 import json
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -25,6 +25,8 @@ class Observation(DomainModel):
     status: ToolCallStatus
     summary: str = Field(min_length=1, max_length=8000)
     structured_data: dict[str, Any] = Field(default_factory=dict)
+    model_view_schema: Literal["tool-view-v1"] = "tool-view-v1"
+    model_view: dict[str, Any] = Field(default_factory=dict)
     artifact_refs: tuple[UUID, ...] = Field(default=(), max_length=256)
     truncated: bool = False
     duration_ms: int = Field(default=0, ge=0)

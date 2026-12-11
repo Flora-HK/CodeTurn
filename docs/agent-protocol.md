@@ -142,12 +142,39 @@ ToolCallBlock
 → Capability / Policy
 → ALLOW / ASK / DENY
 → Intent Reuse / Tool
-→ Artifact
-→ Observation
+→ Validated Tool Result
+→ Raw Observation / Artifact
+→ Evidence Record + Model View
 → Event
 ```
 
 批准后复用原 `tool_call_id`、Provider Call ID、参数和参数摘要。拒绝不执行 Tool。
+
+### Tool Result Projection
+
+Tool Result 分成三个消费者视图：
+
+- Raw Observation / Artifact：恢复和审计事实。
+- EvidenceRecord：Intent、Coverage、Novelty、文件和结果指纹。
+- `model_view_schema=tool-view-v1`：下一轮模型真正可阅读的内容。
+
+`Artifact ID`、Evidence ID、hash 或“读取成功”摘要本身不构成有效模型结果。Provider 不会
+自行解引用 Runtime UUID，因此 ToolDefinition 必须声明 `model_view_projector`；新增 Tool
+没有投影器时 Contract 测试失败。
+
+默认投影：
+
+- `read_file`：path、行范围、有界正文、truncated、next_start_line。
+- `search_code/search_repository`：有界命中列表、文件、行号和 preview。
+- `list_files/glob/repository_overview`：有界路径、入口和类型统计。
+- `run_tests`：退出码、失败测试、stdout/stderr 预览和 Artifact。
+- `git_diff/apply_patch`：变更文件、hash/计数和有界 diff 预览。
+
+投影大小由 ToolDefinition 限制。大结果保留原始 Event/Artifact，`model_view` 只放有界
+预览；正文截断时模型通过后续 read range 继续，不依赖 Artifact 解引用。历史 Event 没有
+`model_view` 时，Runtime 从 Raw Observation 做 deterministic、有界 fallback。
+
+`DUPLICATE_REUSED` 必须复用原 `model_view`；否则去重会再次造成“有 Evidence、无内容”。
 
 ## Budget 与进度
 
@@ -231,7 +258,8 @@ Event / Artifact
   Decision。
 
 当前已交付预算拆分、Working State、Evidence Ledger、Coverage、Assembler、Canonical
-Intent 去重、Progress Gate、v2 Summary、旧 Session Event 重建和 5,000 Event 分页读取。
+Intent 去重、Progress Gate、Tool Result Projection、v2 Summary、旧 Session Event 重建和
+5,000 Event 分页读取。
 
 ## Context Compaction
 
