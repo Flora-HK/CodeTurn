@@ -82,16 +82,26 @@ class DemoModelProvider:
                 tool_content = tool_messages[-1].content
                 if tool_content is None:
                     raise ValueError
-                evidence = cast(dict[str, Any], json.loads(tool_content))
-                observation = evidence.get("observation")
-                structured = (
-                    cast(dict[str, Any], observation).get("structured_data")
-                    if isinstance(observation, dict)
-                    else None
-                )
+                payload = cast(dict[str, Any], json.loads(tool_content))
+                model_view = payload.get("model_view")
+                structured: dict[str, Any] | None
+                if isinstance(model_view, dict):
+                    structured = cast(dict[str, Any], model_view)
+                else:
+                    observation = payload.get("observation")
+                    candidate = (
+                        cast(dict[str, Any], observation).get("structured_data")
+                        if isinstance(observation, dict)
+                        else None
+                    )
+                    structured = (
+                        cast(dict[str, Any], candidate)
+                        if isinstance(candidate, dict)
+                        else None
+                    )
                 entries: list[object] = []
                 if isinstance(structured, dict):
-                    raw_entries = cast(dict[str, Any], structured).get("top_level")
+                    raw_entries = structured.get("top_level")
                     if isinstance(raw_entries, list):
                         entries = cast(list[object], raw_entries)
                 paths = [item for item in entries[:12] if isinstance(item, str)]
