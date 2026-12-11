@@ -278,6 +278,144 @@ def test_assembler_expands_target_to_include_required_tool_group() -> None:
     assert assembly.manifest.estimated_request_tokens <= capabilities.usable_context_tokens
 
 
+def test_assembler_rejects_orphan_tool_call() -> None:
+    session = create_chat_session(
+        session_id=SESSION_ID,
+        title="Orphan call",
+        created_at=NOW,
+    )
+    events_with_orphan_call = (
+        event(
+            1,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Inspect the file"},
+        ),
+        tool_batch(
+            2,
+            step=1,
+            tool_call_id=UUID(int=24_101),
+            provider_call_id="orphan-call",
+            content="ignored",
+        )[0],
+        event(
+            4,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Explain the result"},
+        ),
+    )
+
+    with pytest.raises(ContextAssemblyError, match="tool group"):
+        ContextAssembler().build(
+            session,
+            events_with_orphan_call,
+            (),
+            turn_id=TURN_ID,
+            capabilities=ProviderCapabilities(),
+            max_output_tokens=1_000,
+        )
+
+
+def test_assembler_rejects_orphan_tool_observation() -> None:
+    session = create_chat_session(
+        session_id=SESSION_ID,
+        title="Orphan observation",
+        created_at=NOW,
+    )
+    events_with_orphan_observation = (
+        event(
+            1,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Inspect the file"},
+        ),
+        tool_batch(
+            2,
+            step=1,
+            tool_call_id=UUID(int=24_102),
+            provider_call_id="orphan-observation",
+            content="ignored",
+        )[1],
+        event(
+            4,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Explain the result"},
+        ),
+    )
+
+    with pytest.raises(ContextAssemblyError, match="tool group"):
+        ContextAssembler().build(
+            session,
+            events_with_orphan_observation,
+            (),
+            turn_id=TURN_ID,
+            capabilities=ProviderCapabilities(),
+            max_output_tokens=1_000,
+        )
+
+
+def test_assembler_rejects_partial_multi_call_tool_group() -> None:
+    session = create_chat_session(
+        session_id=SESSION_ID,
+        title="Partial tool batch",
+        created_at=NOW,
+    )
+    step_id = UUID(int=24_200)
+    events_with_partial_batch = (
+        event(
+            1,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Inspect two files"},
+        ),
+        event(
+            2,
+            EventType.DECISION_RECORDED,
+            step_id=step_id,
+            payload={
+                "decision_type": "CALL_TOOL",
+                "tool_call_id": str(UUID(int=24_201)),
+                "provider_call_id": "call-a",
+                "tool_name": "read_file",
+                "arguments": {"path": "a.py"},
+            },
+        ),
+        event(
+            3,
+            EventType.DECISION_RECORDED,
+            step_id=step_id,
+            payload={
+                "decision_type": "CALL_TOOL",
+                "tool_call_id": str(UUID(int=24_202)),
+                "provider_call_id": "call-b",
+                "tool_name": "read_file",
+                "arguments": {"path": "b.py"},
+            },
+        ),
+        event(
+            4,
+            EventType.OBSERVATION_RECORDED,
+            step_id=step_id,
+            payload={
+                "tool_call_id": str(UUID(int=24_201)),
+                "observation": {"status": "SUCCEEDED", "summary": "read a"},
+            },
+        ),
+        event(
+            5,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": "Explain the result"},
+        ),
+    )
+
+    with pytest.raises(ContextAssemblyError, match="tool group"):
+        ContextAssembler().build(
+            session,
+            events_with_partial_batch,
+            (),
+            turn_id=TURN_ID,
+            capabilities=ProviderCapabilities(),
+            max_output_tokens=1_000,
+        )
+
+
 def test_assembler_manifest_hash_is_stable_for_same_events() -> None:
     session = create_chat_session(
         session_id=SESSION_ID,

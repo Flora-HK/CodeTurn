@@ -687,7 +687,15 @@ class TurnRunner:
                     progress_gate=gate_active,
                     max_output_tokens=turn.budget.max_output_tokens,
                 )
-            except ContextAssemblyError:
+            except ContextAssemblyError as exc:
+                if "tool group" in str(exc):
+                    return await self._fail(
+                        session,
+                        turn,
+                        "TOOL_RESULT_UNCERTAIN",
+                        "tool group is incomplete; refusing to continue",
+                        step_id=_latest_step_id(events, turn.id),
+                    )
                 return await self._fail(
                     session,
                     turn,
@@ -795,6 +803,12 @@ class TurnRunner:
                             ),
                             "omitted_evidence_count": (
                                 assembly.manifest.omitted_evidence_count
+                            ),
+                            "selected_candidate_count": len(
+                                assembly.manifest.selected_candidates
+                            ),
+                            "omitted_candidate_count": len(
+                                assembly.manifest.omitted_candidates
                             ),
                             "compaction_level": assembly.manifest.compaction_level,
                             "manifest_hash": assembly.manifest.manifest_hash,

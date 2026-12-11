@@ -310,7 +310,7 @@ class StateAnchor(DomainModel):
 
 class WorkingState(DomainModel):
     schema_version: Literal["working-state-v3"] = "working-state-v3"
-    original_goal: str = Field(min_length=1, max_length=8000)
+    original_goal: str = Field(min_length=1, max_length=200_000)
     current_request: str = Field(min_length=1, max_length=200_000)
     current_phase: str = Field(min_length=1, max_length=64)
     session_goal_anchor: StateAnchor
@@ -338,13 +338,8 @@ class WorkingState(DomainModel):
             if event.type is EventType.USER_MESSAGE_RECORDED
             and isinstance(event.payload.get("content"), str)
         )
-        raw_original_goal = (
-            str(user_events[0].payload["content"]) if user_events else "Continue the session"
-        )
         original_goal = (
-            raw_original_goal
-            if len(raw_original_goal) <= 8000
-            else f"{raw_original_goal[:7999]}…"
+            str(user_events[0].payload["content"]) if user_events else "Continue the session"
         )
         current_event = next(
             (
@@ -677,7 +672,7 @@ def _constraint_segments(value: str) -> tuple[str, ...]:
         for segment in value.replace("\r", "\n").replace("\n", "。").split("。")
     )
     return tuple(
-        segment[:2000]
+        segment
         for segment in segments
         if segment
         and any(marker in segment.casefold() for marker in markers)

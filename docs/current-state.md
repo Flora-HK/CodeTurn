@@ -96,9 +96,11 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
 
 ## B02 与 S1 状态
 
-1. B02 Context 与显式 Memory Foundation：`PASS`。早期 Goal/Constraint Anchor、Tool Pair、
+1. B02 backend Context 与显式 Memory Gate：`PASS`。早期 Goal/Constraint Anchor、Tool Pair、
    三次压缩、5,000 Event、Reactive Retry once、显式 Admission/Revoke、Namespace 隔离和
    Memory body 公开投影隔离均有当前测试证据。
+   默认并行 E2E 稳定性仍为 `PARTIAL`：8-worker 首轮出现两个超时，根因未定位；失败用例单独
+   复跑和完整单 worker 均通过，不能外推为 8-worker 门禁稳定通过。
 2. B03 自动跨 Session Memory Recall：`NOT MET / DEFERRED_TO_B03`。当前没有将 Memory
    自动注入 TurnRunner 或 ContextAssembler 的调用点。
 3. S1 整体仍为 `PARTIAL`：B03 注入安全、统一失败归因和规模观测尚未完成。

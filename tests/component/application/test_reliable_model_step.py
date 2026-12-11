@@ -130,6 +130,51 @@ async def run_overflow_turn(provider: OverflowProvider):
     )
 
 
+async def run_two_message_turn(provider: OverflowProvider):
+    repository = InMemorySessionRepository()
+    service = SessionService(
+        repository=repository,
+        provider=provider,
+        clock=Clock(),
+        id_factory=ids(),
+        run_scheduled_turns=True,
+    )
+    session = await service.create_session(
+        mode="CHAT",
+        title="Candidate metrics",
+        idempotency_key="create-candidate-chat-0001",
+    )
+    first = await service.send_message(
+        session.id,
+        content="First message",
+        expected_session_version=session.version,
+        idempotency_key="send-candidate-chat-0001",
+    )
+    await service.wait_for_idle()
+    current = await repository.get_session(session.id)
+    assert current is not None
+    await service.send_message(
+        session.id,
+        content="Second message",
+        expected_session_version=current.version,
+        idempotency_key="send-candidate-chat-0002",
+    )
+    await service.wait_for_idle()
+    return await repository.get_turn(first.turn.id), await repository.list_events(session.id)
+
+
+def test_runtime_model_request_records_candidate_counts() -> None:
+    _, events = asyncio.run(run_two_message_turn(OverflowProvider(("success", "success"))))
+
+    requested = [
+        event for event in events if event.type.value == "MODEL_REQUESTED"
+    ]
+    assert len(requested) == 2
+    manifest = requested[-1].payload["context_manifest"]
+    assert manifest["selected_candidate_count"] > 0
+    assert manifest["omitted_candidate_count"] >= 0
+
+
 def test_turn_completes_after_retryable_provider_failure() -> None:
     async def scenario() -> None:
         primary = TransientProvider()

@@ -155,7 +155,12 @@ class SessionContextCompactor:
                 if user_messages
                 else "Continue the session"
             )
-        )[:8000]
+        )
+        goal_hint = (
+            goal_hint
+            if len(goal_hint) <= 8_000
+            else f"{goal_hint[:7_999]}…"
+        )
         summary_messages = select_summary_user_messages(
             user_messages,
             max_chars=self.config.max_summary_input_chars,
@@ -294,8 +299,23 @@ def _merge(
     )
     if len(current_objective_text) > 2_000:
         current_objective_text = f"{current_objective_text[:1_999]}…"
+    goal_text = working_state.session_goal_anchor.text
+    truncation_notes: tuple[SemanticNote, ...] = ()
+    if len(goal_text) > 8_000:
+        goal_text = f"{goal_text[:7_999]}…"
+        truncation_notes = (
+            SemanticNote(
+                text=(
+                    "Session goal text was shortened in this derived summary; "
+                    "the source Event range remains authoritative."
+                ),
+                source_event_range=source_event_range,
+            ),
+        )
     summary = ContextSummary(
-        session_goal=working_state.session_goal_anchor,
+        session_goal=working_state.session_goal_anchor.model_copy(
+            update={"text": goal_text}
+        ),
         current_objective=StateAnchor(
             kind=working_state.current_request_anchor.kind,
             text=current_objective_text,
@@ -324,6 +344,7 @@ def _merge(
                 SemanticNote(text=item, source_event_range=semantic.source_event_range)
                 for item in semantic.lookup_hints
             ),
+            *truncation_notes,
         ),
         covered_event_segments=(source_event_range,),
         source_event_range=source_event_range,

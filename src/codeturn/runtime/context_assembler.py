@@ -81,6 +81,7 @@ class ContextAssembler:
             raise ValueError("context assembly token budget must be within usable context")
         effective_output = min(max_output_tokens, capabilities.max_output_tokens)
         ledger = EvidenceLedger.from_events(events)
+        _validate_tool_groups(events)
         working_state = WorkingState.from_events(
             events,
             turn_id=turn_id,
@@ -459,6 +460,47 @@ def _transcript_units(
                 )
             )
     return units, current_request
+
+
+def _validate_tool_groups(events: tuple[SessionEvent, ...]) -> None:
+    decisions: dict[str, SessionEvent] = {}
+    observations: dict[str, SessionEvent] = {}
+    denied_calls: set[str] = set()
+    for event in events:
+        if (
+            event.type is EventType.DECISION_RECORDED
+            and event.payload.get("decision_type") == "CALL_TOOL"
+        ):
+            tool_call_id = event.payload.get("tool_call_id")
+            if not isinstance(tool_call_id, str) or not tool_call_id:
+                raise ContextAssemblyError("tool group decision is missing its call id")
+            if tool_call_id in decisions:
+                raise ContextAssemblyError("tool group contains a duplicate decision")
+            decisions[tool_call_id] = event
+        elif event.type is EventType.OBSERVATION_RECORDED:
+            tool_call_id = event.payload.get("tool_call_id")
+            if not isinstance(tool_call_id, str) or not tool_call_id:
+                raise ContextAssemblyError("tool group observation is missing its call id")
+            if tool_call_id in observations:
+                raise ContextAssemblyError("tool group contains a duplicate observation")
+            observations[tool_call_id] = event
+        elif event.type is EventType.POLICY_DECIDED:
+            tool_call_id = event.payload.get("tool_call_id")
+            if (
+                isinstance(tool_call_id, str)
+                and tool_call_id
+                and event.payload.get("decision") == "DENY"
+            ):
+                denied_calls.add(tool_call_id)
+
+    decision_ids = set(decisions)
+    observation_ids = set(observations)
+    unpaired_decisions = decision_ids - observation_ids - denied_calls
+    unpaired_observations = observation_ids - decision_ids
+    if unpaired_decisions or unpaired_observations:
+        raise ContextAssemblyError(
+            "tool group is incomplete: every tool call must have one result"
+        )
 
 
 def _compact_tool_content(

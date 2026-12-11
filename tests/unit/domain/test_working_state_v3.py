@@ -100,3 +100,15 @@ def test_user_message_with_must_marker_becomes_source_anchored_constraint() -> N
 
     assert state.constraints[0].text == "Do not modify database migrations"
     assert state.constraints[0].source_event_ids == (event.event_id,)
+
+
+def test_long_goal_and_constraint_are_preserved_without_truncation() -> None:
+    goal = "goal-" * 2_000
+    constraint = "MUST keep " + ("evidence-" * 400)
+    event = user_event(1, goal, constraint=constraint)
+
+    state = WorkingState.from_events((event,), turn_id=TURN_ID)
+
+    assert state.session_goal_anchor.text == goal
+    assert state.current_request_anchor.text == goal
+    assert state.constraints[0].text == constraint
