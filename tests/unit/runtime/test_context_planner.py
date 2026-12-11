@@ -38,3 +38,33 @@ def test_planner_uses_sequence_for_same_priority_ties() -> None:
     plan = planner.plan(units, base_tokens=0, token_budget=10)
 
     assert [item.sequence for item in plan.selected] == [1, 2]
+
+
+def test_planner_enforces_message_limit_without_dropping_required_units() -> None:
+    planner = ContextPlanner()
+    units = (
+        ContextUnit(
+            sequence=1,
+            priority=100,
+            token_cost=1,
+            message_count=2,
+            required=True,
+        ),
+        ContextUnit(
+            sequence=2,
+            priority=90,
+            token_cost=1,
+            message_count=2,
+        ),
+    )
+
+    plan = planner.plan(
+        units,
+        base_tokens=0,
+        token_budget=10,
+        base_messages=1,
+        max_messages=3,
+    )
+
+    assert [item.sequence for item in plan.selected] == [1]
+    assert plan.omitted[0].sequence == 2

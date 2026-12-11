@@ -13,6 +13,7 @@ class ContextSelectionReason(StrEnum):
 
 class ContextOmissionReason(StrEnum):
     BUDGET = "BUDGET"
+    MESSAGE_LIMIT = "MESSAGE_LIMIT"
 
 
 class ContextSelection(DomainModel):

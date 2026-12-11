@@ -3,6 +3,7 @@ from uuid import UUID
 
 import pytest
 
+from codeturn.domain.context_plan import ContextSelectionReason
 from codeturn.domain.enums import EventType
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.model import ModelRequest, ProviderCapabilities
@@ -163,6 +164,10 @@ def test_assembler_preserves_current_request_and_complete_tool_pairs() -> None:
     assert assembly.manifest.tool_pairs_preserved
     assert assembly.manifest.estimated_request_tokens <= 1_800
     assert assembly.manifest.selected_evidence_ids
+    assert ContextSelectionReason.PROTECTED in {
+        item.reason for item in assembly.manifest.selected_candidates
+    }
+    assert assembly.manifest.omitted_candidates
 
 
 def test_assembler_fails_when_pinned_request_cannot_fit() -> None:

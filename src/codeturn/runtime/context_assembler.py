@@ -22,6 +22,7 @@ from codeturn.domain.model import (
 )
 from codeturn.domain.session import AgentSession
 from codeturn.runtime.context_pipeline import tool_specs
+from codeturn.runtime.context_planner import ContextPlanner, ContextUnit
 from codeturn.runtime.tools.projections import legacy_model_view
 from codeturn.runtime.tools.registry import ToolDefinition
 
@@ -57,6 +58,9 @@ class _TranscriptUnit:
 
 
 class ContextAssembler:
+    def __init__(self, *, planner: ContextPlanner | None = None) -> None:
+        self._planner = planner or ContextPlanner()
+
     def build(
         self,
         session: AgentSession,
@@ -128,39 +132,35 @@ class ContextAssembler:
                     f"({minimum} > {usable})"
                 )
 
+        query_terms = _terms(current_request)
         tool_units = [unit for unit in units if unit.is_tool]
-        if tool_units:
-            latest = tool_units[-1]
-            selected.append(latest)
-            request = build_request()
-            if estimate_request_tokens(request) > target:
+        latest_tool_sequence = tool_units[-1].sequence if tool_units else None
+        planner_units = tuple(
+            ContextUnit(
+                sequence=unit.sequence,
+                priority=_unit_priority(unit, query_terms),
+                token_cost=_estimate_messages_tokens(unit.messages),
+                message_count=len(unit.messages),
+                required=unit.sequence == latest_tool_sequence,
+            )
+            for unit in units
+        )
+        try:
+            plan = self._planner.plan(
+                planner_units,
+                base_tokens=_estimate_messages_tokens((system, current)),
+                token_budget=target,
+                base_messages=2,
+                max_messages=200,
+            )
+        except ValueError as exc:
+            if latest_tool_sequence is not None:
                 raise ContextAssemblyError(
                     "latest tool call/result batch exceeds usable context"
-                )
-
-        query_terms = _terms(current_request)
-        candidates = [unit for unit in units if unit not in selected]
-        ranked = sorted(
-            candidates,
-            key=lambda unit: (
-                _relevance(unit, query_terms),
-                unit.sequence,
-            ),
-            reverse=True,
-        )
-        for unit in ranked:
-            if (
-                2
-                + sum(len(item.messages) for item in selected)
-                + len(unit.messages)
-                > 200
-            ):
-                continue
-            selected.append(unit)
-            request = build_request()
-            if estimate_request_tokens(request) <= target:
-                continue
-            selected.remove(unit)
+                ) from exc
+            raise ContextAssemblyError(str(exc)) from exc
+        selected_sequences = {item.sequence for item in plan.selected}
+        selected = [unit for unit in units if unit.sequence in selected_sequences]
 
         request = build_request()
         selected_ids = tuple(
@@ -175,6 +175,12 @@ class ContextAssembler:
             "working_state_version": working_state.version,
             "selected_message_count": len(request.messages),
             "selected_evidence_ids": [str(value) for value in selected_ids],
+            "selected_candidates": [
+                item.model_dump(mode="json") for item in plan.selected
+            ],
+            "omitted_candidates": [
+                item.model_dump(mode="json") for item in plan.omitted
+            ],
             "current_request": current_request,
         }
         manifest_hash = hashlib.sha256(
@@ -197,6 +203,8 @@ class ContextAssembler:
             selected_evidence_ids=selected_ids,
             selected_evidence_count=len(selected_ids),
             omitted_evidence_count=max(len(ledger.records) - len(selected_ids), 0),
+            selected_candidates=plan.selected,
+            omitted_candidates=plan.omitted,
             current_request_preserved=(
                 bool(request.messages)
                 and request.messages[-1].role is PromptRole.USER
@@ -522,6 +530,14 @@ def _terms(value: str) -> set[str]:
 
 def _estimate_message_tokens(message: ModelMessage) -> int:
     return estimate_text(message.model_dump_json())
+
+
+def _estimate_messages_tokens(messages: tuple[ModelMessage, ...]) -> int:
+    return sum(_estimate_message_tokens(message) for message in messages)
+
+
+def _unit_priority(unit: _TranscriptUnit, query_terms: set[str]) -> int:
+    return (10_000 if unit.is_tool else 0) + _relevance(unit, query_terms) * 1_000 + unit.sequence
 
 
 def _object_dict(value: object) -> dict[str, Any]:

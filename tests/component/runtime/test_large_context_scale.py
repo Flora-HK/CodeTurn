@@ -95,6 +95,11 @@ def test_5000_event_assembly_sees_current_step_without_splitting_view() -> None:
 
         assert events[-1].sequence == 5_000
         assert assembly.manifest.source_event_range == (1, 5_000)
+        assert assembly.manifest.selected_candidates
+        assert all(
+            item.sequence <= assembly.manifest.source_event_range[1]
+            for item in assembly.manifest.selected_candidates
+        )
         assert assembly.request.messages[-1].content == (
             "Current step: answer from the newest evidence."
         )

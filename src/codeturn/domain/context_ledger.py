@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import Field, ValidationError, model_validator
 
 from codeturn.domain.base import DomainModel
+from codeturn.domain.context_plan import ContextOmission, ContextSelection
 from codeturn.domain.enums import EventType, TestStatus, ToolCallStatus
 from codeturn.domain.event import SessionEvent
 from codeturn.domain.tool_intent import canonical_tool_intent, merge_line_ranges
@@ -404,6 +405,8 @@ class ContextManifest(DomainModel):
     selected_evidence_ids: tuple[UUID, ...] = Field(default=(), max_length=20_000)
     selected_evidence_count: int = Field(ge=0)
     omitted_evidence_count: int = Field(ge=0)
+    selected_candidates: tuple[ContextSelection, ...] = ()
+    omitted_candidates: tuple[ContextOmission, ...] = ()
     current_request_preserved: bool = True
     tool_pairs_preserved: bool = True
     compaction_level: int = Field(default=0, ge=0, le=5)
