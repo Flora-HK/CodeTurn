@@ -24,6 +24,46 @@ codeturn-testbed: 6 passed
 本次未重跑真实模型 Smoke；当前文档中的 `COMPLETED` 记录来自 2026-12-10，不能作为
 2026-12-11 的重跑结果。
 
+## B02 Context 与显式 Memory
+
+2026-12-12 本分支实际运行：
+
+```text
+Ruff: All checks passed
+ty: All checks passed
+Pyright: 0 errors, 0 warnings, 0 informations
+import-linter: 5 kept, 0 broken
+Unit + Contract + Component: 261 passed, 1 skipped in 46.60s
+Integration: 49 passed in 334.74s
+Web lint: passed
+Web unit tests: 35 passed, 15 files
+Web build: passed (non-blocking >500 kB chunk warning)
+Web E2E: 21 passed, 3 skipped with --workers=1
+Alembic check: No new upgrade operations detected
+git diff --check: passed
+```
+
+默认 8-worker E2E 首轮为 `19 passed, 3 skipped, 2 failed`。观察到新建会话 5 秒 URL
+等待和 viewport axe 分析超时；根因尚未定位。两个用例单独 1-worker 复跑通过，随后
+全量 1-worker 运行通过。因此可以证明功能和单 worker 回归，不能证明当前并发 E2E
+配置稳定。
+
+| 要求 | 实现位置 | 失败路径 | 测试 | 证据 | 状态 |
+|---|---|---|---|---|---|
+| Goal / Constraint 可追溯 | `WorkingState` v3、Event Anchor | 无来源 Anchor 契约失败 | `tests/unit/domain/test_working_state_v3.py` | Early marker 与事务约束保留 | PASS |
+| 当前请求不丢 | ContextPlanner + Assembler | protected 集超预算 fail closed | Context Assembler / Large Scale | Manifest selection + final User Message | PASS |
+| Summary 不伪造决定 | Continuity Summary v3 | 越权 Semantic Note 拒绝/忽略 | `test_context_summary_schema.py` | v3 source range 与 deterministic sections | PASS |
+| Tool Pair 完整 | Conversation/Step units | 不完整 Tool Group 拒绝压缩 | `test_context_compaction.py`, native tool context | 完整 pair preservation | PASS |
+| 5,000 Event 可控 | bounded EventReader + Context Planner | sequence 不递增立即失败 | large context / unit Event paging | pagination + current Step | PASS |
+| Provider 超窗只重试一次 | TurnRunner + Overflow classification | 第二次 overflow `BUDGET_EXHAUSTED` | reliable model step / crash recovery | `request_generation=1,2` | PASS |
+| 显式 Memory Admission | MemoryService / Policy / API | temporary、secret、无来源拒绝 | memory admission component + API | Memory Event + record | PASS |
+| Memory Revoke / Namespace 隔离 | PostgresMemoryStore + API | 错 namespace 返回 not found | memory store/API tests | revoked search empty; no cross-namespace mutation | PASS |
+| 自动 Memory Recall | 未接线 | B03 前不可达 | B03 | 无自动注入调用点 | NOT MET / DEFERRED_TO_B03 |
+
+B02 显式 Memory 的 HTTP 身份仍固定为单操作员 `user/local-operator`；`project/*` 在稳定
+Project Identity 前关闭。`VERIFIED_EVIDENCE` Admission 也因缺少独立 verifier authority
+而保持关闭。这不是自动 Recall，不能据此声称完整记忆平台已完成。
+
 ## B01 真实 OS 强杀恢复
 
 2026-12-11 在真实 PostgreSQL 和隔离 Git Workspace 上重新运行：

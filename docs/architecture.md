@@ -17,12 +17,12 @@ API / CLI / Web
 
 主要模块：
 
-- `domain`：Session、Turn、Event、Checkpoint、Context、Workspace、Tool 和 Recovery 契约。
-- `runtime`：TurnRunner、ContextPipeline、ToolRuntime 和上下文压缩。
-- `application`：SessionService、排队、审批、取消、恢复和只读投影。
-- `ports`：Model Provider、Artifact、Checkpoint、Lease、Sandbox、Search 和 Summary。
+- `domain`：Session、Turn、Event、Checkpoint、Context、Memory、Workspace、Tool 和 Recovery 契约。
+- `runtime`：TurnRunner、ContextAssembler、ContextPlanner、ToolRuntime 和上下文压缩。
+- `application`：SessionService、MemoryService、排队、审批、取消、恢复和只读投影。
+- `ports`：Model Provider、Artifact、Checkpoint、Lease、Sandbox、Search、Summary 和 Memory。
 - `adapters`：PostgreSQL、Git Workspace、Docker、模型、文件工具和 Repository RAG。
-- `api`：Session REST、Event SSE、Artifact、Workspace 和 Observability。
+- `api`：Session REST、Event SSE、Memory、Artifact、Workspace 和 Observability。
 - `web`：会话工作台、审批、证据、Trace、预算和运行观测。
 
 ## 核心调用链
@@ -43,10 +43,12 @@ HTTP / SSE
 `TextBlock / ToolCallBlock` 响应一个或多个调用；Runtime 负责 Schema、权限、审批和执行，
 模型不能直接修改状态、提升权限或批准工具。
 
-实际模型请求先由 Context Assembler 从 Event/Artifact 派生 Working State、Evidence
-Ledger、Coverage 和 Context Manifest。Assembler 在 Provider 的
-`usable_context_tokens` 内选择完整历史消息和完整 Tool Call/Result 批次，并始终把当前
-Turn 的用户请求作为最后一条消息保留。
+实际模型请求先由 ContextAssembler facade 从 Event/Artifact 派生 Working State、Evidence
+Ledger、Coverage 和候选 Context Units。ContextPlanner 在 Provider 的
+`usable_context_tokens` 内按 Token 与 Message 双预算选择 protected/required/optional
+候选；Assembler 负责 Projection 与 Rendering，并始终把当前 Turn 的用户请求作为最后一条
+消息保留。当前没有独立的 public `context_projector` / `context_renderer` 模块，两者仍是
+Facade 内的确定性职责。
 
 Tool Runtime 在校验结果后同时产生 Evidence 和 `model_view`。Evidence 保存调查 provenance，
 `model_view` 保存模型实际可读的有界正文、搜索预览、测试输出或 diff 预览；Artifact 是
@@ -67,6 +69,8 @@ Tool Runtime 在校验结果后同时产生 Evidence 和 `model_view`。Evidence
 11. Repository 内容和 Tool 输出始终是非可信证据。
 12. Summary 是可重建缓存，不是第二执行事实源。
 13. Context 裁剪不得把累计输入 Token 当作单次上下文窗口。
+14. Long-term Memory 是跨 Session 投影，不是 Event/Session 的第二执行历史。
+15. Memory 只能作为显式查询数据使用；B03 通过前不得自动注入 Model Request。
 
 ## 持久化模型
 
@@ -78,6 +82,9 @@ Tool Runtime 在校验结果后同时产生 Evidence 和 `model_view`。Evidence
 | `agent_events` | 唯一执行事实源，保存顺序、Step 和 trace |
 | `agent_checkpoints` | Event 水位、Step 边界和恢复引用 |
 | `agent_artifacts` | 模型原始输出、摘要、Diff、测试日志和检索证据 |
+| `agent_memories` | 显式准入 Memory 的当前状态、来源、有效性和敏感性 |
+| `agent_memory_revisions` | Memory 内容 revision 历史 |
+| `agent_memory_sources` | Event/Artifact 来源与来源 hash |
 
 `agent_events` 使用 `(session_id, sequence)` 唯一约束。Event、Turn 和 Session 的写入由
 期望 sequence 控制并发。
@@ -91,9 +98,33 @@ Repository 必须返回递增 sequence，否则读取失败。公开 Event API �
 - 用户 Message、QUEUED Turn 和初始 Event。
 - Event 与 Message/Turn/Session 投影。
 - 审批决定、Observation、Checkpoint 和终态收口。
+- Memory Record、Revision、Source 与 `MEMORY_ADMITTED` / `MEMORY_REVOKED` Event。
 
 模型、Docker 和远程 Tool 调用发生在事务之间。恢复依赖 Event、Checkpoint、Artifact、
 Workspace 和租约，不依赖进程内任务对象。
+
+## Context 与 Memory 平面
+
+```text
+Event / Artifact
+→ deterministic Working State / Evidence / Candidates
+→ ContextPlanner
+→ ModelRequest + Context Manifest
+
+Memory API
+→ MemoryPolicy
+→ Memory Record + source refs
+→ audit Event in the same short transaction
+→ explicit Memory search only
+```
+
+- `continuity-summary-v3` 是 Session 内可删除、可校验、可重建的缓存。
+- Semantic Notes 不得生成 Confirmed Decision 或 Active Constraint。
+- Memory 默认 namespace 为单操作员 `user/local-operator`；稳定 Project Identity 前关闭
+  `project/*`。
+- 来源 Event 必须真实存在；Assistant 自述不能成为 Memory evidence。
+- B02 不启用自动 Memory Recall。Memory body 是 untrusted data，不能成为 System Policy、
+  Tool Policy、Capability 或 Approval。
 
 ## Workspace 与 Sandbox
 

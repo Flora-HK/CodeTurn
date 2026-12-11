@@ -46,7 +46,9 @@ ToolCallBlock { type, provider_call_id, tool_name, arguments }
 
 `MODEL_REQUESTED` 保存实际请求的 Context Manifest 摘要：Event 范围、估算 Token、
 Provider 可用上下文、所选/省略 Evidence 数、Working State 版本、Workspace generation、
-压缩级别和 Manifest hash。不保存完整 Prompt。
+压缩级别和 Manifest hash。B02 还记录 `request_generation` 与 `request_reason`
+（`INITIAL` / `REACTIVE_REBUILD`）；只有 Context Manifest 真正改变时才新增 generation。
+不保存完整 Prompt。
 
 Provider 的原始结构化响应保存为 `MODEL_OUTPUT` Artifact。`MODEL_RESPONDED` 只保存：
 
@@ -121,6 +123,8 @@ REPOSITORY_INDEX_READY
 REPOSITORY_INDEX_FAILED
 REPOSITORY_SEARCH_PERFORMED
 REPOSITORY_SEARCH_DEGRADED
+MEMORY_ADMITTED
+MEMORY_REVOKED
 ```
 
 公开投影不得暴露 Prompt、模型正文、完整 Decision 参数、完整 Tool 输出、凭证或宿主路径。
@@ -257,9 +261,9 @@ Event / Artifact
 - Assistant 文本不得自动成为 Open Gap；审批或用户确认之外的内容不得成为 Confirmed
   Decision。
 
-当前已交付预算拆分、Working State、Evidence Ledger、Coverage、Assembler、Canonical
-Intent 去重、Progress Gate、Tool Result Projection、v2 Summary、旧 Session Event 重建和
-5,000 Event 分页读取。
+当前已交付预算拆分、Working State v3 来源 Anchor、ContextPlanner 双预算选择、Evidence
+Ledger、Coverage、Assembler facade、Canonical Intent 去重、Progress Gate、Tool Result
+Projection、Continuity Summary v3、旧 Session Event 重建和 5,000 Event 分页读取。
 
 ## Context Compaction
 
@@ -272,7 +276,7 @@ CONTEXT_COMPACTION_STARTED
 
 摘要字段：
 
-- `schema_version=context-summary-v2`。
+- `schema_version=continuity-summary-v3`。
 - 目标。
 - 确认决定。
 - 约束。
@@ -282,6 +286,7 @@ CONTEXT_COMPACTION_STARTED
 - 失败尝试。
 - 未解决问题。
 - 下一步。
+- Lookup hints 与带 `source_event_range` 的 Semantic Notes。
 - 真实 Event 范围。
 - Workspace generation。
 - Manifest hash。
@@ -302,11 +307,37 @@ Level 5：确定性结果仍超限时才允许模型辅助摘要
 Coverage 和 Summary，不读取上一版 Summary 作为压缩输入，因此禁止摘要的摘要。目标、
 约束、确认决定、七类 Tool facts、失败和缺口均从 Event 重新继承。
 
-Summary 加载时校验 Artifact hash、`context-summary-v2` schema、Manifest hash 和 Workspace
+Summary 加载时校验 Artifact hash、`continuity-summary-v3` schema、Manifest hash 和 Workspace
 generation。旧版本、损坏或 Workspace 失配的 Summary 返回无效，由 Event 重建 Context View；
 336 Event 旧 Session 已覆盖重建回归。
 
 压缩不删除原始 Event、Message 或 Artifact。
+
+Provider 返回 context overflow 时，TurnRunner 可在没有副作用 Tool 在途的情况下重建一次
+Context 并重试同一逻辑 Step。第二次仍 overflow 以 `BUDGET_EXHAUSTED` 结束，不循环。
+
+## Memory Protocol
+
+B02 已实现显式 Memory Admission、Search 和 Revoke，不实现自动 Recall：
+
+```text
+POST /api/v1/memories
+GET  /api/v1/memories/search
+POST /api/v1/memories/{memory_id}/revoke
+```
+
+- 所有端点使用 Operator Token；HTTP namespace 固定为 `user/local-operator`。
+- `source_event_ids` 必须引用真实 Event；Assistant 自述不能成为 evidence。
+- `MemoryPolicy` 拒绝临时 Session 指令、凭证样式文本、无稳定来源和 `project/*`。
+- B02 没有独立 verifier authority，因此关闭 `VERIFIED_EVIDENCE` Admission；
+  `OPERATOR` 需要 Operator authority Event，`EXPLICIT_USER` 必须有用户消息直接支持。
+- Memory Record、Revision、Source 与 `MEMORY_ADMITTED` / `MEMORY_REVOKED` 在同一 PostgreSQL
+  短事务中写入，并用 Session sequence/version CAS 防止并发覆盖。
+- Search 强制 namespace、`ADMITTED`、有效时间窗和非 `SENSITIVE` 过滤。
+- 公开 Memory Event 只返回 metadata/source refs 白名单，不返回 Memory body 或 source hashes。
+- Memory 不是 Event/Session 的第二事实源，也不能改变 Policy、Capability 或 Approval。
+- 自动跨 Session Recall 为 `NOT MET / DEFERRED_TO_B03`；当前没有 TurnRunner /
+  ContextAssembler 自动 Memory 调用点。
 
 ## 错误
 

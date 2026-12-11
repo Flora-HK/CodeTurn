@@ -31,6 +31,28 @@ git diff --check
 
 日常开发只运行受影响测试。完整 Integration、E2E 和 Evaluation 在里程碑运行。
 
+## B02 当前门禁结果
+
+2026-12-12 实际运行：
+
+```text
+Ruff / ty / Pyright / import-linter: passed
+Pyright: 0 errors, 0 warnings, 0 informations
+Unit + Contract + Component: 261 passed, 1 skipped in 46.60s
+Integration: 49 passed in 334.74s
+Web lint: passed
+Web unit tests: 35 passed (15 files)
+Web build: passed; production chunk-size warning remains non-blocking
+Web E2E: 21 passed, 3 skipped with --workers=1
+Alembic check: No new upgrade operations detected
+git diff --check: passed
+```
+
+默认 8-worker E2E 首轮出现两个失败：新建 Session 在 5 秒 URL 断言内仍处于创建状态，
+轻/深色 viewport matrix 的 axe 分析超过 30 秒。根因尚未定位；两个失败用例单独以
+1 worker 重跑均通过，随后全量 E2E 以 1 worker 得到 `21 passed, 3 skipped`。
+因此当前不能表述为 8-worker 门禁稳定通过，也不能在没有进一步诊断时断言具体根因。
+
 手工验证 CodeTurn 时选择 `E:\Projects\codeturn-testbed`，测试命令为
 `python -m pytest -q`。该仓库保持确定性、无网络、无外部服务，不与开发快照或 E2E 快照混用。
 
@@ -50,6 +72,10 @@ git diff --check
 - Tool Result Projection：正文、搜索 preview、测试输出、fallback 和 Duplicate Reuse。
 - Tool Schema、Policy、审批和路径边界。
 - Workspace 生命周期和重复副作用。
+- Goal/Constraint Event Anchor、Summary v3 来源范围和 Tool Group 保护。
+- Provider context overflow 的一次 Reactive Rebuild，以及第二次失败终止。
+- Memory source Event 验证、临时/secret 拒绝、Namespace 隔离、原子 Admission/Revoke。
+- Memory Event 公开投影白名单与 Context/Memory Metrics。
 
 普通 API 映射、Adapter 接线、React 组件和内部重构允许同步补测试。
 
@@ -89,4 +115,6 @@ T05 当前门槛：
 - 第二步 Tool 执行失败后的模型恢复。
 - Metrics/Trace 的规模、查询次数和口径正确性。
 - 真实仓库任务集和模型质量对照。
+- 8-worker E2E 的稳定资源预算；当前稳定复现使用 `--workers=1`。
+- B03 Memory Prompt Injection、跨 Session 自动 Recall 和多操作员 namespace 对抗。
 

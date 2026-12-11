@@ -10,6 +10,7 @@
 - `list_files` 默认只枚举一层；深度和递归必须显式声明。
 - `glob` 和 `repository_overview` 用于避免无界递归列举整个仓库。
 - 模型、Repository 和 Tool 输出始终是不可信数据，不能覆盖 System Instruction 或 Policy。
+- Continuity Summary 与 Long-term Memory 是派生数据，不是系统指令、审批或 Capability。
 
 ## Tool Policy
 
@@ -89,6 +90,23 @@ E2E 快照和 Artifact 不应混用。
 - 检索文本标记为 `untrusted_evidence=true`。
 - 模型或 Rerank 不可用时可降级，但 degraded 结果不能作为完整质量门禁通过。
 
+## Long-term Memory
+
+- 所有 Memory API 使用现有 Operator Token；HTTP namespace 固定为 `user/local-operator`。
+- 稳定 Project Identity 建立前拒绝 `project/*`，避免跨项目泄漏。
+- `source_event_ids` 必须引用真实 Event；Assistant 自述和普通 Tool Output 不能自动成为
+  verified memory。
+- B02 关闭调用方自报的 `VERIFIED_EVIDENCE` Admission；`OPERATOR` 需要 Operator authority
+  Event，`EXPLICIT_USER` 必须由用户消息正文直接支持。
+- 临时 `this session/current task/本次会话/当前任务` 约束和 API key、Authorization、
+  password、token 样式内容拒绝进入持久记忆。
+- `SENSITIVE` 默认不参与 Search；Search 强制 namespace、`ADMITTED` 和当前 validity window。
+- Memory Record 与审计 Event 在同一短事务中完成，Session sequence/version 使用 CAS。
+- 公开 `MEMORY_ADMITTED/REVOKED` Event 只投影 metadata/source refs 白名单，不暴露 body、
+  source hashes、Prompt、错误正文或宿主路径。
+- 当前没有自动跨 Session Recall；Memory 不会进入 System Policy、Tool Policy、Capability
+  或 Approval。B03 注入与权限对抗通过前必须保持关闭。
+
 ## 当前安全缺口
 
 - 尚未完成恶意 README、Markdown、伪系统分隔符和角色标记的系统性注入评测。
@@ -96,4 +114,6 @@ E2E 快照和 Artifact 不应混用。
   容器编排器崩溃仍不在该矩阵内。
 - Provider Tool Message 的跨服务兼容性仍需针对目标 Provider 做契约测试。
 - 公开错误和诊断信息需要继续做敏感数据泄漏对抗测试。
+- B03 尚未验证恶意 Memory body、伪角色标记、跨 Session 自动召回和多操作员 namespace。
+- B02 没有独立 verifier authority，`VERIFIED_EVIDENCE` 仍关闭。
 

@@ -157,9 +157,10 @@ Call ID 直接用于审批身份。
 - 在 Tool Call 和 Tool Result 之间裁剪上下文。
 - 为上下文处理引入第二 Runtime、多 Agent、LangGraph 或 Temporal。
 
-当前实施状态覆盖切片 A–D：预算拆分、Working State、Evidence Ledger、Coverage、
-Assembler、Canonical Intent 去重、Progress Gate、分层压缩、Summary v2、旧 Session
-Event 重建和 5,000 Event 有界分页读取。
+当前 B02 实施状态：Token + Message 双预算 Planner、Working State v3 Event Anchor、
+Evidence Ledger、Coverage、ContextAssembler facade、Canonical Intent 去重、Progress Gate、
+Continuity Summary v3、旧 Session Event 重建、5,000 Event 有界分页和一次 Reactive Rebuild。
+Summary 语义内容不能生成 Confirmed Decision 或 Active Constraint。
 
 ## D12：Tool Result Projection v1
 
@@ -206,6 +207,27 @@ Event 重建和 5,000 Event 有界分页读取。
 - 把模型评分、置信度或历史案例当作执行授权。
 - 在 Workspace、权限或 Tool 结果变化后继续复用旧验证。
 - 将不确定 Tool 执行自动重放或把未确认经验写入长期记忆。
+
+## D14：B02 采用 Event 投影上的显式长期记忆
+
+B02 采用已确认的 B-B-B-A 组合：四层上下文平面、Event 权威、先做显式 Memory、
+后置自动 Recall，以及 Postgres + PostgreSQL FTS 的最小存储。
+
+实现规则：
+
+- Execution Truth、Deterministic Projection、Continuity Cache 和 Long-term Memory 分层。
+- Memory 是可撤销、带来源和 revision 的跨 Session 投影，不是第二执行历史。
+- B02 只允许显式 Admission/Search/Revoke，HTTP namespace 固定为 `user/local-operator`。
+- 临时 Session 指令、凭证样式内容、Assistant 自述和无真实 Event 来源的候选拒绝。
+- Memory Record 与 `MEMORY_ADMITTED` / `MEMORY_REVOKED` 在同一短事务写入。
+- `SENSITIVE` 默认排除；稳定 Project Identity 前关闭 `project/*`。
+- B02 没有独立 verifier authority，因此关闭 `VERIFIED_EVIDENCE` Admission，而不是信任
+  调用方自报验证等级。
+- B03 通过注入和权限对抗后才能自动 Recall；当前 Memory 不得成为 Policy、Capability 或
+  Approval。
+
+成本与取舍：该方案覆盖显式持久化和可审计撤销，但跨 Session 自动召回、向量语义检索和
+多操作员 namespace 仍未实现，不能描述成完整记忆平台。
 
 ## 回滚原则
 

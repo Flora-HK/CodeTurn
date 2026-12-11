@@ -1,9 +1,10 @@
 # 当前状态
 
-> 更新时间：2026-12-11
+> 更新时间：2026-12-12
 >
 > 状态：单 Agent Runtime P0 本地基线
-> 结论：T01–T05 的基础能力和本地门禁可运行；S1 单 Agent 可靠性门禁仍为 PARTIAL。
+> 结论：T01–T05 与 B02 Context / 显式 Memory 基础能力可运行；B03 自动 Memory Recall
+> 尚未实现，S1 单 Agent 可靠性门禁仍为 PARTIAL。
 
 ## 已实现
 
@@ -31,8 +32,8 @@
   `MODEL_REQUESTED` Manifest 摘要。
 - Context Evidence Ledger v2 切片 B：Canonical Tool Intent、read range 合并、
   `DUPLICATE_REUSED`、Evidence Novelty 和 Progress Gate 已接入 Tool Runtime。
-- Context Evidence Ledger v2 切片 C：Summary v2、Event 全量继承压缩、禁止摘要的摘要、
-  Hash/Workspace 校验失效和 336 Event 旧 Session 重建已接入。
+- Context Evidence Ledger v2 切片 C（已升级为 B02 Continuity Summary v3）：Event 全量继承
+  压缩、禁止摘要的摘要、Hash/Workspace 校验失效和 336 Event 旧 Session 重建已接入。
 - Context Evidence Ledger v2 切片 D：Runtime/恢复改用 1,000 条有界 Event 分页，
   501/1,000/5,000 Event 和当前 Step 可见性回归已覆盖。
 - Tool Result Projection v1：默认 Tool 必须提供模型可见投影，README 正文、搜索 preview、
@@ -41,10 +42,18 @@
 - 专用 `codeturn-testbed` 和 `codeturn-artifacts/dev|e2e` 分层目录已建立，日常测试不再需要
   以 CodeTurn 自身仓库作为默认分析目标。
 - 20 个确定性修复任务与 60 条固定检索查询。
+- B02 Context Planner：Token + 200 Message 双预算，Manifest 记录 selected/omitted candidates。
+- Working State v3：Goal / Request / Constraint / Decision 使用 Event 来源 Anchor。
+- Continuity Summary v3：确定性事实与带来源 Semantic Notes 分离，Semantic Note 不能生成
+  Confirmed Decision 或 Active Constraint。
+- Provider context overflow 最多触发一次 Reactive Rebuild，并在 `MODEL_REQUESTED` 记录
+  `request_generation` / `request_reason`。
+- 显式 Memory Admission / Search / Revoke：Postgres + PostgreSQL FTS；Memory Record 与
+  `MEMORY_ADMITTED` / `MEMORY_REVOKED` 在同一短事务中写入并推进 Session sequence/version。
 
 ## 当前验证
 
-2026-12-11 本地门禁：
+2026-12-12 本地门禁：
 
 | 检查 | 结果 |
 |---|---|
@@ -52,13 +61,13 @@
 | ty | 通过 |
 | Pyright | `0 errors` |
 | import-linter | `5 kept, 0 broken` |
-| Unit + Contract + Component | `217 passed, 1 skipped` |
-| Integration | `37 passed` |
+| Unit + Contract + Component | `261 passed, 1 skipped` |
+| Integration | `49 passed` |
 | 真实模型“你好” Smoke | 本次未重跑；最近证据为 2026-12-10 `COMPLETED` |
-| B01 OS 强杀矩阵 | `8 passed` |
-| `codeturn-testbed` | `6 passed` |
+| B01 OS 强杀矩阵 | 本次未重跑；最近证据为 `8 passed` |
+| `codeturn-testbed` | 本次未重跑；最近证据为 `6 passed` |
 | Web lint / test / build | 通过，`35 passed` |
-| Web E2E | `21 passed, 3 skipped` |
+| Web E2E | 单 worker `21 passed, 3 skipped`；默认 8-worker 首轮观察到 2 个超时，根因尚未定位；失败用例单独复跑及全量单 worker 均通过 |
 | Alembic check | 无待生成迁移 |
 | `git diff --check` | 通过 |
 
@@ -85,28 +94,33 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
 - 真实模型只作为独立报告运行，不进入普通 CI。
 - Windows 当前用户无法创建符号链接，一个安全测试被跳过。
 
-## S1 未满足项
+## B02 与 S1 状态
 
-1. Context Summary v2、完整 Event 重建和三次压缩继承测试已存在；但语义摘要请求仍只传
-   最近 40 条用户消息，对未进入 Working State 或 Evidence 的更早约束尚无完整证明，
-   因此 B02 和 S1 均不能判为 PASS。
-2. EventReader 已提供最多 1,000 条的分页，TurnRunner、恢复和执行计划读取已改用完整分页；
+1. B02 Context 与显式 Memory Foundation：`PASS`。早期 Goal/Constraint Anchor、Tool Pair、
+   三次压缩、5,000 Event、Reactive Retry once、显式 Admission/Revoke、Namespace 隔离和
+   Memory body 公开投影隔离均有当前测试证据。
+2. B03 自动跨 Session Memory Recall：`NOT MET / DEFERRED_TO_B03`。当前没有将 Memory
+   自动注入 TurnRunner 或 ContextAssembler 的调用点。
+3. S1 整体仍为 `PARTIAL`：B03 注入安全、统一失败归因和规模观测尚未完成。
+
+S1 仍需保留的限制：
+
+- EventReader 已提供最多 1,000 条的分页，TurnRunner、恢复和执行计划读取已改用完整分页；
    公开 Event REST/SSE 和部分 Observability/Evaluation 路径仍使用 500 单页或独立游标，
    它们是外部读取契约，不再是 P0 Runtime 长链截断项；大规模读取成本仍归 B05。
-3. 提示注入防护只有基础角色隔离，缺少恶意 README、Markdown、分隔符和角色伪造评测。
-4. 多 Step、第二步失败、预算、取消和重启评测分散，尚未形成统一失败归因报告。
-5. Metrics/Trace 在 Session 和 Event 规模增长时仍有明显查询与投影成本。
+- 提示注入防护只有基础角色隔离，缺少恶意 README、Markdown、分隔符和角色伪造评测。
+- 多 Step、第二步失败、预算、取消和重启评测分散，尚未形成统一失败归因报告。
+- Metrics/Trace 在 Session 和 Event 规模增长时仍有明显查询与投影成本。
 
 ## 后续优先级
 
 详细目标、失败路径、验收行为和测试建议见
 [改进 Backlog](improvement-backlog.md)。B01 已通过本切片门禁，S1 整体仍为 PARTIAL：
 
-1. **B02**：长期任务 Context Compaction 和 Event 分页。
-2. **B03**：提示注入与 Tool 安全对抗。
-3. **B04**：统一失败评测和模型质量归因。
-4. **B05**：基于测量证据的 Metrics、查询和索引优化。
-5. **B06**：S1 通过后再考虑真实 MCP 与 Skill。
+1. **B03**：提示注入、Memory 注入与 Tool 安全对抗；通过后才启用自动 Memory Recall。
+2. **B04**：统一失败评测和模型质量归因。
+3. **B05**：基于测量证据的 Metrics、查询和索引优化。
+4. **B06**：S1 通过后再考虑真实 MCP 与 Skill。
 
 Router–Worker 采用分层门禁：B02 长期上下文和 B03 注入安全通过后，才进入 T10-A
 Router 加单 Worker；B04 失败评测和 B05 性能/观测通过后，才考虑并行 Worker。
