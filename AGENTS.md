@@ -30,7 +30,11 @@
 - 一个 Session 同时只有一个活动 Turn。
 - 终态 Turn 不可恢复；重试创建新 Turn。
 - 模型不能提升权限、批准工具或绕过策略。
-- 不在 S1 门禁通过前实现多 Agent、Router–Worker 或 T10。
+- Router–Worker 采用分层门禁：完成 P0 基线，并通过 B02 长期上下文与 B03
+  注入安全后，才能进入 T10-A 设计；设计和验收条件经用户确认后，才实现
+  Router 加单 Worker。
+- 并行 Worker、完整多 Agent 自由协作和远程集群必须在 B04/B05 通过并完成
+  独立并发设计后启动。Java Sidecar 只在 T10-A 稳定后设计。
 
 ## 参考设计纪律
 

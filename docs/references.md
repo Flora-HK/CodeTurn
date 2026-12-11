@@ -22,6 +22,11 @@
 | [LangGraph](https://github.com/langchain-ai/langgraph) | MIT | Durable Execution、Checkpoint 和 Interrupt/Resume 对照 |
 | [PydanticAI](https://github.com/pydantic/pydantic-ai) | MIT | 强类型 Agent、Tool 和测试设计 |
 | [smolagents](https://github.com/huggingface/smolagents) | Apache-2.0 | 极简 Agent Loop、CodeAgent 和 ToolCallingAgent 对照 |
+| [SQL Agent](https://github.com/renshengkuduan-go/sql-agent) | Apache-2.0 | 权限感知检索、证据优先推进、执行前重新校验、结果记忆准入和分项评测 |
+
+说明：用户提供的 On-call Agent 截图未找到可公开核验的对应仓库，只作为
+Trigger/Ticket、记忆准入和动作授权的机制资料；不把截图中的项目名称、指标或个人责任
+写成 CodeTurn 事实。
 
 ## learn-claude-code 长期设计参考
 

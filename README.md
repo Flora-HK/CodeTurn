@@ -343,6 +343,7 @@ pnpm --dir web test:e2e
 - [文档索引](docs/README.md)
 - [当前状态](docs/current-state.md)
 - [改进 Backlog](docs/improvement-backlog.md)
+- [CodeTurn Router–Worker 新基线与开发门禁](E:/AgentWork/workspace/docs/projects/agent-python-backend/CodeTurn_RouterWorker新基线与开发门禁_v1_2026-12-10.md)
 - [架构](docs/architecture.md)
 - [Agent Protocol](docs/agent-protocol.md)
 - [安全和工具](docs/security-and-tools.md)

@@ -106,13 +106,18 @@ Repository Map、BM25、Dense 和 Rerank 结果不进入执行事实源。
 
 ## D09：单 Agent 优先
 
-在恢复、上下文、安全、评测和性能门禁通过前，不建设 Router–Worker、持久 Ticket 或多 Agent。
+先保持单 Agent Runtime 为稳定执行内核，再按分层门禁增加编排：
+
+- B02 长期上下文和 B03 注入安全通过后，可进入 T10-A Router 加单 Worker。
+- 单 Worker 稳定后，才评估 Java Model Reliability Sidecar。
+- B04 失败评测和 B05 性能/观测通过后，才允许并行 Worker。
+- 完整多 Agent 自由协作仍不在当前范围。
 
 原因：
 
 - 多 Agent 不能替代单 Agent 的可靠执行能力。
 - 作品集需要证明深度，而不是功能数量。
-- 当前最高优先级是 OS 强杀恢复、长对话和注入评测。
+- 分层门禁允许验证最小编排，同时避免在长上下文、注入和并发证据缺失时扩大风险面。
 
 ## D10：Provider 原生 Function Calling
 
@@ -155,6 +160,32 @@ Call ID 直接用于审批身份。
 当前实施状态覆盖切片 A–D：预算拆分、Working State、Evidence Ledger、Coverage、
 Assembler、Canonical Intent 去重、Progress Gate、分层压缩、Summary v2、旧 Session
 Event 重建和 5,000 Event 有界分页读取。
+
+## D13：T10 采用证据优先的编排协议
+
+该决策约束后续 Router–Worker 设计，不代表当前已经实现多 Agent。
+
+采用：
+
+- Trigger、人类消息和其他来源先形成持久 AgentTask；重复输入按稳定关联键去重或合并。
+- Worker 必须提交结构化 Report，包含状态、改动、测试、Event/Artifact 引用、缺口和限制。
+- Router 不得只凭自然语言完成声明推进；Verifier 必须依据真实证据给出通过、补证或阻塞。
+- 验证结果与 Task 版本、Workspace generation、策略、权限和审批指纹绑定；任一变化使旧结果失效。
+- 长期记忆只接受通过测试、Verifier 或人工确认的结果，使用前按当前权限和上下文重新校验。
+- 模型只提出动作，Runtime 按能力白名单执行；不可逆动作必须审批，不确定副作用不得自动重放。
+- Router 和 Worker 使用各自最小上下文，完整执行历史留在 Worker Session，Router 通过结构化引用读取。
+
+原因：
+
+- 多 Agent 会放大无证据完成、陈旧审批、历史经验和上下文污染的风险。
+- 可恢复 Runtime 必须让每个推进决定都能追溯到真实执行事实。
+
+拒绝方案：
+
+- 由 Router 根据 Worker 文本自述直接标记完成。
+- 把模型评分、置信度或历史案例当作执行授权。
+- 在 Workspace、权限或 Tool 结果变化后继续复用旧验证。
+- 将不确定 Tool 执行自动重放或把未确认经验写入长期记忆。
 
 ## 回滚原则
 

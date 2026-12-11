@@ -298,3 +298,54 @@ REPOSITORY_SEARCH_FAILED
 
 自由文本只用于诊断，不控制状态。
 
+## T10 Router–Worker Planned Protocol Constraints
+
+本节描述后续计划，不表示当前 API 已支持多 Agent。
+
+### AgentTask
+
+- Trigger、人类消息和其他外部输入先创建持久 `AgentTask`。
+- `source_key`、`correlation_id` 或等价关联键用于去重或归并同一任务。
+- Task 生命周期独立于 Worker Session 和单次 Assignment。
+
+### Assignment 与 WorkerReport
+
+- Assignment 表示 Worker 的一次执行尝试，不改变 AgentTask 的长期身份。
+- WorkerReport 至少包含：
+
+```text
+assignment_id
+status
+summary
+changed_files
+tests
+evidence_event_ids
+artifact_ids
+workspace_generation
+blockers
+limitations
+```
+
+- Report 内容是不可信证据。Router/Verifier 必须校验引用、权限、Workspace 和失败路径。
+- 只有结构化状态和已验证证据可以推进 Task；自然语言完成声明没有终态效力。
+
+### Validation Binding
+
+验证、审批或执行计划必须绑定当前最小状态指纹：
+
+- Task/Assignment version。
+- Workspace generation 和关键文件 fingerprint。
+- 权限、Policy、Tool/SQL 检查结果和审批摘要。
+
+任何绑定状态变化使旧结果失效，必须重新检查。
+
+### Memory Admission
+
+- 未验证 WorkerReport、Assistant 自述和模型推测不得进入长期记忆。
+- 长期条目必须记录来源、版本、验证依据和失效条件。
+- 使用记忆前重新检查当前权限、Workspace 和任务上下文。
+
+### Action Authorization
+
+- 模型只能提出动作；Tool 白名单、Policy、审批和不可逆操作分级由 Runtime 执行。
+- 副作用已开始但终态未知时按不确定处理，不自动重放。

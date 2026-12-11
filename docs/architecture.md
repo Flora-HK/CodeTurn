@@ -124,10 +124,35 @@ Workspace Scan
 → search_repository Tool Observation
 ```
 
+## T10 编排证据约束（计划）
+
+以下约束针对后续 Router–Worker，不属于当前已实现能力：
+
+```text
+Trigger / Human / External Source
+→ Persistent AgentTask
+→ Assignment
+→ Worker Session / Workspace
+→ Structured WorkerReport
+→ Verifier
+→ Router decision
+→ serial integration
+```
+
+- 外部输入先持久化为 AgentTask，并按稳定关联键去重，不直接并发创建 Worker。
+- WorkerReport 必须引用真实 Event、Artifact、测试和 Workspace 状态，不能只有自然语言完成声明。
+- Router 只能依据 Verifier 结果推进；证据不足时补证、阻塞或失败。
+- 验证结果绑定 Task 版本、Workspace generation、权限、Policy 和审批摘要；任一变化后重新校验。
+- Router 只持有任务摘要和 Report 引用，Worker 只获取当前 Assignment 所需上下文。
+- 长期记忆只接受测试、Verifier 或人工确认后的结果，使用前重新校验有效性。
+- 模型只提出动作，Runtime 强制 Tool 白名单和审批；不确定副作用不自动重放。
+
 ## 不采用的架构
 
 - 不引入 LangGraph、Temporal、Kubernetes 或第二套 Runtime。
-- 不在 S1 单 Agent 门禁通过前建设多 Agent、Router–Worker 或 T10。
+- Router–Worker 采用分层门禁：B02/B03 通过后进入 T10-A 单 Worker；
+  B04/B05 通过后才考虑并行 Worker。S1 剩余项仍是可靠性证据要求，但不再把
+  “完整 S1 PASS”作为 T10-A 设计的绝对前置条件。
 - 不把 MCP、Skill、Port 或 Mock 描述成真实接入完成。
 - 不为普通内部类增加抽象基类或通用插件平台。
 

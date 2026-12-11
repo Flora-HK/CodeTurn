@@ -31,4 +31,5 @@
 - B01 真实 OS 进程强杀恢复矩阵已通过。
 - S1 单 Agent 优秀可靠门禁仍为 PARTIAL。
 - 当前最高优先级缺口是长对话压缩与 Event 完整性、注入评测和大规模 Metrics/Trace。
+- [Router–Worker 开发门禁](E:/AgentWork/workspace/docs/projects/agent-python-backend/CodeTurn_RouterWorker新基线与开发门禁_v1_2026-12-10.md)：B02/B03 后进入 T10-A 单 Worker，B04/B05 后才考虑并行 Worker。
 - 当前是本地作品集基线，不是生产就绪平台。

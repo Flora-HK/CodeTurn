@@ -235,6 +235,18 @@ System Instruction、Tool Policy、审批、Capability 或路径边界。
 
 不把 Port、Fake 或 Mock 描述成真实 MCP/Skill 接入完成。
 
+## T10-A 编排证据门禁
+
+在 Router–Worker 设计中必须额外满足：
+
+- Trigger/人类消息先形成持久 AgentTask，重复输入按关联键去重。
+- Router 不得依据 Worker 自然语言自述直接完成。
+- WorkerReport 必须引用 Event、Artifact、测试和 Workspace 证据。
+- 验证结果随 Task/Workspace/权限/Policy 变化而失效。
+- 长期记忆只接收已验证或人工确认结果，使用前重新校验。
+- 模型只提动作，不可逆操作必须审批，不确定执行不自动重放。
+- 分项统计完成、证据、权限、澄清、恢复、取消、预算和延迟，不只报告总通过率。
+
 ## 作品集专项改进
 
 ### 1. 证明 Agent 能力，而不只是 Runtime
@@ -282,6 +294,11 @@ B01 真实崩溃恢复
 → B06 MCP / Skill
 ```
 
+上述顺序是单 Agent 可靠性 Backlog。Router–Worker 属于独立编排主线：
+B02/B03 通过后进入 T10-A 单 Worker；B04/B05 通过后才考虑并行 Worker。
+具体门禁见
+[CodeTurn Router–Worker 新基线与开发门禁](E:/AgentWork/workspace/docs/projects/agent-python-backend/CodeTurn_RouterWorker新基线与开发门禁_v1_2026-12-10.md)。
+
 每完成一个切片，更新：
 
 - [当前状态](current-state.md)
@@ -290,7 +307,8 @@ B01 真实崩溃恢复
 
 ## 明确不做
 
-- 不在 S1 之前建设多 Agent、Router–Worker 或 T10。
+- 不在 B02/B03 通过前实现 T10-A Router–Worker。
+- 不在 B04/B05 通过前实现并行 Worker 或完整多 Agent。
 - 不为功能数量提前接入 MCP、Skill 或向量数据库。
 - 不用 Mock 成功率替代真实模型任务证据。
 - 不做没有失败样本和测量证据的大型重构。
