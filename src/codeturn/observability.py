@@ -79,6 +79,16 @@ class ContextMetrics(BaseModel):
     compactions_completed: int = Field(ge=0)
     compaction_failures: int = Field(ge=0)
     budget_exhaustions: int = Field(ge=0)
+    selected_candidates: int = Field(ge=0)
+    omitted_candidates: int = Field(ge=0)
+    reactive_rebuilds: int = Field(ge=0)
+
+
+class MemoryMetrics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    admitted: int = Field(ge=0)
+    revoked: int = Field(ge=0)
 
 
 class BudgetMetrics(BaseModel):
@@ -117,6 +127,7 @@ class EventMetrics(BaseModel):
     tools: ToolMetrics
     approvals: ApprovalMetrics
     context: ContextMetrics
+    memory: MemoryMetrics
     budgets: BudgetMetrics
     repository: RepositoryMetrics
 
@@ -159,6 +170,11 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
     compactions_completed = 0
     compaction_failures = 0
     budget_exhaustions = 0
+    selected_candidates = 0
+    omitted_candidates = 0
+    reactive_rebuilds = 0
+    memory_admitted = 0
+    memory_revoked = 0
     budget_exhaustions_by_kind: Counter[str] = Counter()
     no_progress_stops = 0
     index_builds_started = 0
@@ -275,6 +291,33 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
                     if isinstance(channel, str):
                         missing_channels[channel] += 1
 
+        if event.type is EventType.MODEL_REQUESTED:
+            manifest = event.payload.get("context_manifest")
+            if isinstance(manifest, dict):
+                manifest_payload = cast(dict[str, Any], manifest)
+                selected = _candidate_count(
+                    manifest_payload,
+                    "selected_candidate_count",
+                    "selected_candidates",
+                )
+                omitted = _candidate_count(
+                    manifest_payload,
+                    "omitted_candidate_count",
+                    "omitted_candidates",
+                )
+                selected_candidates += selected
+                omitted_candidates += omitted
+                manifest_reason = manifest_payload.get("request_reason")
+            else:
+                manifest_reason = None
+            request_reason = event.payload.get("request_reason", manifest_reason)
+            if request_reason == "REACTIVE_REBUILD":
+                reactive_rebuilds += 1
+        elif event.type is EventType.MEMORY_ADMITTED:
+            memory_admitted += 1
+        elif event.type is EventType.MEMORY_REVOKED:
+            memory_revoked += 1
+
         if event.type is EventType.TURN_FAILED:
             error_code = event.payload.get("error_code")
             if error_code in {"MODEL_ERROR", "MODEL_TIMEOUT"}:
@@ -333,6 +376,13 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
             compactions_completed=compactions_completed,
             compaction_failures=compaction_failures,
             budget_exhaustions=budget_exhaustions,
+            selected_candidates=selected_candidates,
+            omitted_candidates=omitted_candidates,
+            reactive_rebuilds=reactive_rebuilds,
+        ),
+        memory=MemoryMetrics(
+            admitted=memory_admitted,
+            revoked=memory_revoked,
         ),
         budgets=BudgetMetrics(
             exhaustions_by_kind=dict(sorted(budget_exhaustions_by_kind.items())),
@@ -356,6 +406,22 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
             missing_channels=dict(sorted(missing_channels.items())),
             query_latency_ms=latency_stats(repository_query_latencies),
         ),
+    )
+
+
+def _candidate_count(
+    manifest: dict[str, Any],
+    count_key: str,
+    collection_key: str,
+) -> int:
+    count = manifest.get(count_key)
+    if isinstance(count, int) and not isinstance(count, bool):
+        return max(count, 0)
+    candidates = manifest.get(collection_key)
+    return (
+        len(cast(Sequence[object], candidates))
+        if isinstance(candidates, (list, tuple))
+        else 0
     )
 
 

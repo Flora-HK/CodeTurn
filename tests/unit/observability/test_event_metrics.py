@@ -118,3 +118,56 @@ def test_event_metrics_project_turn_model_tool_approval_and_context_signals() ->
     assert metrics.context.budget_exhaustions == 1
     assert metrics.budgets.exhaustions_by_kind["STEPS"] == 1
     assert metrics.budgets.no_progress_stops == 1
+
+
+def test_metrics_project_context_selection_reactive_rebuild_and_memory_events() -> None:
+    events = (
+        event(
+            1,
+            EventType.MODEL_REQUESTED,
+            payload={
+                "request_generation": 1,
+                "request_reason": "INITIAL",
+                "context_manifest": {
+                    "selected_candidates": [{"sequence": 1}, {"sequence": 2}],
+                    "omitted_candidates": [{"sequence": 3}],
+                },
+            },
+        ),
+        event(
+            2,
+            EventType.MODEL_REQUESTED,
+            turn_id=UUID(int=105),
+            payload={
+                "request_generation": 2,
+                "request_reason": "REACTIVE_REBUILD",
+                "context_manifest": {
+                    "selected_candidate_count": 2,
+                    "omitted_candidate_count": 1,
+                },
+            },
+        ),
+        event(
+            3,
+            EventType.MEMORY_ADMITTED,
+            payload={"memory_id": str(UUID(int=400))},
+        ),
+        event(
+            4,
+            EventType.MEMORY_ADMITTED,
+            payload={"memory_id": str(UUID(int=401))},
+        ),
+        event(
+            5,
+            EventType.MEMORY_REVOKED,
+            payload={"memory_id": str(UUID(int=400))},
+        ),
+    )
+
+    metrics = project_event_metrics(events)
+
+    assert metrics.context.selected_candidates == 4
+    assert metrics.context.omitted_candidates == 2
+    assert metrics.context.reactive_rebuilds == 1
+    assert metrics.memory.admitted == 2
+    assert metrics.memory.revoked == 1

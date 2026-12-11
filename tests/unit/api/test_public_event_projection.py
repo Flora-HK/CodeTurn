@@ -115,3 +115,35 @@ def test_repository_search_projection_exposes_bounded_evidence_without_preview()
         "artifact_id": str(UUID(int=21)),
     }
     assert "private source text" not in str(repository.payload)
+
+
+def test_memory_event_projection_exposes_only_metadata_whitelist() -> None:
+    projected = event_response(
+        event(
+            EventType.MEMORY_ADMITTED,
+            {
+                "memory_id": "memory-1",
+                "namespace": "user/local-operator",
+                "kind": "PROJECT_FACT",
+                "status": "ADMITTED",
+                "source_event_ids": ["event-1"],
+                "revision": 1,
+                "updated_at": "2026-12-12T00:00:00+00:00",
+                "content": "private memory body",
+                "source_hashes": ["a" * 64],
+                "prompt": "private prompt",
+                "host_path": "C:\\private\\workspace",
+                "error_body": "private provider error",
+            },
+        )
+    )
+
+    assert projected.payload == {
+        "memory_id": "memory-1",
+        "namespace": "user/local-operator",
+        "kind": "PROJECT_FACT",
+        "status": "ADMITTED",
+        "source_event_ids": ["event-1"],
+        "revision": 1,
+        "updated_at": "2026-12-12T00:00:00+00:00",
+    }

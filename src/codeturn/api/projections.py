@@ -141,6 +141,20 @@ def _public_event_payload(event: SessionEvent) -> dict[str, object]:
                         cast(dict[str, object], structured)
                     )
             payload["observation"] = public_observation
+    elif event.type.value in {"MEMORY_ADMITTED", "MEMORY_REVOKED"}:
+        public_memory: dict[str, object] = {}
+        for key in (
+            "memory_id",
+            "namespace",
+            "kind",
+            "status",
+            "source_event_ids",
+            "revision",
+            "updated_at",
+        ):
+            if key in payload:
+                public_memory[key] = cast(object, payload[key])
+        payload = public_memory
     return payload
 
 
