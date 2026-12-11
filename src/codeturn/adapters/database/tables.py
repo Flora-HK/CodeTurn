@@ -1,13 +1,17 @@
 from sqlalchemy import (
+    CheckConstraint,
     Column,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Integer,
     MetaData,
     String,
     Table,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -158,4 +162,81 @@ agent_checkpoints = Table(
         "version",
         name="uq_codeturn_checkpoints_turn_version",
     ),
+)
+
+agent_memories = Table(
+    "agent_memories",
+    metadata,
+    Column("memory_id", Uuid, primary_key=True),
+    Column("namespace", String(512), nullable=False),
+    Column("kind", String(32), nullable=False),
+    Column("content", String(32_000), nullable=False),
+    Column("content_hash", String(64), nullable=False),
+    Column("source_kind", String(32), nullable=False),
+    Column("verification", String(32), nullable=False),
+    Column("sensitivity", String(32), nullable=False),
+    Column("status", String(32), nullable=False),
+    Column("valid_from", DateTime(timezone=True), nullable=False),
+    Column("valid_to", DateTime(timezone=True), nullable=True),
+    Column("supersedes", JSONB, nullable=False),
+    Column("superseded_by", Uuid, nullable=True),
+    Column("current_revision", Integer, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("current_revision >= 1", name="ck_agent_memories_revision"),
+    CheckConstraint(
+        "valid_to IS NULL OR valid_to >= valid_from",
+        name="ck_agent_memories_validity",
+    ),
+    Index(
+        "ix_agent_memories_namespace_status",
+        "namespace",
+        "status",
+        "kind",
+    ),
+    Index(
+        "ix_agent_memories_content_fts",
+        text("to_tsvector('simple', content)"),
+        postgresql_using="gin",
+    ),
+)
+
+agent_memory_revisions = Table(
+    "agent_memory_revisions",
+    metadata,
+    Column(
+        "memory_id",
+        Uuid,
+        ForeignKey("agent_memories.memory_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("revision", Integer, primary_key=True),
+    Column("content", String(32_000), nullable=False),
+    Column("content_hash", String(64), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("revision >= 1", name="ck_agent_memory_revisions_revision"),
+)
+
+agent_memory_sources = Table(
+    "agent_memory_sources",
+    metadata,
+    Column("memory_id", Uuid, primary_key=True),
+    Column("revision", Integer, primary_key=True),
+    Column("ordinal", Integer, primary_key=True),
+    Column("source_event_id", Uuid, nullable=True),
+    Column("source_artifact_id", Uuid, nullable=True),
+    Column("source_hash", String(64), nullable=False),
+    ForeignKeyConstraint(
+        ("memory_id", "revision"),
+        (
+            "agent_memory_revisions.memory_id",
+            "agent_memory_revisions.revision",
+        ),
+        ondelete="CASCADE",
+    ),
+    CheckConstraint(
+        "source_event_id IS NOT NULL OR source_artifact_id IS NOT NULL",
+        name="ck_agent_memory_sources_reference",
+    ),
+    CheckConstraint("ordinal >= 0", name="ck_agent_memory_sources_ordinal"),
 )
