@@ -32,6 +32,7 @@ class ErrorCode(StrEnum):
     EMBEDDING_UNAVAILABLE = "EMBEDDING_UNAVAILABLE"
     RERANK_UNAVAILABLE = "RERANK_UNAVAILABLE"
     REPOSITORY_SEARCH_FAILED = "REPOSITORY_SEARCH_FAILED"
+    MEMORY_NOT_FOUND = "MEMORY_NOT_FOUND"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -77,3 +78,7 @@ class EmbeddingUnavailable(DomainError):
 
 class RerankerUnavailable(DomainError):
     code = ErrorCode.RERANK_UNAVAILABLE
+
+
+class MemoryNotFound(DomainError):
+    code = ErrorCode.MEMORY_NOT_FOUND

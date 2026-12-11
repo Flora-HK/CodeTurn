@@ -7,10 +7,14 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from codeturn.adapters.database.tables import (
+    agent_events,
     agent_memories,
     agent_memory_revisions,
     agent_memory_sources,
+    agent_sessions,
 )
+from codeturn.domain.errors import VersionConflict
+from codeturn.domain.event import SessionEvent
 from codeturn.domain.memory import (
     MemoryKind,
     MemoryRecord,
@@ -20,6 +24,7 @@ from codeturn.domain.memory import (
     MemoryStatus,
     MemoryVerification,
 )
+from codeturn.domain.session import AgentSession
 
 
 class PostgresMemoryStore:
@@ -33,39 +38,20 @@ class PostgresMemoryStore:
         self._clock = clock or (lambda: datetime.now(UTC))
 
     async def put(self, record: MemoryRecord) -> MemoryRecord:
-        source_rows = _source_rows(record)
         async with self._session_factory() as db, db.begin():
-            await db.execute(
-                insert(agent_memories).values(
-                    memory_id=record.memory_id,
-                    namespace=record.namespace,
-                    kind=record.kind.value,
-                    content=record.content,
-                    content_hash=record.content_hash,
-                    source_kind=record.source_kind.value,
-                    verification=record.verification.value,
-                    sensitivity=record.sensitivity.value,
-                    status=record.status.value,
-                    valid_from=record.valid_from,
-                    valid_to=record.valid_to,
-                    supersedes=[str(memory_id) for memory_id in record.supersedes],
-                    superseded_by=record.superseded_by,
-                    current_revision=record.revision,
-                    created_at=record.created_at,
-                    updated_at=record.updated_at,
-                )
-            )
-            await db.execute(
-                insert(agent_memory_revisions).values(
-                    memory_id=record.memory_id,
-                    revision=record.revision,
-                    content=record.content,
-                    content_hash=record.content_hash,
-                    created_at=record.created_at,
-                )
-            )
-            await db.execute(insert(agent_memory_sources), source_rows)
+            await _insert_record(db, record)
         return record
+
+    async def put_with_event(
+        self,
+        record: MemoryRecord,
+        *,
+        session: AgentSession,
+        event: SessionEvent,
+    ) -> None:
+        async with self._session_factory() as db, db.begin():
+            await _apply_session_event(db, session, event)
+            await _insert_record(db, record)
 
     async def get(self, memory_id: UUID) -> MemoryRecord | None:
         async with self._session_factory() as db:
@@ -138,23 +124,21 @@ class PostgresMemoryStore:
 
     async def revoke(self, memory_id: UUID, *, at: datetime) -> MemoryRecord:
         async with self._session_factory() as db, db.begin():
-            row = (
-                (
-                    await db.execute(
-                        update(agent_memories)
-                        .where(agent_memories.c.memory_id == memory_id)
-                        .values(
-                            status=MemoryStatus.REVOKED.value,
-                            updated_at=at,
-                        )
-                        .returning(agent_memories)
-                    )
-                )
-                .mappings()
-                .one_or_none()
-            )
-            if row is None:
-                raise KeyError(f"memory not found: {memory_id}")
+            row = await _revoke_row(db, memory_id, at=at)
+            record = await self._record_for_row(db, row)
+        return record
+
+    async def revoke_with_event(
+        self,
+        memory_id: UUID,
+        *,
+        at: datetime,
+        session: AgentSession,
+        event: SessionEvent,
+    ) -> MemoryRecord:
+        async with self._session_factory() as db, db.begin():
+            await _apply_session_event(db, session, event)
+            row = await _revoke_row(db, memory_id, at=at)
             record = await self._record_for_row(db, row)
         return record
 
@@ -260,3 +244,101 @@ def _source_rows(record: MemoryRecord) -> list[dict[str, object]]:
             zip(references, record.source_hashes, strict=True)
         )
     ]
+
+
+async def _insert_record(db: AsyncSession, record: MemoryRecord) -> None:
+    source_rows = _source_rows(record)
+    await db.execute(
+        insert(agent_memories).values(
+            memory_id=record.memory_id,
+            namespace=record.namespace,
+            kind=record.kind.value,
+            content=record.content,
+            content_hash=record.content_hash,
+            source_kind=record.source_kind.value,
+            verification=record.verification.value,
+            sensitivity=record.sensitivity.value,
+            status=record.status.value,
+            valid_from=record.valid_from,
+            valid_to=record.valid_to,
+            supersedes=[str(memory_id) for memory_id in record.supersedes],
+            superseded_by=record.superseded_by,
+            current_revision=record.revision,
+            created_at=record.created_at,
+            updated_at=record.updated_at,
+        )
+    )
+    await db.execute(
+        insert(agent_memory_revisions).values(
+            memory_id=record.memory_id,
+            revision=record.revision,
+            content=record.content,
+            content_hash=record.content_hash,
+            created_at=record.created_at,
+        )
+    )
+    await db.execute(insert(agent_memory_sources), source_rows)
+
+
+async def _apply_session_event(
+    db: AsyncSession,
+    session: AgentSession,
+    event: SessionEvent,
+) -> None:
+    result = await db.execute(
+        update(agent_sessions)
+        .where(
+            agent_sessions.c.id == session.id,
+            agent_sessions.c.last_event_sequence == event.sequence - 1,
+            agent_sessions.c.version == session.version - 1,
+        )
+        .values(
+            last_event_sequence=session.last_event_sequence,
+            version=session.version,
+            updated_at=session.updated_at,
+        )
+        .returning(agent_sessions.c.id)
+    )
+    if result.first() is None:
+        raise VersionConflict("session event sequence conflict")
+    await db.execute(
+        insert(agent_events).values(
+            event_id=event.event_id,
+            session_id=event.session_id,
+            turn_id=event.turn_id,
+            step_id=event.step_id,
+            sequence=event.sequence,
+            type=event.type.value,
+            schema_version=event.schema_version,
+            created_at=event.created_at,
+            payload=event.payload,
+            causation_id=event.causation_id,
+            correlation_id=event.correlation_id,
+        )
+    )
+
+
+async def _revoke_row(
+    db: AsyncSession,
+    memory_id: UUID,
+    *,
+    at: datetime,
+) -> RowMapping:
+    row = (
+        (
+            await db.execute(
+                update(agent_memories)
+                .where(agent_memories.c.memory_id == memory_id)
+                .values(
+                    status=MemoryStatus.REVOKED.value,
+                    updated_at=at,
+                )
+                .returning(agent_memories)
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise KeyError(f"memory not found: {memory_id}")
+    return row

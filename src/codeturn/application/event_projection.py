@@ -166,6 +166,18 @@ class InMemorySessionRepository:
                 event for event in self._events[session_id] if event.sequence > after_sequence
             )[:limit]
 
+    async def get_event(self, event_id: UUID) -> SessionEvent | None:
+        async with self._lock:
+            return next(
+                (
+                    event
+                    for events in self._events.values()
+                    for event in events
+                    if event.event_id == event_id
+                ),
+                None,
+            )
+
     def _validate_event_chain(
         self,
         session_id: UUID,

@@ -199,6 +199,21 @@ class PostgresSessionRepository:
             )
         return tuple(self._event_from_row(row) for row in rows)
 
+    async def get_event(self, event_id: UUID) -> SessionEvent | None:
+        async with self._session_factory() as db:
+            row = (
+                (
+                    await db.execute(
+                        select(agent_events).where(
+                            agent_events.c.event_id == event_id
+                        )
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+        return self._event_from_row(row) if row is not None else None
+
     def _session_values(self, session: AgentSession) -> dict[str, Any]:
         return {
             "id": session.id,

@@ -4,14 +4,18 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from codeturn.adapters.database.memory_store import PostgresMemoryStore
+from codeturn.adapters.database.session_store import PostgresSessionRepository
 from codeturn.adapters.database.tables import (
     agent_memories,
     agent_memory_revisions,
     agent_memory_sources,
 )
+from codeturn.domain.enums import EventType
+from codeturn.domain.event import SessionEvent
 from codeturn.domain.memory import (
     MemoryKind,
     MemoryRecord,
@@ -20,6 +24,7 @@ from codeturn.domain.memory import (
     MemoryStatus,
     MemoryVerification,
 )
+from codeturn.domain.session import create_chat_session
 
 pytestmark = pytest.mark.integration
 
@@ -190,6 +195,93 @@ def test_blank_query_returns_no_hits(
         return tuple(hit.record.content for hit in hits)
 
     assert asyncio.run(scenario()) == ()
+
+
+def test_memory_and_audit_event_commit_or_rollback_together(
+    store: PostgresMemoryStore,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    repository = PostgresSessionRepository(session_factory)
+    source_event = SessionEvent(
+        event_id=UUID(int=83_001),
+        session_id=UUID(int=83_002),
+        sequence=1,
+        type=EventType.USER_MESSAGE_RECORDED,
+        created_at=NOW,
+        payload={"content": "Remember this"},
+    )
+    session = create_chat_session(
+        session_id=source_event.session_id,
+        title="Memory admission",
+        created_at=NOW,
+    ).model_copy(update={"last_event_sequence": 1})
+    record = memory(
+        memory_id=UUID(int=83_003),
+        source_event_ids=(source_event.event_id,),
+    )
+
+    async def scenario() -> tuple[tuple[EventType, ...], Exception | None]:
+        await repository.create_session(session, source_event)
+        admitted_event = SessionEvent(
+            event_id=UUID(int=83_004),
+            session_id=session.id,
+            sequence=2,
+            type=EventType.MEMORY_ADMITTED,
+            created_at=NOW,
+            payload={"memory_id": str(record.memory_id)},
+        )
+        admitted_session = session.model_copy(
+            update={
+                "last_event_sequence": 2,
+                "version": 2,
+                "updated_at": NOW,
+            }
+        )
+        await store.put_with_event(
+            record,
+            session=admitted_session,
+            event=admitted_event,
+        )
+
+        conflict_event = SessionEvent(
+            event_id=UUID(int=83_005),
+            session_id=session.id,
+            sequence=3,
+            type=EventType.MEMORY_ADMITTED,
+            created_at=NOW,
+            payload={"memory_id": str(record.memory_id)},
+        )
+        conflict_session = admitted_session.model_copy(
+            update={
+                "last_event_sequence": 3,
+                "version": 3,
+                "updated_at": NOW,
+            }
+        )
+        failure: Exception | None = None
+        try:
+            await store.put_with_event(
+                record,
+                session=conflict_session,
+                event=conflict_event,
+            )
+        except IntegrityError as exc:
+            failure = exc
+
+        events = await repository.list_events(session.id)
+        current = await repository.get_session(session.id)
+        assert current is not None
+        assert current.last_event_sequence == 2
+        assert current.version == 2
+        return tuple(event.type for event in events), failure
+
+    event_types, failure = asyncio.run(scenario())
+
+    assert failure is not None
+    assert event_types == (
+        EventType.USER_MESSAGE_RECORDED,
+        EventType.MEMORY_ADMITTED,
+    )
 
 
 def test_search_uses_injected_clock_for_validity(

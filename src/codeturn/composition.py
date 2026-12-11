@@ -40,6 +40,7 @@ from codeturn.adapters.workspace.folder_picker import WindowsRepositoryPicker
 from codeturn.adapters.workspace.handles import WorkspaceHandleStore
 from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
 from codeturn.api.app import create_app
+from codeturn.application.memory_service import MemoryService
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.model import ModelResponse
@@ -52,6 +53,7 @@ from codeturn.runtime.tools.registry import ToolRuntime
 @dataclass(frozen=True, slots=True)
 class ApplicationServices:
     session_service: SessionService
+    memory_service: MemoryService
     model_metrics: ModelReliabilityMetrics | None
     memory_store: MemoryStore
     dispose: Callable[[], Any]
@@ -67,6 +69,12 @@ def build_application_services(
     repository = PostgresSessionRepository(sessions)
     lease_store = PostgresLeaseStore(sessions)
     memory_store = PostgresMemoryStore(sessions)
+    memory_service = MemoryService(
+        store=memory_store,
+        repository=repository,
+        clock=lambda: datetime.now(UTC),
+        id_factory=uuid4,
+    )
     raw_provider = provider or provider_from_settings(settings)
     selected_provider = raw_provider
     title_provider = raw_provider
@@ -169,6 +177,7 @@ def build_application_services(
 
     return ApplicationServices(
         session_service=service,
+        memory_service=memory_service,
         model_metrics=model_metrics,
         memory_store=memory_store,
         dispose=dispose,
@@ -195,6 +204,7 @@ def create_api_app(
     app = create_app(
         app_settings,
         session_service=services.session_service,
+        memory_service=services.memory_service,
         repository_picker=WindowsRepositoryPicker(),
         lifespan=lifespan,
     )

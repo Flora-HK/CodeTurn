@@ -16,6 +16,12 @@ from codeturn.domain.enums import (
     TurnStatus,
     WorkspaceState,
 )
+from codeturn.domain.memory import (
+    MemoryKind,
+    MemoryRecord,
+    MemorySourceKind,
+    MemoryStatus,
+)
 
 
 class ApiModel(BaseModel):
@@ -205,6 +211,36 @@ class ArtifactResponse(ApiModel):
     size_bytes: int
     sha256: str
     created_at: datetime
+
+
+class AdmitMemoryRequest(ApiModel):
+    namespace: str = Field(min_length=1, max_length=512)
+    kind: MemoryKind
+    content: str = Field(min_length=1, max_length=32_000)
+    source_kind: MemorySourceKind
+    source_event_ids: tuple[UUID, ...] = Field(min_length=1, max_length=100)
+
+
+class MemoryResponse(ApiModel):
+    memory_id: UUID
+    namespace: str
+    kind: MemoryKind
+    status: MemoryStatus
+    source_event_ids: tuple[UUID, ...]
+    revision: int
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: MemoryRecord) -> MemoryResponse:
+        return cls(
+            memory_id=record.memory_id,
+            namespace=record.namespace,
+            kind=record.kind,
+            status=record.status,
+            source_event_ids=record.source_event_ids,
+            revision=record.revision,
+            updated_at=record.updated_at,
+        )
 
 
 class PickRepositoryResponse(ApiModel):
