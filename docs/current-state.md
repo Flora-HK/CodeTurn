@@ -1,7 +1,8 @@
 # 当前状态
 
-> 更新时间：2026-12-10  
-> 状态：单 Agent Runtime 作品集基线  
+> 更新时间：2026-12-11
+>
+> 状态：单 Agent Runtime P0 本地基线
 > 结论：T01–T05 的基础能力和本地门禁可运行；S1 单 Agent 可靠性门禁仍为 PARTIAL。
 
 ## 已实现
@@ -34,11 +35,16 @@
   Hash/Workspace 校验失效和 336 Event 旧 Session 重建已接入。
 - Context Evidence Ledger v2 切片 D：Runtime/恢复改用 1,000 条有界 Event 分页，
   501/1,000/5,000 Event 和当前 Step 可见性回归已覆盖。
+- Tool Result Projection v1：默认 Tool 必须提供模型可见投影，README 正文、搜索 preview、
+  测试输出、Diff 和 Duplicate 复用均可进入下一轮 ModelRequest；Demo Provider 已适配
+  `model_view`，同时保留历史 `observation` 解析兼容。
+- 专用 `codeturn-testbed` 和 `codeturn-artifacts/dev|e2e` 分层目录已建立，日常测试不再需要
+  以 CodeTurn 自身仓库作为默认分析目标。
 - 20 个确定性修复任务与 60 条固定检索查询。
 
 ## 当前验证
 
-2026-12-10 本地后端门禁：
+2026-12-11 本地门禁：
 
 | 检查 | 结果 |
 |---|---|
@@ -46,10 +52,11 @@
 | ty | 通过 |
 | Pyright | `0 errors` |
 | import-linter | `5 kept, 0 broken` |
-| Unit + Contract + Component | `207 passed, 1 skipped` |
+| Unit + Contract + Component | `217 passed, 1 skipped` |
 | Integration | `37 passed` |
-| 真实模型“你好” Smoke | `COMPLETED`，1 请求 / 0 Tool / 0 Fallback |
+| 真实模型“你好” Smoke | 本次未重跑；最近证据为 2026-12-10 `COMPLETED` |
 | B01 OS 强杀矩阵 | `8 passed` |
+| `codeturn-testbed` | `6 passed` |
 | Web lint / test / build | 通过，`35 passed` |
 | Web E2E | `21 passed, 3 skipped` |
 | Alembic check | 无待生成迁移 |
@@ -72,7 +79,7 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
 - Context Evidence Ledger v2 切片 A–D 已交付；真实 Provider 长任务仍作为独立
   Smoke/评测报告运行，不进入普通 CI。
 - MCP 和 Skill 只有 Port 契约，没有真实 Provider 接入。
-- 多 Agent、Router–Worker、T10、多租户和远程集群不在当前范围。
+- 当前未实现多 Agent、Router–Worker、T10、多租户和远程集群；按分层门禁推进。
 - HTTP 请求指标保存在进程内；业务指标从 Event 动态投影。
 - 未接入 Prometheus、OpenTelemetry、外部 Queue 或告警系统。
 - 真实模型只作为独立报告运行，不进入普通 CI。
@@ -80,8 +87,12 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
 
 ## S1 未满足项
 
-1. Context Compaction 只重点处理最近约 40 条消息，二次压缩可能丢失早期目标、约束和决定。
-2. Turn 内部多处 Event 读取使用默认 500 条上限，长会话可能看不到最新 Event。
+1. Context Summary v2、完整 Event 重建和三次压缩继承测试已存在；但语义摘要请求仍只传
+   最近 40 条用户消息，对未进入 Working State 或 Evidence 的更早约束尚无完整证明，
+   因此 B02 和 S1 均不能判为 PASS。
+2. EventReader 已提供最多 1,000 条的分页，TurnRunner、恢复和执行计划读取已改用完整分页；
+   公开 Event REST/SSE 和部分 Observability/Evaluation 路径仍使用 500 单页或独立游标，
+   它们是外部读取契约，不再是 P0 Runtime 长链截断项；大规模读取成本仍归 B05。
 3. 提示注入防护只有基础角色隔离，缺少恶意 README、Markdown、分隔符和角色伪造评测。
 4. 多 Step、第二步失败、预算、取消和重启评测分散，尚未形成统一失败归因报告。
 5. Metrics/Trace 在 Session 和 Event 规模增长时仍有明显查询与投影成本。
@@ -97,10 +108,15 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
 4. **B05**：基于测量证据的 Metrics、查询和索引优化。
 5. **B06**：S1 通过后再考虑真实 MCP 与 Skill。
 
+Router–Worker 采用分层门禁：B02 长期上下文和 B03 注入安全通过后，才进入 T10-A
+Router 加单 Worker；B04 失败评测和 B05 性能/观测通过后，才考虑并行 Worker。
+具体基线见 [CodeTurn Router–Worker 新基线与开发门禁](E:/AgentWork/workspace/docs/projects/agent-python-backend/CodeTurn_RouterWorker新基线与开发门禁_v1_2026-12-10.md)。
+
 ## 暂不建设
 
 - 多 Agent 自由协作。
-- Router–Worker、持久 Ticket 和并行 Worktree。
+- 并行 Worker、持久 Assignment 和多 Worktree；T10-A 单 Worker 只在
+  B02/B03 门禁通过并完成独立设计评审后启动。
 - Kubernetes、Temporal、LangGraph 或第二套 Runtime。
 - 自动提交用户仓库、自动 Push 或自动创建 PR。
 - 远程执行集群、插件市场和默认向量数据库。

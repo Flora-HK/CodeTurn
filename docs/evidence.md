@@ -4,29 +4,35 @@
 
 ## 当前基线
 
-2026-12-09 本地实际运行：
+2026-12-11 本地实际运行：
 
 ```text
 Ruff / ty / Pyright / import-linter: passed
-Unit + Contract + Component: 180 passed, 1 skipped in 32.10s
-Integration: 37 passed in 228.88s
+Pyright: 0 errors, 0 warnings, 0 informations
+Unit + Contract + Component: 217 passed, 1 skipped in 26.11s
+Integration: 37 passed in 271.33s
+B01 process crash matrix: 8 passed in 131.15s
 Alembic check: No new upgrade operations detected
 git diff --check: passed
 Web lint / test / build: passed, 35 tests
 Web E2E: 21 passed, 3 skipped
+codeturn-testbed: 6 passed
 ```
 
 跳过项为 Windows 当前用户无法创建符号链接。
 
+本次未重跑真实模型 Smoke；当前文档中的 `COMPLETED` 记录来自 2026-12-10，不能作为
+2026-12-11 的重跑结果。
+
 ## B01 真实 OS 强杀恢复
 
-2026-12-09 在真实 PostgreSQL 和隔离 Git Workspace 上实际运行：
+2026-12-11 在真实 PostgreSQL 和隔离 Git Workspace 上重新运行：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/integration/api/test_process_crash_recovery.py -q -m integration --log-cli-level=INFO
 ```
 
-结果：`8 passed in 108.17s`。每个被测试的恢复进程由独立 Python/Uvicorn 子进程启动，
+结果：`8 passed in 131.15s`。每个被测试的恢复进程由独立 Python/Uvicorn 子进程启动，
 父测试进程调用 OS 强杀。记录的 8 个强杀场景退出码均为 `1`。
 
 覆盖证据：
@@ -49,6 +55,29 @@ Web E2E: 21 passed, 3 skipped
 
 边界：Provider 使用确定性脚本，不使用真实模型；本矩阵证明恢复和副作用一致性，不证明模型
 任务能力或 Docker 容器编排器崩溃恢复。
+
+## Tool Result Projection v1
+
+2026-12-11 实际验证：
+
+- 每个默认 ToolDefinition 声明 `model_view_projector` 和有界预算。
+- Tool Runtime 把 `tool-view-v1` 写入 Observation，Context Assembler 只向模型发送
+  `model_view`；历史 Event 从 Raw Observation 做确定性有界 fallback。
+- `DUPLICATE_REUSED` 复用原 `model_view`，避免再次出现“有 Evidence、无内容”。
+- Demo Provider 同时支持新 `model_view` 和旧 `observation.structured_data`。
+- 公开 Event 投影继续使用字段白名单，不暴露 `model_view` 正文或源码 preview。
+
+主要测试：
+
+- `tests/unit/runtime/test_tool_model_views.py`
+- `tests/component/runtime/test_tool_model_view_context.py`
+- `tests/component/application/test_turn_limits.py`
+- `tests/unit/adapters/model/test_demo_model_provider.py`
+- `web/tests/e2e/session-workbench.spec.ts`
+
+首轮完整 E2E 发现 Demo Provider 仍解析旧 Observation，导致项目 Session 的最终答复缺少
+Repository 摘要；新增模型视图与 legacy 兼容测试后修复，完整 E2E 恢复为
+`21 passed, 3 skipped`。
 
 ## Native Function Calling
 

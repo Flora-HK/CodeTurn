@@ -355,13 +355,13 @@ pnpm --dir web test:e2e
 
 - 单操作员、本机部署。
 - S1 单 Agent 优秀可靠门禁仍为 PARTIAL。
-- 缺少真实 OS 进程强杀恢复证据。
-- Context Compaction 的长期保留能力仍需改进。
+- B01 已通过 8 项真实 OS 进程强杀恢复场景；真实 Provider 长任务仍单独运行，不进入普通 CI。
+- Context Summary v2 和三次压缩继承已接入，但语义摘要输入仍限制为最近 40 条用户消息。
 - 提示注入对抗集尚不完整。
-- Turn 内部 Event 读取仍有 500 条默认上限。
+- Runtime、恢复和执行计划使用 1,000 条有界分页；公开 Event API 和其他外部读取仍保留独立分页。
 - Metrics/Trace 尚未做大规模查询优化。
 - MCP 和 Skill 只有 Port 契约。
-- 不包含多 Agent、Router–Worker、T10、远程集群或多租户。
+- 当前尚未实现多 Agent、Router–Worker、T10、远程集群或多租户；实现顺序按分层门禁执行。
 - 未接入 Prometheus、OpenTelemetry、外部 Queue 或生产告警。
 - 不自动提交用户仓库、不 Push、不创建 PR。
 

@@ -1,6 +1,6 @@
 # 改进 Backlog
 
-> 更新时间：2026-12-09  
+> 更新时间：2026-12-11
 > 目的：将作品集短板和工程审计缺口转成可执行开发目标  
 > 原则：先证明单 Agent 可靠，再扩展能力；先有测量和失败样本，再做重构
 
@@ -75,17 +75,20 @@ CodeTurn 已经具备较完整的单 Agent Runtime 工程底座：
 
 ## B02：长期上下文与 Event 完整性
 
+> 状态：PARTIAL。
+
 ### 目标
 
 保证长 Turn、多轮 Session 和二次压缩后仍能继续、恢复和遵守预算。
 
 ### 已知问题
 
-- 压缩主要使用最近 40 条消息。
-- 确定性摘要器不会生成 `confirmed_decisions`。
-- 二次压缩未合并上一版摘要。
-- 最新用户消息会覆盖 Session 原始目标。
-- TurnRunner 多处使用默认 500 条 Event 上限，可能看不到最新 Event。
+- 语义摘要请求仍只传最近 40 条用户消息；未进入 Working State 或 Evidence 的更早约束
+  仍缺少完整覆盖证明。
+- Working State、Evidence、Summary v2、三次压缩继承和 Runtime 完整 Event 分页已实现，
+  但真实长任务、多轮压缩、取消与重启仍缺少统一验收矩阵。
+- 公开 Event API、Observability 和 Evaluation 仍有独立的 500 单页或游标读取，需要区分
+  公开契约与 Runtime 正确性，并补充大规模读取成本证据。
 
 ### 实现方向
 
