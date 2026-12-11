@@ -1,7 +1,8 @@
 import hashlib
 import json
 from datetime import datetime
-from typing import Any, cast
+from enum import StrEnum
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import Field, ValidationError, model_validator
@@ -286,12 +287,36 @@ class EvidenceLedger(DomainModel):
         )
 
 
+class AnchorKind(StrEnum):
+    GOAL = "GOAL"
+    REQUEST = "REQUEST"
+    CONSTRAINT = "CONSTRAINT"
+    DECISION = "DECISION"
+
+
+class AnchorStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    SUPERSEDED = "SUPERSEDED"
+    RESOLVED = "RESOLVED"
+    UNKNOWN = "UNKNOWN"
+
+
+class StateAnchor(DomainModel):
+    kind: AnchorKind
+    text: str = Field(min_length=1, max_length=200_000)
+    source_event_ids: tuple[UUID, ...] = Field(default=(), max_length=100)
+    status: AnchorStatus = AnchorStatus.ACTIVE
+
+
 class WorkingState(DomainModel):
+    schema_version: Literal["working-state-v3"] = "working-state-v3"
     original_goal: str = Field(min_length=1, max_length=8000)
     current_request: str = Field(min_length=1, max_length=200_000)
     current_phase: str = Field(min_length=1, max_length=64)
-    constraints: tuple[str, ...] = Field(default=(), max_length=100)
-    confirmed_decisions: tuple[str, ...] = Field(default=(), max_length=100)
+    session_goal_anchor: StateAnchor
+    current_request_anchor: StateAnchor
+    constraints: tuple[StateAnchor, ...] = Field(default=(), max_length=100)
+    confirmed_decisions: tuple[StateAnchor, ...] = Field(default=(), max_length=100)
     modified_files: tuple[str, ...] = Field(default=(), max_length=2000)
     last_test_status: TestStatus = TestStatus.UNKNOWN
     open_gaps: tuple[str, ...] = Field(default=(), max_length=500)
@@ -334,26 +359,53 @@ class WorkingState(DomainModel):
             if current_event is not None
             else original_goal
         )
-        constraints: list[str] = []
-        decisions: list[str] = []
+        constraints: list[StateAnchor] = []
+        decisions: list[StateAnchor] = []
         for event in events:
             for value in _string_list(event.payload.get("constraints")):
-                _append_unique(constraints, value)
+                _append_anchor(
+                    constraints,
+                    kind=AnchorKind.CONSTRAINT,
+                    text=value,
+                    event_id=event.event_id,
+                )
             constraint = _text(event.payload.get("constraint"))
-            _append_unique(constraints, constraint)
+            if constraint:
+                _append_anchor(
+                    constraints,
+                    kind=AnchorKind.CONSTRAINT,
+                    text=constraint,
+                    event_id=event.event_id,
+                )
             if event.type is EventType.APPROVAL_GRANTED:
-                _append_unique(
+                _append_anchor(
                     decisions,
-                    f"operator approved tool call {event.payload.get('tool_call_id', '')}",
+                    kind=AnchorKind.DECISION,
+                    text=(
+                        "operator approved tool call "
+                        f"{event.payload.get('tool_call_id', '')}"
+                    ),
+                    event_id=event.event_id,
                 )
             elif event.type is EventType.APPROVAL_DENIED:
-                _append_unique(
+                _append_anchor(
                     decisions,
-                    f"operator denied tool call {event.payload.get('tool_call_id', '')}",
+                    kind=AnchorKind.DECISION,
+                    text=(
+                        "operator denied tool call "
+                        f"{event.payload.get('tool_call_id', '')}"
+                    ),
+                    event_id=event.event_id,
                 )
             elif event.payload.get("fact_source") == "user_confirmation":
                 fact = _text(event.payload.get("decision", event.payload.get("content")))
-                _append_unique(decisions, fact)
+                if fact:
+                    _append_anchor(
+                        decisions,
+                        kind=AnchorKind.DECISION,
+                        text=fact,
+                        event_id=event.event_id,
+                    )
 
         last_test_status = TestStatus.UNKNOWN
         if evidence_ledger.coverage.test_runs:
@@ -372,8 +424,12 @@ class WorkingState(DomainModel):
             "current_phase": (
                 events[-1].type.value if events else EventType.USER_MESSAGE_RECORDED.value
             ),
-            "constraints": tuple(constraints),
-            "confirmed_decisions": tuple(decisions),
+            "constraints": tuple(
+                anchor.model_dump(mode="json") for anchor in constraints
+            ),
+            "confirmed_decisions": tuple(
+                anchor.model_dump(mode="json") for anchor in decisions
+            ),
             "modified_files": evidence_ledger.coverage.modified_files,
             "last_test_status": last_test_status.value,
             "open_gaps": evidence_ledger.coverage.known_gaps,
@@ -383,6 +439,30 @@ class WorkingState(DomainModel):
             original_goal=original_goal,
             current_request=current_request,
             current_phase=cast(str, without_version["current_phase"]),
+            session_goal_anchor=StateAnchor(
+                kind=AnchorKind.GOAL,
+                text=original_goal,
+                source_event_ids=(
+                    (user_events[0].event_id,) if user_events else ()
+                ),
+                status=(
+                    AnchorStatus.ACTIVE
+                    if user_events
+                    else AnchorStatus.UNKNOWN
+                ),
+            ),
+            current_request_anchor=StateAnchor(
+                kind=AnchorKind.REQUEST,
+                text=current_request,
+                source_event_ids=(
+                    (current_event.event_id,) if current_event is not None else ()
+                ),
+                status=(
+                    AnchorStatus.ACTIVE
+                    if current_event is not None
+                    else AnchorStatus.UNKNOWN
+                ),
+            ),
             constraints=tuple(constraints),
             confirmed_decisions=tuple(decisions),
             modified_files=evidence_ledger.coverage.modified_files,
@@ -537,6 +617,37 @@ def _dedupe_file_refs(values: tuple[FileRef, ...]) -> tuple[FileRef, ...]:
 def _append_unique(values: list[str], value: str) -> None:
     if value and value not in values:
         values.append(value)
+
+
+def _append_anchor(
+    values: list[StateAnchor],
+    *,
+    kind: AnchorKind,
+    text: str,
+    event_id: UUID,
+) -> None:
+    normalized = " ".join(text.split())
+    if not normalized:
+        return
+    for index, anchor in enumerate(values):
+        if anchor.kind is kind and anchor.text == normalized:
+            if event_id not in anchor.source_event_ids:
+                values[index] = anchor.model_copy(
+                    update={
+                        "source_event_ids": (
+                            *anchor.source_event_ids,
+                            event_id,
+                        )
+                    }
+                )
+            return
+    values.append(
+        StateAnchor(
+            kind=kind,
+            text=normalized,
+            source_event_ids=(event_id,),
+        )
+    )
 
 
 def _object_dict(value: object) -> dict[str, Any]:

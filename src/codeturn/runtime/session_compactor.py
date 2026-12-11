@@ -260,9 +260,17 @@ def _merge(
     summary = ContextSummary(
         goal=goal_hint,
         confirmed_decisions=_dedupe(
-            (*working_state.confirmed_decisions, *semantic.confirmed_decisions)
+            (
+                *(item.text for item in working_state.confirmed_decisions),
+                *semantic.confirmed_decisions,
+            )
         ),
-        constraints=_dedupe((*working_state.constraints, *semantic.constraints)),
+        constraints=_dedupe(
+            (
+                *(item.text for item in working_state.constraints),
+                *semantic.constraints,
+            )
+        ),
         repository_facts=facts.repository_facts,
         modified_files=facts.modified_files,
         last_test_status=facts.last_test_status,
