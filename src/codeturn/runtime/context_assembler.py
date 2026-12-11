@@ -131,6 +131,8 @@ class ContextAssembler:
                     "current request and runtime context exceed usable context "
                     f"({minimum} > {usable})"
                 )
+            if token_budget is None:
+                target = minimum
 
         query_terms = _terms(current_request)
         tool_units = [unit for unit in units if unit.is_tool]
@@ -181,6 +183,9 @@ class ContextAssembler:
             "omitted_candidates": [
                 item.model_dump(mode="json") for item in plan.omitted
             ],
+            "summary_manifest_hash": (
+                summary.manifest_hash if summary is not None else None
+            ),
             "current_request": current_request,
         }
         manifest_hash = hashlib.sha256(
@@ -257,19 +262,36 @@ def _system_content(
             "Available tools:\n"
             + "\n".join(f"- {tool.name}: {tool.description}" for tool in tools)
         )
+    goal_is_current = (
+        working_state.original_goal == working_state.current_request
+        or (
+            bool(working_state.session_goal_anchor.source_event_ids)
+            and working_state.session_goal_anchor.source_event_ids
+            == working_state.current_request_anchor.source_event_ids
+        )
+    )
     original_goal = (
         "[same as the final current user request]"
-        if working_state.original_goal == working_state.current_request
+        if goal_is_current
         else working_state.original_goal
     )
+    working_state_payload = working_state.model_dump(mode="json")
+    working_state_payload["original_goal"] = original_goal
+    working_state_payload["current_request"] = (
+        "[injected separately as the final user message]"
+    )
+    working_state_payload["session_goal_anchor"] = {
+        **working_state.session_goal_anchor.model_dump(mode="json"),
+        "text": "[represented by original_goal]",
+    }
+    working_state_payload["current_request_anchor"] = {
+        **working_state.current_request_anchor.model_dump(mode="json"),
+        "text": "[injected separately as the final user message]",
+    }
     sections.append(
         "Working State (derived from Event facts):\n"
         + json.dumps(
-            {
-                **working_state.model_dump(mode="json"),
-                "original_goal": original_goal,
-                "current_request": "[injected separately as the final user message]",
-            },
+            working_state_payload,
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),

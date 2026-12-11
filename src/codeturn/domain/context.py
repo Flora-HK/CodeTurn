@@ -97,9 +97,19 @@ class ContextSummary(UtcDateTimeMixin):
     def render_for_context(self, *, max_chars: int) -> str:
         if max_chars < 256:
             raise ValueError("continuity rendering budget is too small")
-        lines = [
-            f"Goal: {self.session_goal.text}",
-            f"Current objective: {self.current_objective.text}",
+        goal_is_current = (
+            self.session_goal.source_event_ids
+            == self.current_objective.source_event_ids
+        )
+        lines = (
+            ["Goal/current objective: [provided as the final user request]"]
+            if goal_is_current
+            else [
+                f"Goal: {self.session_goal.text}",
+                f"Current objective: {self.current_objective.text}",
+            ]
+        )
+        lines.extend([
             "Constraints:",
             *(f"- {item.text}" for item in self.constraints),
             "Confirmed decisions:",
@@ -117,7 +127,7 @@ class ContextSummary(UtcDateTimeMixin):
                 f"{note.source_event_range[1]}]"
                 for note in self.semantic_notes
             ),
-        ]
+        ])
         rendered = "\n".join(lines)
         return rendered[:max_chars]
 

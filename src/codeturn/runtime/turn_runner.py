@@ -46,7 +46,11 @@ from codeturn.domain.turn import (
 )
 from codeturn.ports.artifact_store import ArtifactStore
 from codeturn.ports.checkpoint_store import CheckpointStore
-from codeturn.ports.model_provider import ModelProvider, ModelProviderError
+from codeturn.ports.model_provider import (
+    ModelFailureKind,
+    ModelProvider,
+    ModelProviderError,
+)
 from codeturn.ports.session_store import SessionRepository
 from codeturn.runtime.context_assembler import (
     ContextAssembler,
@@ -511,6 +515,8 @@ class TurnRunner:
         evidence: tuple[ToolEvidence, ...],
         summary: ContextSummary | None,
     ) -> AgentTurn:
+        forced_compaction_reason: str | None = None
+        context_was_rebuilt = False
         safe_evidence = cast(  # ty: ignore[redundant-cast]  # pyright: ignore[reportUnnecessaryCast]
             tuple[ToolEvidence, ...],
             evidence,
@@ -587,17 +593,25 @@ class TurnRunner:
                     summary=summary,  # pyright: ignore[reportUnknownArgumentType]
                     max_output_tokens=turn.budget.max_output_tokens,
                 )
-                should_compact = self._context_compactor.should_compact_request(
-                    probe_request,
-                    usable_context_tokens=usable_context,
+                should_compact = (
+                    forced_compaction_reason is not None
+                    or self._context_compactor.should_compact_request(
+                        probe_request,
+                        usable_context_tokens=usable_context,
+                    )
                 )
                 if should_compact:
                     compaction_payload: dict[str, object] = {
-                        "reason": "context_budget",
+                        "reason": (
+                            forced_compaction_reason
+                            if forced_compaction_reason is not None
+                            else "context_budget"
+                        ),
                         "evidence_count": len(
                             safe_evidence  # pyright: ignore[reportUnknownArgumentType]
                         ),
                     }
+                    forced_compaction_reason = None
                     turn = await self._record(
                         session,
                         turn,
@@ -661,6 +675,7 @@ class TurnRunner:
                                 "last_event_sequence": checkpoint.last_event_sequence,
                             },
                         )
+                    context_was_rebuilt = True
             try:
                 assembly = self._context_assembler.build(
                     session,
@@ -709,7 +724,26 @@ class TurnRunner:
                 current_step=turn.current_step,
                 id_factory=self._id_factory,
             )
-            if not resuming_model:
+            existing_requests = tuple(
+                event
+                for event in events
+                if event.type is EventType.MODEL_REQUESTED
+                and event.turn_id == turn.id
+                and event.step_id == step.step_id
+            )
+            request_generation = max(
+                (
+                    _request_generation(event)
+                    for event in existing_requests
+                ),
+                default=0,
+            )
+            if not resuming_model or context_was_rebuilt:
+                request_generation += 1
+                request_reason = (
+                    "INITIAL" if request_generation == 1 else "REACTIVE_REBUILD"
+                )
+                context_was_rebuilt = False
                 turn = await self._record(
                     session,
                     turn,
@@ -717,6 +751,8 @@ class TurnRunner:
                     {
                         "step": turn.current_step,
                         "step_index": step.step_index,
+                        "request_generation": request_generation,
+                        "request_reason": request_reason,
                         "provider": self._provider.name,
                         "model": self._provider.model,
                         "context_manifest": {
@@ -783,6 +819,22 @@ class TurnRunner:
                     budget_kind=exc.budget_kind,
                 )
             except ModelProviderError as exc:
+                if exc.kind is ModelFailureKind.CONTEXT_OVERFLOW:
+                    if (
+                        request_generation == 1
+                        and self._context_compactor is not None
+                        and not _tool_effect_in_flight(events, turn.id)
+                    ):
+                        forced_compaction_reason = "provider_context_overflow"
+                        continue
+                    return await self._fail(
+                        session,
+                        turn,
+                        "BUDGET_EXHAUSTED",
+                        "provider context overflow persisted after one rebuild",
+                        step_id=step.step_id,
+                        budget_kind=BudgetKind.INPUT_TOKENS,
+                    )
                 return await self._fail(
                     session,
                     turn,
@@ -2109,6 +2161,32 @@ def _unanswered_model_request(
         ),
         None,
     )
+
+
+def _request_generation(event: SessionEvent) -> int:
+    value = event.payload.get("request_generation")
+    return value if isinstance(value, int) and value > 0 else 1
+
+
+def _tool_effect_in_flight(
+    events: tuple[SessionEvent, ...],
+    turn_id: UUID,
+) -> bool:
+    started = {
+        str(event.payload.get("tool_call_id"))
+        for event in events
+        if event.turn_id == turn_id
+        and event.type is EventType.TOOL_STARTED
+        and isinstance(event.payload.get("tool_call_id"), str)
+    }
+    observed = {
+        str(event.payload.get("tool_call_id"))
+        for event in events
+        if event.turn_id == turn_id
+        and event.type is EventType.OBSERVATION_RECORDED
+        and isinstance(event.payload.get("tool_call_id"), str)
+    }
+    return bool(started - observed)
 
 
 def _step_for_iteration(

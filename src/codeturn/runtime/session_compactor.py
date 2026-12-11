@@ -181,9 +181,10 @@ class SessionContextCompactor:
             workspace_generation=ledger.workspace_generation,
             created_at=self._clock(),
         )
-        encoded = summary.render().encode("utf-8")
-        if len(encoded) > self.config.max_summary_chars:
+        rendered = summary.render()
+        if len(rendered) > self.config.max_summary_chars:
             raise ContextSummaryInvalid("summary exceeds configured character limit")
+        encoded = rendered.encode("utf-8")
         artifact = await self._artifacts.put(
             session_id=session.id,
             turn_id=events[-1].turn_id if events else None,

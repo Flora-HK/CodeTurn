@@ -3,10 +3,18 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from codeturn.adapters.model.resilient import ReliableModelProvider, RetryPolicy
+from codeturn.adapters.model.summary import DeterministicContextSummarizer
 from codeturn.application.event_projection import InMemorySessionRepository
 from codeturn.application.session_service import SessionService
-from codeturn.domain.model import ModelRequest, ModelResponse
+from codeturn.domain.model import (
+    ModelRequest,
+    ModelResponse,
+    ProviderCapabilities,
+    TextBlock,
+)
+from codeturn.evaluation.runtime import MemoryArtifactStore
 from codeturn.ports.model_provider import ModelFailureKind, ModelProviderError
+from codeturn.runtime.session_compactor import SessionContextCompactor
 
 NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)
 
@@ -65,6 +73,63 @@ class RejectedProvider:
         )
 
 
+class OverflowProvider:
+    name = "overflow"
+    model = "overflow-v1"
+    capabilities = ProviderCapabilities()
+
+    def __init__(self, outcomes: tuple[str, ...]) -> None:
+        self.outcomes = outcomes
+        self.calls = 0
+
+    async def decide(self, request: ModelRequest) -> ModelResponse:
+        _ = request
+        outcome = self.outcomes[self.calls]
+        self.calls += 1
+        if outcome == "overflow":
+            raise ModelProviderError(ModelFailureKind.CONTEXT_OVERFLOW)
+        return ModelResponse(
+            blocks=(TextBlock(text="done"),),
+            input_tokens=1,
+            output_tokens=1,
+        )
+
+
+async def run_overflow_turn(provider: OverflowProvider):
+    repository = InMemorySessionRepository()
+    artifacts = MemoryArtifactStore()
+    service = SessionService(
+        repository=repository,
+        provider=provider,
+        clock=Clock(),
+        id_factory=ids(),
+        artifact_store=artifacts,
+        context_compactor=SessionContextCompactor(
+            artifacts=artifacts,
+            summarizer=DeterministicContextSummarizer(),
+            clock=Clock(),
+            id_factory=ids(),
+        ),
+        run_scheduled_turns=True,
+    )
+    session = await service.create_session(
+        mode="CHAT",
+        title="Overflow",
+        idempotency_key="create-overflow-chat-0001",
+    )
+    sent = await service.send_message(
+        session.id,
+        content="Continue after context overflow",
+        expected_session_version=session.version,
+        idempotency_key="send-overflow-chat-0001",
+    )
+    await service.wait_for_idle()
+    return (
+        await repository.get_turn(sent.turn.id),
+        await repository.list_events(session.id),
+    )
+
+
 def test_turn_completes_after_retryable_provider_failure() -> None:
     async def scenario() -> None:
         primary = TransientProvider()
@@ -116,6 +181,32 @@ def test_turn_completes_after_retryable_provider_failure() -> None:
         assert metrics.failures_by_kind[ModelFailureKind.SERVER_ERROR] == 1
 
     asyncio.run(scenario())
+
+
+def test_context_overflow_rebuilds_once_then_succeeds() -> None:
+    provider = OverflowProvider(("overflow", "success"))
+
+    turn, events = asyncio.run(run_overflow_turn(provider))
+
+    assert turn is not None
+    assert turn.status.value == "COMPLETED"
+    requested = [
+        event for event in events if event.type.value == "MODEL_REQUESTED"
+    ]
+    assert [event.payload["request_generation"] for event in requested] == [1, 2]
+    assert requested[1].payload["request_reason"] == "REACTIVE_REBUILD"
+    assert provider.calls == 2
+
+
+def test_second_context_overflow_fails_without_loop() -> None:
+    provider = OverflowProvider(("overflow", "overflow"))
+
+    turn, events = asyncio.run(run_overflow_turn(provider))
+
+    assert turn is not None
+    assert provider.calls == 2
+    assert turn.failure_code == "BUDGET_EXHAUSTED"
+    assert any(event.type.value == "TURN_FAILED" for event in events)
 
 
 def test_failed_turn_persists_provider_failure_kind_and_status() -> None:

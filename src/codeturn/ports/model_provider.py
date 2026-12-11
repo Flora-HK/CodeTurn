@@ -12,6 +12,7 @@ class ModelFailureKind(StrEnum):
     INVALID_RESPONSE = "invalid_response"
     AUTHENTICATION = "authentication"
     CLIENT_ERROR = "client_error"
+    CONTEXT_OVERFLOW = "context_overflow"
     FALLBACK_FAILED = "fallback_failed"
     UNKNOWN = "unknown"
 

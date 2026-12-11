@@ -63,6 +63,27 @@ def test_timeout_is_retryable() -> None:
     assert raised.value.fallback_eligible is True
 
 
+def test_context_length_error_is_classified_as_non_retryable_overflow() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        _ = request
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "maximum context length exceeded",
+                    "code": "context_length_exceeded",
+                }
+            },
+        )
+
+    with pytest.raises(ModelProviderError) as raised:
+        asyncio_run(provider(handler).decide(REQUEST))
+
+    assert raised.value.kind is ModelFailureKind.CONTEXT_OVERFLOW
+    assert raised.value.retryable is False
+    assert raised.value.fallback_eligible is False
+
+
 def test_connection_error_is_retryable() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)

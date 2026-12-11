@@ -6,6 +6,7 @@ from uuid import UUID
 
 import pytest
 
+from codeturn.adapters.model.summary import DeterministicContextSummarizer
 from codeturn.domain.context import SemanticContextSummary, SemanticNote
 from codeturn.domain.enums import ArtifactKind, EventType, TestStatus, ToolCallStatus
 from codeturn.domain.event import SessionEvent
@@ -520,6 +521,60 @@ def test_summary_v3_keeps_constraint_after_forty_messages() -> None:
         )
         assert summarizer.sequences[0] == 1
         assert summarizer.sequences[-1] == 61
+
+    asyncio.run(scenario())
+
+
+def test_default_summary_budget_handles_long_non_ascii_goal() -> None:
+    async def scenario() -> None:
+        session = create_chat_session(
+            session_id=SESSION_ID,
+            title="Long unicode goal",
+            created_at=NOW,
+        )
+        events = (
+            SessionEvent(
+                event_id=UUID(int=72_001),
+                session_id=SESSION_ID,
+                turn_id=TURN_ID,
+                sequence=1,
+                type=EventType.USER_MESSAGE_RECORDED,
+                created_at=NOW,
+                payload={
+                    "content": (
+                        "必须保留中文目标。"
+                        + ("分析失败测试。" * 6_500)
+                    )
+                },
+            ),
+        )
+        compactor = SessionContextCompactor(
+            artifacts=ArtifactMemory(),  # pyright: ignore[reportArgumentType]
+            summarizer=DeterministicContextSummarizer(),
+            clock=lambda: NOW,
+            id_factory=lambda: UUID(int=72_100),
+        )
+
+        summary = await compactor.compact(session, events, ())
+
+        assert summary.session_goal.text
+        assert summary.current_objective.text
+        assert len(summary.session_goal.text) <= 8000
+        assert len(summary.current_objective.text) <= 2000
+        assembly = ContextAssembler().build(
+            session,
+            events,
+            (),
+            turn_id=TURN_ID,
+            capabilities=ProviderCapabilities(
+                context_window_tokens=64_000,
+                max_output_tokens=6_000,
+                safety_margin_tokens=2_000,
+            ),
+            max_output_tokens=6_000,
+            summary=summary,
+        )
+        assert assembly.manifest.estimated_request_tokens <= 56_000
 
     asyncio.run(scenario())
 

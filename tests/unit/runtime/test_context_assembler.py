@@ -201,6 +201,39 @@ def test_assembler_fails_when_pinned_request_cannot_fit() -> None:
         )
 
 
+def test_assembler_expands_target_up_to_usable_window_for_pinned_request() -> None:
+    session = create_chat_session(
+        session_id=SESSION_ID,
+        title="Large pinned request",
+        created_at=NOW,
+    )
+    request_content = "x" * 60_000
+    events_with_large_request = (
+        event(
+            1,
+            EventType.USER_MESSAGE_RECORDED,
+            payload={"content": request_content},
+        ),
+    )
+    capabilities = ProviderCapabilities(
+        context_window_tokens=20_000,
+        max_output_tokens=1_000,
+        safety_margin_tokens=1_000,
+    )
+
+    assembly = ContextAssembler().build(
+        session,
+        events_with_large_request,
+        (),
+        turn_id=TURN_ID,
+        capabilities=capabilities,
+        max_output_tokens=1_000,
+    )
+
+    assert assembly.request.messages[-1].content == request_content
+    assert assembly.manifest.estimated_request_tokens <= capabilities.usable_context_tokens
+
+
 def test_assembler_manifest_hash_is_stable_for_same_events() -> None:
     session = create_chat_session(
         session_id=SESSION_ID,
