@@ -109,6 +109,17 @@ Workspace 和租约，不依赖进程内任务对象。
 - Docker Sandbox 默认无网络、非 root、只读根文件系统，并限制 CPU、内存、PID、文件大小、
   打开文件数和墙钟时间。
 
+本机开发默认布局：
+
+```text
+E:\Projects                         # Allowed Workspace Root
+E:\Projects\codeturn-testbed        # 固定测试来源仓库
+E:\Projects\codeturn-artifacts\dev  # 开发 Workspace / Artifact
+E:\Projects\codeturn-artifacts\e2e  # E2E Workspace / Artifact
+```
+
+Workspace Root 与 Artifact Root 必须分开；两者都不能被当作 Source Repository 写回。
+
 安全细节见 [安全和工具](security-and-tools.md)。
 
 ## Repository RAG

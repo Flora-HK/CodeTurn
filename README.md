@@ -211,6 +211,33 @@ Repository RAG：
 
 日志和受管进程状态位于 `.run/`。`stop` 不删除 PostgreSQL 数据卷。
 
+## 日常测试目标
+
+日常测试 CodeTurn 时优先选择专用仓库：
+
+```text
+E:\Projects\codeturn-testbed
+```
+
+它是不含业务数据和凭证的最小 Git 仓库，覆盖 README、文档、Python `src` 包和确定性单元
+测试。仓库配置了 `pythonpath = ["src"]`，Session 可直接使用：
+
+```text
+python -m pytest -q
+```
+
+开发与 E2E 存储固定分层：
+
+```text
+E:\Projects\codeturn-artifacts\dev\workspaces
+E:\Projects\codeturn-artifacts\dev\artifacts
+E:\Projects\codeturn-artifacts\e2e\workspaces
+E:\Projects\codeturn-artifacts\e2e\artifacts
+```
+
+`codeturn-testbed` 是来源仓库；CodeTurn 会从它创建 Session Workspace Snapshot，不直接修改
+来源仓库。
+
 ## 手工开发
 
 ```powershell

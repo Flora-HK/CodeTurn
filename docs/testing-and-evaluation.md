@@ -31,6 +31,9 @@ git diff --check
 
 日常开发只运行受影响测试。完整 Integration、E2E 和 Evaluation 在里程碑运行。
 
+手工验证 CodeTurn 时选择 `E:\Projects\codeturn-testbed`，测试命令为
+`python -m pytest -q`。该仓库保持确定性、无网络、无外部服务，不与开发快照或 E2E 快照混用。
+
 ## Test-First 范围
 
 优先测试：

@@ -59,6 +59,11 @@ CREATING → READY → UNAVAILABLE / DESTROYED / FAILED
 - `allowed_paths` 非空时只能操作指定子树。
 - Artifact 根目录必须位于 Workspace 根目录外。
 
+日常测试使用独立的 `E:\Projects\codeturn-testbed` 来源仓库。开发 Session Snapshot 写入
+`E:\Projects\codeturn-artifacts\dev\workspaces`，Artifact 写入
+`E:\Projects\codeturn-artifacts\dev\artifacts`；E2E 使用独立 `e2e` 子树。来源仓库、开发快照、
+E2E 快照和 Artifact 不应混用。
+
 ## Sandbox
 
 默认限制：
