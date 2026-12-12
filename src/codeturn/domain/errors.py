@@ -68,6 +68,10 @@ class WorkspaceEscape(DomainError):
     code = ErrorCode.WORKSPACE_ESCAPE
 
 
+class PatchInvalid(DomainError):
+    code = ErrorCode.TOOL_ARGUMENT_INVALID
+
+
 class WorkspaceUnavailable(DomainError):
     code = ErrorCode.WORKSPACE_UNAVAILABLE
 

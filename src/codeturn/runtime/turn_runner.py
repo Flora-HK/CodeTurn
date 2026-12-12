@@ -30,7 +30,10 @@ from codeturn.domain.event import SessionEvent
 from codeturn.domain.message import AssistantMessage, Message
 from codeturn.domain.model import ModelResponse, ProviderCapabilities
 from codeturn.domain.model_protocol import normalize_model_response
-from codeturn.domain.progress import assess_evidence_progress
+from codeturn.domain.progress import (
+    assess_evidence_progress,
+    post_test_read_only_streak,
+)
 from codeturn.domain.session import AgentSession
 from codeturn.domain.tooling import (
     Observation,
@@ -1013,6 +1016,26 @@ class TurnRunner:
                         "latest_novelty": (
                             updated_progress.latest_novelty.model_dump(mode="json")
                         ),
+                    },
+                    step_id=step.step_id,
+                )
+            elif post_test_read_only_streak(
+                updated_events,
+                turn_id=turn.id,
+                limit=turn.budget.no_progress_limit,
+            ) and not any(
+                event.type is EventType.PROGRESS_GATE_TRIGGERED
+                and event.turn_id == turn.id
+                for event in updated_events
+            ):
+                turn = await self._record(
+                    session,
+                    turn,
+                    EventType.PROGRESS_GATE_TRIGGERED,
+                    {
+                        "reason": "tests_passed_read_only_streak",
+                        "no_novelty_streak": updated_progress.no_novelty_streak,
+                        "step_id": str(step.step_id),
                     },
                     step_id=step.step_id,
                 )

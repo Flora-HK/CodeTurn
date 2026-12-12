@@ -541,3 +541,103 @@ def test_cancel_waiting_turn_is_terminal() -> None:
         assert cancelled.pending_approval is None
 
     asyncio.run(scenario())
+
+
+def test_duplicate_approval_requests_do_not_replay_stale_tool() -> None:
+    async def scenario() -> None:
+        calls: list[str] = []
+
+        async def patch_handler(arguments: DomainModel, scope: ToolExecutionScope):
+            _ = arguments, scope
+            calls.append("apply_patch")
+            return ApplyPatchResult(
+                summary="patch applied",
+                changed_paths=("value.py",),
+                patch_sha256="c" * 64,
+                bytes_applied=80,
+                made_progress=True,
+            )
+
+        patch = (
+            "diff --git a/value.py b/value.py\n"
+            "--- a/value.py\n"
+            "+++ b/value.py\n"
+            "@@ -1 +1 @@\n"
+            "-VALUE = 1\n"
+            "+VALUE = 2\n"
+        )
+        provider = ScriptedModelProvider(
+            (
+                call_tool("apply_patch", {"unified_diff": patch}),
+                respond("Patch applied."),
+            )
+        )
+        service = SessionService(
+            repository=InMemorySessionRepository(),
+            provider=provider,
+            clock=Clock(),
+            id_factory=ids(),
+            workspace_runtime=FakeWorkspaceRuntime(),
+            tool_runtime=ToolRuntime(handlers={"apply_patch": patch_handler}),
+            artifact_store=MemoryArtifactStore(),
+            run_scheduled_turns=True,
+        )
+        session = await service.create_session(
+            mode="PROJECT",
+            title="Duplicate approval",
+            repository_ref="local:demo",
+            test_command=("python", "-m", "pytest", "-q"),
+            idempotency_key="create-duplicate-approval-0001",
+        )
+        sent = await service.send_message(
+            session.id,
+            content="Patch once",
+            expected_session_version=session.version,
+            idempotency_key="send-duplicate-approval-0001",
+        )
+        waiting = await wait_for_status(service, sent.turn.id, TurnStatus.WAITING_APPROVAL)
+        assert waiting.pending_approval is not None
+        approval_id = waiting.pending_approval.approval_id
+
+        await asyncio.gather(
+            service.decide_approval(
+                session.id,
+                waiting.id,
+                approval_id,
+                decision=ApprovalDecision.APPROVE,
+                expected_turn_version=waiting.version,
+                reason="approve once",
+                idempotency_key="approve-duplicate-0001",
+            ),
+            service.decide_approval(
+                session.id,
+                waiting.id,
+                approval_id,
+                decision=ApprovalDecision.APPROVE,
+                expected_turn_version=waiting.version,
+                reason="approve twice",
+                idempotency_key="approve-duplicate-0002",
+            ),
+            return_exceptions=True,
+        )
+        await wait_for_status(service, sent.turn.id, TurnStatus.COMPLETED)
+
+        events = await service.list_events(session.id)
+        tool_call_id = str(waiting.pending_approval.tool_call_id)
+        granted = [
+            event
+            for event in events
+            if event.type.value == "APPROVAL_GRANTED"
+            and event.payload.get("tool_call_id") == tool_call_id
+        ]
+        started = [
+            event
+            for event in events
+            if event.type.value == "TOOL_STARTED"
+            and event.payload.get("tool_name") == "apply_patch"
+        ]
+        assert calls == ["apply_patch"]
+        assert len(granted) == 1
+        assert len(started) == 1
+
+    asyncio.run(scenario())

@@ -64,6 +64,9 @@ git diff --check: passed
 - Event sequence、投影和重放。
 - Provider 原生 `tools/tool_calls/tool_call_id` Wire Contract。
 - 一个模型响应中的多个 Tool Call 和同批审批恢复。
+- 同一审批的并发/重复点击只执行一次，旧 approval 不会被重新排队。
+- 损坏 Unified Diff 返回 `TOOL_ARGUMENT_INVALID`，不会伪装成路径越界。
+- `run_tests` 成功后的连续只读验证会触发收尾 Gate，防止耗尽 Tool Call 预算。
 - Tool Use/Result 在上下文、压缩和恢复中的配对完整性。
 - Checkpoint、租约、取消、幂等和恢复。
 - Context Compaction 信息保留和预算。

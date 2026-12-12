@@ -15,7 +15,11 @@ from codeturn.domain.model import ModelRequest, ModelResponse
 from codeturn.domain.tooling import ToolExecutionScope
 from codeturn.domain.workspace import WorkspaceRef
 from codeturn.runtime.tools.registry import DEFAULT_TOOL_DEFINITIONS, ToolRuntime
-from codeturn.runtime.tools.schemas import ApplyPatchResult, ReadFileResult
+from codeturn.runtime.tools.schemas import (
+    ApplyPatchResult,
+    ReadFileResult,
+    RunTestsResult,
+)
 
 NOW = datetime(2026, 12, 5, 10, tzinfo=UTC)
 
@@ -131,10 +135,24 @@ async def patch_handler(arguments: DomainModel, scope: ToolExecutionScope):
     )
 
 
+async def run_tests_handler(arguments: DomainModel, scope: ToolExecutionScope):
+    _ = arguments, scope
+    return RunTestsResult(
+        summary="tests passed",
+        command=("python", "-m", "pytest", "-q"),
+        exit_code=0,
+        timed_out=False,
+        tests_passed=1,
+        tests_failed=0,
+        made_progress=True,
+    )
+
+
 def service_for(
     provider,
     *,
     allow_patch: bool = False,
+    allow_tests: bool = False,
     read_tool=None,
 ) -> SessionService:
     definitions = DEFAULT_TOOL_DEFINITIONS
@@ -142,6 +160,13 @@ def service_for(
         definitions = tuple(
             replace(definition, decision=PolicyDecision.ALLOW)
             if definition.name == "apply_patch"
+            else definition
+            for definition in definitions
+        )
+    if allow_tests:
+        definitions = tuple(
+            replace(definition, decision=PolicyDecision.ALLOW)
+            if definition.name == "run_tests"
             else definition
             for definition in definitions
         )
@@ -155,6 +180,7 @@ def service_for(
             handlers={
                 "read_file": read_tool or read_handler,
                 "apply_patch": patch_handler,
+                "run_tests": run_tests_handler,
             },
             definitions=definitions,
         ),
@@ -359,6 +385,44 @@ def test_read_after_successful_write_is_not_no_progress() -> None:
         turn = await service.get_turn(turn_id)
 
         assert turn.status is TurnStatus.COMPLETED
+
+    asyncio.run(scenario())
+
+
+def test_tests_pass_then_repeated_reads_close_tool_access() -> None:
+    async def scenario() -> None:
+        provider = ScriptedModelProvider(
+            (
+                call_tool(
+                    "apply_patch",
+                    {"unified_diff": "--- a/example.py\n+++ b/example.py\n"},
+                ),
+                call_tool("run_tests", {}),
+                call_tool("read_file", {"path": "example.py"}),
+                call_tool("read_file", {"path": "other.py"}),
+                respond("implementation and tests are complete"),
+            )
+        )
+        service = service_for(
+            provider,
+            allow_patch=True,
+            allow_tests=True,
+        )
+        service, session, turn_id = await run_turn(
+            service,
+            TurnBudget(max_steps=8, no_progress_limit=2),
+        )
+        turn = await service.get_turn(turn_id)
+        events = await service.list_events(session.id)
+
+        assert turn.status is TurnStatus.COMPLETED
+        gate = next(
+            event
+            for event in events
+            if event.type.value == "PROGRESS_GATE_TRIGGERED"
+        )
+        assert gate.payload["reason"] == "tests_passed_read_only_streak"
+        assert provider.requests[-1].tools == ()
 
     asyncio.run(scenario())
 

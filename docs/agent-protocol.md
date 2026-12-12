@@ -153,6 +153,12 @@ ToolCallBlock
 ```
 
 批准后复用原 `tool_call_id`、Provider Call ID、参数和参数摘要。拒绝不执行 Tool。
+审批决策在服务端按 Session 加锁并保持 in-flight 标记；同一 approval 的重复批准不会再次
+排队执行，冲突决策返回版本冲突。前端在决策请求返回后立即锁定按钮，直到审批 ID 被新的
+审批替换或请求失败，避免旧审批被第二次点击重放。
+
+`apply_patch` 的 `git apply --check` 失败按 `TOOL_ARGUMENT_INVALID` 处理，不冒充路径越界；
+只有真实路径守卫失败才返回 `WORKSPACE_ESCAPE`。
 
 ### Tool Result Projection
 
@@ -208,6 +214,10 @@ Artifact、不重复计 Tool 完成或 Evidence Novelty，但仍生成合法 Too
 `no_progress_limit` 个 Step 没有 Novelty 时记录一次 `PROGRESS_GATE_TRIGGERED`，下一轮移除
 Tool Schema 并注入强制回答指令。模型直接回答时可以完成；继续请求 Tool 时以
 `NO_PROGRESS` 失败，不伪造完成。
+
+若 `run_tests` 已成功且之后连续出现只读 Tool Step，Runtime 会在 `no_progress_limit` 阈值
+内触发 `PROGRESS_GATE_TRIGGERED`，关闭下一轮 Tool Schema，要求模型基于已有测试证据收尾。
+新的写入或测试会重置该只读循环。
 
 默认 Turn 上限为 24 Step、32 Tool Call、250,000 累计输入 Token、16,000 单次输出
 Token、20 分钟和 0.50 USD。`max_input_tokens` 作为累计输入预算的兼容序列化别名保留。

@@ -8,7 +8,7 @@ from codeturn.adapters.workspace.handles import WorkspaceHandleStore
 from codeturn.adapters.workspace.paths import WorkspacePathGuard
 from codeturn.domain.base import DomainModel
 from codeturn.domain.enums import ArtifactKind
-from codeturn.domain.errors import WorkspaceEscape
+from codeturn.domain.errors import PatchInvalid, WorkspaceEscape, WorkspaceUnavailable
 from codeturn.domain.tooling import ToolExecutionScope
 from codeturn.ports.artifact_store import ArtifactStore
 from codeturn.runtime.tools.schemas import (
@@ -112,7 +112,7 @@ class WorkspaceGitHandlers:
                 ),
             )
             if check_code != 0:
-                raise WorkspaceEscape("patch does not apply")
+                raise PatchInvalid("patch does not apply")
             apply_code, _, _ = await _run_git(
                 handle.repo_root,
                 (
@@ -123,7 +123,7 @@ class WorkspaceGitHandlers:
                 ),
             )
             if apply_code != 0:
-                raise WorkspaceEscape("patch could not be applied")
+                raise WorkspaceUnavailable("patch could not be applied")
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)

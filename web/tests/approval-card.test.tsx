@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { TurnResponse } from '../src/api/types'
 import { ApprovalCard } from '../src/features/sessions/ApprovalCard'
+
+afterEach(cleanup)
 
 const turn: TurnResponse = {
   id: '20000000-0000-4000-8000-000000000001',
@@ -62,8 +64,34 @@ describe('ApprovalCard', () => {
     expect(screen.getByText(/"patch_bytes": 120/)).toBeVisible()
     await user.click(screen.getByRole('button', { name: '批准并执行' }))
     expect(onDecision).toHaveBeenCalledWith('APPROVE')
+    expect(screen.getByRole('button', { name: '拒绝' })).toBeDisabled()
+  })
 
-    await user.click(screen.getByRole('button', { name: '拒绝' }))
-    expect(onDecision).toHaveBeenCalledWith('DENY')
+  it('locks a decision until a different approval request appears', async () => {
+    const onDecision = vi.fn()
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <ApprovalCard turn={turn} busy={false} onDecision={onDecision} />,
+    )
+
+    const approve = screen.getByRole('button', { name: '批准并执行' })
+    await user.click(approve)
+
+    expect(approve).toBeDisabled()
+    await user.click(approve)
+    expect(onDecision).toHaveBeenCalledTimes(1)
+
+    const nextTurn: TurnResponse = {
+      ...turn,
+      version: turn.version + 1,
+      pending_approval: {
+        ...turn.pending_approval!,
+        approval_id: '40000000-0000-4000-8000-000000000002',
+        tool_call_id: '50000000-0000-4000-8000-000000000002',
+      },
+    }
+    rerender(<ApprovalCard turn={nextTurn} busy={false} onDecision={onDecision} />)
+
+    expect(screen.getByRole('button', { name: '批准并执行' })).toBeEnabled()
   })
 })

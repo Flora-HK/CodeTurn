@@ -10,7 +10,7 @@ from codeturn.adapters.tools.git import WorkspaceGitHandlers
 from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
 from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.enums import WorkspaceState
-from codeturn.domain.errors import WorkspaceEscape
+from codeturn.domain.errors import DomainError, ErrorCode, WorkspaceEscape
 from codeturn.domain.tooling import ToolExecutionScope
 from codeturn.domain.workspace import WorkspaceSpec
 from codeturn.runtime.tools.schemas import ApplyPatchArguments
@@ -173,5 +173,51 @@ def test_apply_patch_rejects_path_escape(tmp_path: Path) -> None:
                 ApplyPatchArguments(unified_diff=patch),
                 scope,
             )
+
+    asyncio.run(scenario())
+
+
+def test_apply_patch_classifies_corrupt_diff_as_argument_invalid(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> None:
+        sources = tmp_path / "sources"
+        sources.mkdir()
+        source = sources / "demo"
+        commit = make_repo(source)
+        runtime = LocalWorkspaceRuntime(
+            allowed_root=sources,
+            workspace_root=tmp_path / "workspaces",
+            clock=lambda: NOW,
+            id_factory=ids(),
+        )
+        workspace = await runtime.create(
+            WorkspaceSpec(repository_ref="local:demo", base_commit=commit)
+        )
+        handler = WorkspaceGitHandlers(
+            handles=runtime.handles,
+            artifacts=ArtifactStub(),  # pyright: ignore[reportArgumentType]
+        )
+        scope = ToolExecutionScope(
+            session_id=UUID(int=88_002),
+            turn_id=UUID(int=88_003),
+            tool_call_id=UUID(int=88_004),
+            workspace_ref=workspace,
+        )
+        patch = (
+            "--- /dev/null\n"
+            "+++ b/explanation.py\n"
+            "@@ -0,0 +1,3 @@\n"
+            "+def explain() -> str:\n"
+            "+    return \"ok\"\n"
+        )
+
+        with pytest.raises(DomainError) as raised:
+            await handler.apply_patch(
+                ApplyPatchArguments(unified_diff=patch),
+                scope,
+            )
+
+        assert raised.value.code is ErrorCode.TOOL_ARGUMENT_INVALID
 
     asyncio.run(scenario())

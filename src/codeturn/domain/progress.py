@@ -265,6 +265,87 @@ def assess_evidence_progress(
     )
 
 
+def post_test_read_only_streak(
+    events: Sequence[SessionEvent],
+    *,
+    turn_id: UUID,
+    limit: int,
+) -> bool:
+    """Detect a verification loop after a successful test run."""
+    ordered = tuple(
+        event
+        for event in sorted(events, key=lambda item: item.sequence)
+        if event.turn_id == turn_id
+    )
+    tools_by_step: dict[UUID, list[tuple[str, str | None]]] = {}
+    step_order: list[UUID] = []
+    tool_step: dict[str, UUID] = {}
+    for event in ordered:
+        if event.step_id is None:
+            continue
+        tool_call_id = event.payload.get("tool_call_id")
+        if event.type is EventType.POLICY_DECIDED and isinstance(tool_call_id, str):
+            tool_name = event.payload.get("tool_name")
+            risk = event.payload.get("tool_risk")
+            if isinstance(tool_name, str):
+                if event.step_id not in tools_by_step:
+                    step_order.append(event.step_id)
+                tools_by_step.setdefault(event.step_id, []).append(
+                    (tool_name, risk if isinstance(risk, str) else None)
+                )
+                tool_step[tool_call_id] = event.step_id
+
+    successful_tests: set[UUID] = set()
+    for event in ordered:
+        if event.type is not EventType.OBSERVATION_RECORDED:
+            continue
+        tool_call_id = event.payload.get("tool_call_id")
+        if not isinstance(tool_call_id, str):
+            continue
+        observation_value = event.payload.get("observation")
+        if not isinstance(observation_value, dict):
+            continue
+        observation = cast(dict[str, object], observation_value)
+        data = observation.get("structured_data")
+        if not isinstance(data, dict):
+            continue
+        structured_data = cast(dict[str, object], data)
+        step_id = tool_step.get(tool_call_id)
+        if (
+            step_id is not None
+            and observation.get("status") == ToolCallStatus.SUCCEEDED.value
+            and structured_data.get("exit_code") == 0
+            and structured_data.get("tests_failed") == 0
+        ):
+            successful_tests.add(step_id)
+
+    after_success = False
+    streak = 0
+    for step_id in step_order:
+        tools = tools_by_step[step_id]
+        names = {name for name, _ in tools}
+        risks = {risk for _, risk in tools}
+        if step_id in successful_tests:
+            after_success = True
+            streak = 0
+            continue
+        if "run_tests" in names:
+            after_success = False
+            streak = 0
+            continue
+        if ToolRisk.WRITE.value in risks:
+            after_success = False
+            streak = 0
+            continue
+        if after_success and names and risks <= {ToolRisk.READ.value}:
+            streak += 1
+            if streak >= limit:
+                return True
+        else:
+            streak = 0
+    return False
+
+
 def _observation_data(
     event: SessionEvent,
 ) -> dict[str, object]:

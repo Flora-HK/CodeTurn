@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Check, FileWarning, ShieldAlert, X } from 'lucide-react'
 
 import type { TurnResponse } from '../../api/types'
@@ -5,14 +6,23 @@ import type { TurnResponse } from '../../api/types'
 export function ApprovalCard({
   turn,
   busy,
+  decisionFailed = false,
   onDecision,
 }: {
   turn: TurnResponse
   busy: boolean
+  decisionFailed?: boolean
   onDecision: (decision: 'APPROVE' | 'DENY') => void
 }) {
   const pending = turn.pending_approval
+  const [submittedApprovalId, setSubmittedApprovalId] = useState<string | null>(
+    null,
+  )
+
   if (!pending) return null
+  const decisionLocked =
+    busy ||
+    (submittedApprovalId === pending.approval_id && !decisionFailed)
   const preview = pending.arguments_preview
   const patchBytes =
     typeof preview.patch_bytes === 'number' ? preview.patch_bytes : null
@@ -73,8 +83,11 @@ export function ApprovalCard({
             <button
               type="button"
               className="ui-button ui-button-small"
-              disabled={busy}
-              onClick={() => onDecision('APPROVE')}
+              disabled={decisionLocked}
+              onClick={() => {
+                setSubmittedApprovalId(pending.approval_id)
+                onDecision('APPROVE')
+              }}
             >
               <Check className="size-4" aria-hidden="true" />
               批准并执行
@@ -82,8 +95,11 @@ export function ApprovalCard({
             <button
               type="button"
               className="ui-button-secondary ui-button-small"
-              disabled={busy}
-              onClick={() => onDecision('DENY')}
+              disabled={decisionLocked}
+              onClick={() => {
+                setSubmittedApprovalId(pending.approval_id)
+                onDecision('DENY')
+              }}
             >
               <X className="size-4" aria-hidden="true" />
               拒绝

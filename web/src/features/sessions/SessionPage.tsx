@@ -12,7 +12,10 @@ import {
   sendSessionMessage,
   setSessionArchived,
 } from '../../api/client'
-import { ACTIVE_TURN_STATUSES } from '../../api/types'
+import {
+  ACTIVE_TURN_STATUSES,
+  type SessionDetailResponse,
+} from '../../api/types'
 import { ErrorState, LoadingState } from '../../components/AsyncState'
 import { ChatStream } from './ChatStream'
 import { ApprovalCard } from './ApprovalCard'
@@ -83,9 +86,32 @@ export function SessionPage() {
       })
     },
     onSuccess: async () => {
+      const pending = sessionQuery.data?.latest_turn?.pending_approval
+      if (pending) {
+        queryClient.setQueryData<SessionDetailResponse>(
+          ['session', sessionId],
+          (current) => {
+            if (
+              !current?.latest_turn ||
+              current.latest_turn.pending_approval?.approval_id !==
+                pending.approval_id
+            ) {
+              return current
+            }
+            return {
+              ...current,
+              latest_turn: {
+                ...current.latest_turn,
+                status: 'RUNNING',
+                pending_approval: null,
+              },
+            }
+          },
+        )
+      }
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['session', sessionId] }),
         queryClient.invalidateQueries({ queryKey: ['session-events', sessionId] }),
+        queryClient.invalidateQueries({ queryKey: ['sessions'] }),
       ])
     },
   })
@@ -180,6 +206,7 @@ export function SessionPage() {
               <ApprovalCard
                 turn={session.latest_turn}
                 busy={approvalMutation.isPending}
+                decisionFailed={approvalMutation.isError}
                 onDecision={(decision) => approvalMutation.mutate(decision)}
               />
             </div>

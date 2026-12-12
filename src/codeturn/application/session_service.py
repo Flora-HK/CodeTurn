@@ -112,9 +112,14 @@ class SessionService:
             context_compactor=context_compactor,
         )
         self._scheduled: dict[UUID, asyncio.Task[None]] = {}
+        self._approval_decision_lock = asyncio.Lock()
         self._pending_approval_executions: dict[
             UUID,
             tuple[AgentSession, AgentTurn, ApprovalDecision, str],
+        ] = {}
+        self._approval_inflight: dict[
+            UUID,
+            tuple[UUID, UUID, ApprovalDecision],
         ] = {}
         self._idempotent: dict[str, tuple[str, object]] = {}
         self._cancel_requested: set[UUID] = set()
@@ -546,25 +551,37 @@ class SessionService:
         cached = self._replay("DECIDE_APPROVAL", idempotency_key, request_hash)
         if isinstance(cached, AgentTurn):
             return await self.get_turn(cached.id)
-        session = await self.get_session(session_id)
-        turn = await self.get_turn(turn_id)
-        if turn.version != expected_turn_version:
-            raise VersionConflict("turn version conflict")
-        if (
-            turn.status is not TurnStatus.WAITING_APPROVAL
-            or turn.pending_approval is None
-            or turn.pending_approval.approval_id != approval_id
-        ):
-            raise VersionConflict("approval request is not pending")
-        self._remember("DECIDE_APPROVAL", idempotency_key, request_hash, turn)
-        self._pending_approval_executions[session_id] = (
-            session,
-            turn,
-            decision,
-            reason,
-        )
-        self._schedule_approval(session_id)
-        return turn
+        async with self._approval_decision_lock:
+            session = await self.get_session(session_id)
+            turn = await self.get_turn(turn_id)
+            inflight = self._approval_inflight.get(session_id)
+            if inflight is not None:
+                inflight_turn_id, inflight_approval_id, inflight_decision = inflight
+                if (
+                    inflight_turn_id == turn_id
+                    and inflight_approval_id == approval_id
+                ):
+                    if inflight_decision is not decision:
+                        raise VersionConflict("approval decision is already in progress")
+                    return turn
+            if turn.version != expected_turn_version:
+                raise VersionConflict("turn version conflict")
+            if (
+                turn.status is not TurnStatus.WAITING_APPROVAL
+                or turn.pending_approval is None
+                or turn.pending_approval.approval_id != approval_id
+            ):
+                raise VersionConflict("approval request is not pending")
+            self._remember("DECIDE_APPROVAL", idempotency_key, request_hash, turn)
+            self._pending_approval_executions[session_id] = (
+                session,
+                turn,
+                decision,
+                reason,
+            )
+            self._approval_inflight[session_id] = (turn_id, approval_id, decision)
+            self._schedule_approval(session_id)
+            return turn
 
     async def cancel_turn(
         self,
@@ -952,6 +969,20 @@ class SessionService:
         decision: ApprovalDecision,
         reason: str,
     ) -> None:
+        pending = turn.pending_approval
+        if pending is None:
+            self._approval_inflight.pop(session.id, None)
+            return
+        current_turn = await self._repository.get_turn(turn.id)
+        if (
+            current_turn is None
+            or current_turn.status is not TurnStatus.WAITING_APPROVAL
+            or current_turn.pending_approval is None
+            or current_turn.pending_approval.approval_id != pending.approval_id
+        ):
+            self._approval_inflight.pop(session.id, None)
+            self._scheduled.pop(session.id, None)
+            return
         lease = await self._acquire_lease(turn.id)
         if self._lease_store is not None and lease is None:
             self._scheduled.pop(session.id, None)
@@ -989,6 +1020,13 @@ class SessionService:
         finally:
             self._cancel_events.pop(turn.id, None)
             await self._release_lease(lease, heartbeat)
+            inflight = self._approval_inflight.get(session.id)
+            if (
+                inflight is not None
+                and inflight[0] == turn.id
+                and inflight[1] == pending.approval_id
+            ):
+                self._approval_inflight.pop(session.id, None)
             self._scheduled.pop(session.id, None)
             self._schedule_approval(session.id)
             turns = await self._repository.list_turns(session.id)
