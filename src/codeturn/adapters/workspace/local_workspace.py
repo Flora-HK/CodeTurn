@@ -12,6 +12,7 @@ from codeturn.adapters.workspace.handles import (
 )
 from codeturn.adapters.workspace.snapshot import (
     clone_snapshot,
+    commit_is_ancestor,
     commit_workspace,
     initialize_empty_snapshot,
     snapshot_commit,
@@ -75,6 +76,8 @@ class LocalWorkspaceRuntime:
                 workspace_id=workspace_id,
                 state=WorkspaceState.READY,
                 base_commit=commit,
+                head_commit=commit,
+                generation=0,
                 created_at=self._clock(),
             )
         except Exception as exc:
@@ -94,8 +97,19 @@ class LocalWorkspaceRuntime:
             commit = await asyncio.to_thread(snapshot_commit, repo_root)
         except WorkspaceUnavailable:
             return workspace.model_copy(update={"state": WorkspaceState.UNAVAILABLE})
-        if commit != workspace.base_commit:
+        if (
+            workspace.head_commit is not None
+            and commit != workspace.head_commit
+        ) or not await asyncio.to_thread(
+            commit_is_ancestor,
+            repo_root,
+            workspace.base_commit,
+            commit,
+        ):
             return workspace.model_copy(update={"state": WorkspaceState.UNAVAILABLE})
+        generation = workspace.generation
+        if workspace.head_commit is None and commit != workspace.base_commit:
+            generation = max(generation, 1)
         self._handles.add(
             WorkspaceHandle(
                 workspace_id=workspace.workspace_id,
@@ -103,7 +117,13 @@ class LocalWorkspaceRuntime:
                 temp_root=temp_root,
             )
         )
-        return workspace.model_copy(update={"state": WorkspaceState.READY})
+        return workspace.model_copy(
+            update={
+                "state": WorkspaceState.READY,
+                "head_commit": commit,
+                "generation": generation,
+            }
+        )
 
     async def destroy(self, workspace: WorkspaceRef) -> None:
         handle = self._handles.get(workspace.workspace_id)

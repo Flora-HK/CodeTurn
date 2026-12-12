@@ -206,6 +206,12 @@ list/glob 归一化 path/pattern/hidden policy，test 归一化 target set。`ma
 `max_entries` 和 `limit` 默认不进入 Intent；只有上次结果截断且请求扩大范围时才重新执行。
 Workspace generation 改变后，旧读取证据失效。
 
+Session Workspace 的 `base_commit` 是来源仓库基线，`head_commit` 是隔离仓库当前 HEAD，
+`generation` 随成功的 Workspace Commit 单调递增。续跑时 Runtime 必须确认隔离仓库 HEAD
+与记录的 `head_commit` 一致，并确认 `base_commit` 是其祖先；旧记录没有 `head_commit` 时
+只允许一次可审计迁移。Attach 失败必须形成 `WORKSPACE_UNAVAILABLE` 终态，不允许排队 Turn
+因后台任务异常永久停留。
+
 重复 Intent 在 Handler 和 `TOOL_STARTED` 之前返回 `DUPLICATE_REUSED`，携带
 `existing_evidence_id`、Intent key、关键事实和原 Artifact 引用；不执行 Handler、不生成重复
 Artifact、不重复计 Tool 完成或 Evidence Novelty，但仍生成合法 Tool Result。

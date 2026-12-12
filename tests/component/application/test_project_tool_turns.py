@@ -1,6 +1,7 @@
 import asyncio
 import json
 import subprocess
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -13,9 +14,9 @@ from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
 from codeturn.application.event_projection import InMemorySessionRepository
 from codeturn.application.session_service import SessionService
 from codeturn.domain.artifacts import ArtifactRef
-from codeturn.domain.enums import ArtifactKind
+from codeturn.domain.enums import ArtifactKind, PolicyDecision
 from codeturn.domain.model import ModelResponse, TextBlock, ToolCallBlock
-from codeturn.runtime.tools.registry import ToolRuntime
+from codeturn.runtime.tools.registry import DEFAULT_TOOL_DEFINITIONS, ToolRuntime
 
 NOW = datetime(2026, 11, 29, 12, tzinfo=UTC)
 
@@ -244,6 +245,102 @@ def test_project_turn_uses_read_only_tools_and_reuses_evidence(
             message.role.value == "tool" and "search_code" in message.content
             for message in second_request.messages
         )
+
+    asyncio.run(scenario())
+
+
+def test_project_write_turn_can_be_followed_by_second_turn(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        sources = tmp_path / "sources"
+        sources.mkdir()
+        make_repo(sources)
+        clock = Clock()
+        workspace_runtime = LocalWorkspaceRuntime(
+            allowed_root=sources,
+            workspace_root=tmp_path / "workspaces",
+            clock=clock,
+            id_factory=ids(),
+        )
+        artifacts = MemoryArtifactStore()
+        definitions = tuple(
+            replace(definition, decision=PolicyDecision.ALLOW)
+            if definition.name == "apply_patch"
+            else definition
+            for definition in DEFAULT_TOOL_DEFINITIONS
+        )
+        tools = ToolRuntime(
+            handlers=build_workspace_tool_handlers(
+                files=WorkspaceFileHandlers(workspace_runtime.handles),
+                git=WorkspaceGitHandlers(
+                    handles=workspace_runtime.handles,
+                    artifacts=artifacts,
+                ),
+            ),
+            definitions=definitions,
+        )
+        provider = ScriptedModelProvider(
+            (
+                tool_call(
+                    "apply_patch",
+                    {
+                        "unified_diff": (
+                            "diff --git a/example.py b/example.py\n"
+                            "--- a/example.py\n"
+                            "+++ b/example.py\n"
+                            "@@ -1,2 +1,2 @@\n"
+                            " def answer() -> int:\n"
+                            "-    return 42\n"
+                            "+    return 43\n"
+                        )
+                    },
+                ),
+                respond("The repository was updated."),
+                respond("The updated answer returns 43."),
+            )
+        )
+        service = SessionService(
+            repository=InMemorySessionRepository(),
+            provider=provider,
+            clock=clock,
+            id_factory=ids(),
+            workspace_runtime=workspace_runtime,
+            tool_runtime=tools,
+            artifact_store=artifacts,
+            run_scheduled_turns=True,
+        )
+        session = await service.create_session(
+            mode="PROJECT",
+            title="Two-turn workspace",
+            repository_ref="local:demo",
+            test_command=("python", "-m", "pytest", "-q"),
+            idempotency_key="create-two-turn-workspace-0001",
+        )
+        await service.send_message(
+            session.id,
+            content="Update the value",
+            expected_session_version=session.version,
+            idempotency_key="send-two-turn-workspace-0001",
+        )
+        await service.wait_for_idle()
+        first = await service.get_session(session.id)
+        assert first.workspace_ref is not None
+        assert first.workspace_ref.head_commit is not None
+        assert first.workspace_ref.head_commit != first.workspace_ref.base_commit
+
+        await service.send_message(
+            session.id,
+            content="What value remains?",
+            expected_session_version=first.version,
+            idempotency_key="send-two-turn-workspace-0002",
+        )
+        await service.wait_for_idle()
+
+        final = await service.get_session(session.id)
+        assert final.workspace_ref is not None
+        assert final.workspace_ref.generation == first.workspace_ref.generation
+        assert (await service.get_turn(
+            (await service.list_turns(session.id))[-1].id
+        )).status.value == "COMPLETED"
 
     asyncio.run(scenario())
 

@@ -89,6 +89,103 @@ def test_workspace_creates_snapshot_removes_origin_and_reuses_handle(
     asyncio.run(scenario())
 
 
+def test_workspace_attach_uses_recorded_current_head(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        source_root = tmp_path / "sources"
+        source = source_root / "demo"
+        source_root.mkdir()
+        commit = make_repo(source)
+        runtime = LocalWorkspaceRuntime(
+            allowed_root=source_root,
+            workspace_root=tmp_path / "workspaces",
+            clock=lambda: NOW,
+            id_factory=ids(),
+        )
+        workspace = await runtime.create(
+            WorkspaceSpec(repository_ref="local:demo", base_commit=commit)
+        )
+        handle = runtime.handle_for(workspace)
+        (handle.repo_root / "module.py").write_text(
+            "VALUE = 2\n",
+            encoding="utf-8",
+        )
+        result_commit = await runtime.commit(workspace)
+        recorded = workspace.model_copy(
+            update={"head_commit": result_commit, "generation": 1}
+        )
+
+        attached = await runtime.attach(recorded)
+
+        assert attached.state is WorkspaceState.READY
+        assert getattr(attached, "head_commit", None) == result_commit
+
+    asyncio.run(scenario())
+
+
+def test_workspace_attach_migrates_legacy_ref_after_commit(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        source_root = tmp_path / "sources"
+        source = source_root / "demo"
+        source_root.mkdir()
+        commit = make_repo(source)
+        runtime = LocalWorkspaceRuntime(
+            allowed_root=source_root,
+            workspace_root=tmp_path / "workspaces",
+            clock=lambda: NOW,
+            id_factory=ids(),
+        )
+        workspace = await runtime.create(
+            WorkspaceSpec(repository_ref="local:demo", base_commit=commit)
+        )
+        handle = runtime.handle_for(workspace)
+        (handle.repo_root / "module.py").write_text(
+            "VALUE = 2\n",
+            encoding="utf-8",
+        )
+        result_commit = await runtime.commit(workspace)
+        legacy = workspace.model_copy(update={"head_commit": None})
+
+        attached = await runtime.attach(legacy)
+
+        assert attached.state is WorkspaceState.READY
+        assert getattr(attached, "head_commit", None) == result_commit
+
+    asyncio.run(scenario())
+
+
+def test_workspace_attach_rejects_recorded_head_drift(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        source_root = tmp_path / "sources"
+        source = source_root / "demo"
+        source_root.mkdir()
+        commit = make_repo(source)
+        runtime = LocalWorkspaceRuntime(
+            allowed_root=source_root,
+            workspace_root=tmp_path / "workspaces",
+            clock=lambda: NOW,
+            id_factory=ids(),
+        )
+        workspace = await runtime.create(
+            WorkspaceSpec(repository_ref="local:demo", base_commit=commit)
+        )
+        handle = runtime.handle_for(workspace)
+        (handle.repo_root / "module.py").write_text(
+            "VALUE = 2\n",
+            encoding="utf-8",
+        )
+        result_commit = await runtime.commit(workspace)
+        drifted = workspace.model_copy(
+            update={"head_commit": "f" * 40, "generation": 1}
+        )
+
+        attached = await runtime.attach(drifted)
+
+        assert result_commit != "f" * 40
+        assert attached.state is WorkspaceState.UNAVAILABLE
+
+    asyncio.run(scenario())
+
+
 def test_workspace_creates_empty_git_snapshot(tmp_path: Path) -> None:
     async def scenario() -> None:
         source_root = tmp_path / "sources"

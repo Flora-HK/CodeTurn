@@ -20,6 +20,7 @@ from codeturn.domain.enums import (
     SessionMode,
     SessionStatus,
     TurnStatus,
+    WorkspaceState,
 )
 from codeturn.domain.errors import SessionNotFound, TurnNotFound, VersionConflict
 from codeturn.domain.event import SessionEvent
@@ -954,6 +955,20 @@ class SessionService:
                         TurnStatus.CANCELLED,
                     }:
                         return
+                except VersionConflict as exc:
+                    current = await self._repository.get_turn(queued.id)
+                    if current is not None and current.status not in {
+                        TurnStatus.COMPLETED,
+                        TurnStatus.FAILED,
+                        TurnStatus.CANCELLED,
+                    }:
+                        await self._fail_turn(
+                            session_id,
+                            current,
+                            "WORKSPACE_UNAVAILABLE",
+                            str(exc),
+                        )
+                    return
                 finally:
                     self._cancel_events.pop(queued.id, None)
                     await self._release_lease(lease, heartbeat)
@@ -1089,6 +1104,21 @@ class SessionService:
         ):
             return
         result_commit = await self._workspace_runtime.commit(session.workspace_ref)
+        workspace_ref = session.workspace_ref.model_copy(
+            update={
+                "state": WorkspaceState.READY,
+                "head_commit": result_commit,
+                "generation": (
+                    session.workspace_ref.generation
+                    + (
+                        1
+                        if result_commit
+                        != session.workspace_ref.current_head_commit
+                        else 0
+                    )
+                ),
+            }
+        )
         turn = turn.model_copy(
             update={
                 "result_commit": result_commit,
@@ -1101,6 +1131,7 @@ class SessionService:
             update={
                 "last_event_sequence": sequence,
                 "updated_at": self._clock(),
+                "workspace_ref": workspace_ref,
             }
         )
         checkpoint_id: UUID | None = None
@@ -1122,7 +1153,7 @@ class SessionService:
                 last_event_sequence=session.last_event_sequence,
                 next_step=turn.current_step,
                 completed_tool_call_ids=completed_tool_call_ids,
-                workspace_ref=session.workspace_ref,
+                workspace_ref=workspace_ref,
                 created_at=self._clock(),
             )
             await self._checkpoint_store.save(checkpoint)

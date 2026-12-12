@@ -137,6 +137,12 @@ Memory API
 
 - 来源仓库不被直接修改。
 - 持久 Workspace 跨 Turn 复用，结束时形成隔离快照 Commit。
+- `WorkspaceRef` 同时记录来源 `base_commit`、当前隔离仓库 `head_commit` 和单调递增
+  `generation`；Turn 完成时以 CAS 更新 Session Workspace HEAD。
+- 恢复/续跑只接受记录的 `head_commit`；旧版本没有 `head_commit` 的记录在确认当前 HEAD
+  从 `base_commit` 可达后迁移一次，不能接受无记录的漂移或无关提交。
+- Workspace attach/校验失败必须把排队 Turn 转为 `WORKSPACE_UNAVAILABLE`，不能留下永久
+  `QUEUED` 或未处理后台异常。
 - Docker Sandbox 默认无网络、非 root、只读根文件系统，并限制 CPU、内存、PID、文件大小、
   打开文件数和墙钟时间。
 

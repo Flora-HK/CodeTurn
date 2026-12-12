@@ -67,6 +67,9 @@ git diff --check: passed
 - 同一审批的并发/重复点击只执行一次，旧 approval 不会被重新排队。
 - 损坏 Unified Diff 返回 `TOOL_ARGUMENT_INVALID`，不会伪装成路径越界。
 - `run_tests` 成功后的连续只读验证会触发收尾 Gate，防止耗尽 Tool Call 预算。
+- Project Session 第一个 Turn 完成后可继续第二个 Turn，Workspace 当前 HEAD/generation
+  持久更新且不回到来源基线。
+- Workspace HEAD 漂移或旧记录迁移失败会明确进入 `WORKSPACE_UNAVAILABLE`，不会永久排队。
 - Tool Use/Result 在上下文、压缩和恢复中的配对完整性。
 - Checkpoint、租约、取消、幂等和恢复。
 - Context Compaction 信息保留和预算。

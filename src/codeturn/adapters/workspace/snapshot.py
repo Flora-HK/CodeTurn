@@ -70,6 +70,20 @@ def snapshot_commit(repo: Path) -> str:
     return run_git("rev-parse", "HEAD", cwd=repo)
 
 
+def commit_is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
+    try:
+        resolved = run_git(
+            "rev-parse",
+            "--verify",
+            f"{ancestor}^{{commit}}",
+            cwd=repo,
+        )
+        merge_base = run_git("merge-base", resolved, descendant, cwd=repo)
+    except WorkspaceUnavailable:
+        return False
+    return merge_base == resolved
+
+
 def commit_workspace(repo: Path) -> str:
     status = run_git("status", "--porcelain", cwd=repo)
     if not status:

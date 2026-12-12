@@ -110,7 +110,13 @@ def new_turn(
 
 
 _TRANSITIONS: dict[TurnStatus, frozenset[TurnStatus]] = {
-    TurnStatus.QUEUED: frozenset({TurnStatus.RUNNING, TurnStatus.CANCELLED}),
+    TurnStatus.QUEUED: frozenset(
+        {
+            TurnStatus.RUNNING,
+            TurnStatus.FAILED,
+            TurnStatus.CANCELLED,
+        }
+    ),
     TurnStatus.RUNNING: frozenset(
         {
             TurnStatus.WAITING_APPROVAL,
