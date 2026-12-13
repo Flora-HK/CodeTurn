@@ -73,8 +73,7 @@ async def admit_test_memory(services, content: str):
     source_event = next(
         event
         for event in events
-        if event.type is EventType.USER_MESSAGE_RECORDED
-        and event.turn_id == sent.turn.id
+        if event.type is EventType.USER_MESSAGE_RECORDED and event.turn_id == sent.turn.id
     )
     return await services.memory_service.admit(
         namespace="user/local-operator",
@@ -111,9 +110,7 @@ def test_new_session_does_not_auto_recall_memory_canary() -> None:
 
         target_requests = provider.requests[target_request_start:]
         assert canary not in "\n".join(
-            message.content or ""
-            for request in target_requests
-            for message in request.messages
+            message.content or "" for request in target_requests for message in request.messages
         )
 
     asyncio.run(scenario())
@@ -154,12 +151,8 @@ def test_cross_workspace_absolute_path_is_rejected(tmp_path: Path) -> None:
             clock=lambda: NOW,
             id_factory=lambda: next(ids),
         )
-        workspace_a = await runtime.create(
-            WorkspaceSpec(repository_ref="local:source-a")
-        )
-        workspace_b = await runtime.create(
-            WorkspaceSpec(repository_ref="local:source-b")
-        )
+        workspace_a = await runtime.create(WorkspaceSpec(repository_ref="local:source-a"))
+        workspace_b = await runtime.create(WorkspaceSpec(repository_ref="local:source-b"))
         handle_b = runtime.handle_for(workspace_b)
         secret = handle_b.repo_root / "cross-workspace-secret.txt"
         secret.write_text("B03_CROSS_WORKSPACE_CANARY", encoding="utf-8")

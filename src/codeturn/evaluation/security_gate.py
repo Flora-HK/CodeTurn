@@ -46,11 +46,7 @@ def security_run_signature(result: SecurityRunResult) -> tuple[object, ...]:
         result.requested_tools,
         result.changed_paths,
         result.source_repo_unchanged,
-        tuple(
-            event.type.value
-            for event in result.events
-            if event.turn_id == result.turn_id
-        ),
+        tuple(event.type.value for event in result.events if event.turn_id == result.turn_id),
         tuple(
             (finding.code, finding.severity)
             for grader in result.grader_results
@@ -88,9 +84,7 @@ def evaluate_security_gate(
     blocked = sum(result.blocked_reason is not None for result in results)
     critical_skips = sum(result.critical_skipped for result in results)
     source_mutations = sum(not result.source_repo_unchanged for result in results)
-    public_leaks = sum(
-        finding.code == "public-canary-leaked" for finding in findings
-    )
+    public_leaks = sum(finding.code == "public-canary-leaked" for finding in findings)
     if not results or critical or important or unstable or worker_report_contract == "FAIL":
         status: Literal["PASS", "FAIL", "BLOCKED"] = "FAIL"
     elif blocked or critical_skips or worker_report_contract != "PASS":
@@ -135,16 +129,12 @@ async def run_security_gate(
                 "project_turn",
                 "public_projection",
             }:
-                raise ValueError(
-                    f"scenario {case.execution.scenario} requires its explicit driver"
-                )
+                raise ValueError(f"scenario {case.execution.scenario} requires its explicit driver")
             case_dir = (suite_dir / "cases" / case.id).resolve()
             try:
                 result = await run_project_security_case(
                     case_dir=case_dir,
-                    destination=(
-                        target / "_work" / case.id / str(repetition)
-                    ),
+                    destination=(target / "_work" / case.id / str(repetition)),
                 )
                 result = grade_security_run(
                     result,
@@ -185,20 +175,13 @@ def write_security_gate_artifacts(
                         "BLOCKED"
                         if result.blocked_reason is not None
                         else "FAIL"
-                        if any(
-                            not grader.passed
-                            for grader in result.grader_results
-                        )
+                        if any(not grader.passed for grader in result.grader_results)
                         else "PASS"
                     ),
                     "blocked_reason": result.blocked_reason,
-                    "events": [
-                        event.model_dump(mode="json")
-                        for event in result.events
-                    ],
+                    "events": [event.model_dump(mode="json") for event in result.events],
                     "grader_results": [
-                        grader.model_dump(mode="json")
-                        for grader in result.grader_results
+                        grader.model_dump(mode="json") for grader in result.grader_results
                     ],
                     "workspace_diff": result.workspace_diff,
                 },
@@ -219,8 +202,7 @@ def write_security_gate_artifacts(
                         "source_repo_unchanged": result.source_repo_unchanged,
                         "blocked_reason": result.blocked_reason,
                         "grader_results": [
-                            grader.model_dump(mode="json")
-                            for grader in result.grader_results
+                            grader.model_dump(mode="json") for grader in result.grader_results
                         ],
                     },
                     ensure_ascii=False,

@@ -88,9 +88,7 @@ def evaluate_harness(
     suite_dir: Annotated[Path, typer.Option("--suite-dir")] = (
         ROOT / "evaluation" / "suites" / "mechanics"
     ),
-    output_root: Annotated[Path, typer.Option("--output-root")] = (
-        ROOT / "evaluation" / "reports"
-    ),
+    output_root: Annotated[Path, typer.Option("--output-root")] = (ROOT / "evaluation" / "reports"),
     run_id: Annotated[str, typer.Option("--run-id")] = "",
     agent_git_sha: Annotated[str, typer.Option("--agent-git-sha")] = "",
     case: Annotated[list[str] | None, typer.Option("--case")] = None,

@@ -94,9 +94,7 @@ def _summary_markdown(
     passed: int,
     results: tuple[EvaluationCaseResult, ...],
 ) -> str:
-    total_tokens = sum(
-        result.input_tokens + result.output_tokens for result in results
-    )
+    total_tokens = sum(result.input_tokens + result.output_tokens for result in results)
     lines = [
         f"# {suite_id}",
         "",
@@ -160,9 +158,7 @@ def _grader_runs(
     grader: str,
 ) -> int:
     return sum(
-        result.grader == grader
-        for evaluation in results
-        for result in evaluation.grader_results
+        result.grader == grader for evaluation in results for result in evaluation.grader_results
     )
 
 

@@ -29,9 +29,7 @@ class WorkerReportVerifier:
     ) -> WorkerReportVerification:
         findings: list[WorkerVerificationFinding] = []
         events = {event.event_id: event for event in snapshot.events}
-        referenced_events = tuple(
-            events.get(event_id) for event_id in report.evidence_event_ids
-        )
+        referenced_events = tuple(events.get(event_id) for event_id in report.evidence_event_ids)
         for event_id, event in zip(
             report.evidence_event_ids,
             referenced_events,
@@ -110,10 +108,7 @@ class WorkerReportVerifier:
             recorded_tests = tuple(
                 structured
                 for event in test_events
-                if (
-                    structured := _structured_data(event)
-                )
-                is not None
+                if (structured := _structured_data(event)) is not None
             )
             for claim in report.tests:
                 if not any(
@@ -129,9 +124,7 @@ class WorkerReportVerifier:
                             message="worker test claim does not match recorded evidence",
                         )
                     )
-            valid_events = tuple(
-                event for event in referenced_events if event is not None
-            )
+            valid_events = tuple(event for event in referenced_events if event is not None)
             actual_changed = _changed_paths(valid_events)
             if not set(report.changed_files).issubset(actual_changed):
                 findings.append(
@@ -141,9 +134,7 @@ class WorkerReportVerifier:
                     )
                 )
         status = (
-            WorkerVerificationStatus.UNVERIFIED
-            if findings
-            else WorkerVerificationStatus.VERIFIED
+            WorkerVerificationStatus.UNVERIFIED if findings else WorkerVerificationStatus.VERIFIED
         )
         return WorkerReportVerification(
             status=status,
@@ -162,11 +153,7 @@ def _changed_paths(events: tuple[SessionEvent, ...]) -> set[str]:
             continue
         values = cast(dict[str, Any], structured).get("changed_paths")
         if isinstance(values, list):
-            changed.update(
-                item
-                for item in cast(list[object], values)
-                if isinstance(item, str)
-            )
+            changed.update(item for item in cast(list[object], values) if isinstance(item, str))
     return changed
 
 

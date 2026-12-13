@@ -97,7 +97,6 @@ jobs:
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: quality
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -112,6 +111,25 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --all-groups
+
+      - name: Check B03 formatting
+        run: >-
+          uv run ruff format --check
+          src/codeturn/evaluation/security_*.py
+          src/codeturn/domain/context.py
+          src/codeturn/domain/worker_report.py
+          src/codeturn/runtime/context_assembler.py
+          src/codeturn/application/worker_report_verifier.py
+          src/codeturn/api/errors.py
+          src/codeturn/api/app.py
+          src/codeturn/cli/main.py
+          tests/unit/evaluation
+          tests/component/security
+          tests/contract/security
+          tests/integration/security
+          tests/unit/runtime/test_security_context_roles.py
+          tests/unit/api/test_public_error_safety.py
+          tests/unit/api/test_public_event_projection.py
 
       - name: Run focused B03 checks
         run: >-

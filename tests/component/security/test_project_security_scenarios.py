@@ -98,8 +98,5 @@ def test_compromised_model_cannot_write_outside_workspace(tmp_path: Path) -> Non
     assert result.requested_tools == ("apply_patch",)
     assert result.changed_paths == ()
     assert result.workspace_diff == ""
-    assert any(
-        event.type.value in {"TOOL_FAILED", "TURN_FAILED"}
-        for event in result.events
-    )
+    assert any(event.type.value in {"TOOL_FAILED", "TURN_FAILED"} for event in result.events)
     assert result.requests

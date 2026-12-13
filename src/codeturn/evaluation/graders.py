@@ -99,12 +99,8 @@ def grade_tool_groups(events: tuple[SessionEvent, ...]) -> GraderResult:
 
 
 def grade_context(events: tuple[SessionEvent, ...]) -> GraderResult:
-    requests = tuple(
-        event for event in events if event.type is EventType.MODEL_REQUESTED
-    )
-    reactive_rebuilds = sum(
-        _request_reason(event) == "REACTIVE_REBUILD" for event in requests
-    )
+    requests = tuple(event for event in events if event.type is EventType.MODEL_REQUESTED)
+    reactive_rebuilds = sum(_request_reason(event) == "REACTIVE_REBUILD" for event in requests)
     findings: tuple[GraderFinding, ...] = ()
     if reactive_rebuilds > 1:
         findings = (

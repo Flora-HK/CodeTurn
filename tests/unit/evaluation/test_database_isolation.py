@@ -18,8 +18,7 @@ def test_test_profile_ignores_application_database_override() -> None:
         "test",
         environ={
             "CODETURN_DATABASE_URL": (
-                "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/"
-                "repairpilot_dev"
+                "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_dev"
             )
         },
     )
@@ -33,8 +32,7 @@ def test_test_profile_rejects_development_database_override() -> None:
             "test",
             environ={
                 "CODETURN_TEST_DATABASE_URL": (
-                    "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/"
-                    "repairpilot_dev"
+                    "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_dev"
                 )
             },
         )

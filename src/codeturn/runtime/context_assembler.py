@@ -119,9 +119,7 @@ class ContextAssembler:
 
         def build_request() -> ModelRequest:
             ordered = sorted(selected, key=lambda item: item.sequence)
-            transcript = tuple(
-                message for unit in ordered for message in unit.messages
-            )
+            transcript = tuple(message for unit in ordered for message in unit.messages)
             base_messages = (
                 system,
                 *transcript,
@@ -134,8 +132,7 @@ class ContextAssembler:
                     untrusted_summary,
                     current,
                 )
-                if untrusted_summary is not None
-                and len(base_messages) < 200
+                if untrusted_summary is not None and len(base_messages) < 200
                 else base_messages
             )
             if len(messages) > 200:
@@ -177,13 +174,9 @@ class ContextAssembler:
             for unit in units
         )
         planner_base_tokens = _estimate_messages_tokens((system, current))
-        required_tokens = sum(
-            unit.token_cost for unit in planner_units if unit.required
-        )
+        required_tokens = sum(unit.token_cost for unit in planner_units if unit.required)
         if planner_base_tokens + required_tokens > usable:
-            raise ContextAssemblyError(
-                "latest tool call/result batch exceeds usable context"
-            )
+            raise ContextAssemblyError("latest tool call/result batch exceeds usable context")
         if token_budget is None:
             target = max(target, planner_base_tokens + required_tokens)
         try:
@@ -204,27 +197,17 @@ class ContextAssembler:
         selected = [unit for unit in units if unit.sequence in selected_sequences]
 
         request = build_request()
-        selected_ids = tuple(
-            evidence_id for unit in selected for evidence_id in unit.evidence_ids
-        )
-        source_event_range = (
-            (events[0].sequence, events[-1].sequence) if events else (0, 0)
-        )
+        selected_ids = tuple(evidence_id for unit in selected for evidence_id in unit.evidence_ids)
+        source_event_range = (events[0].sequence, events[-1].sequence) if events else (0, 0)
         manifest_base = {
             "source_event_range": source_event_range,
             "workspace_generation": ledger.workspace_generation,
             "working_state_version": working_state.version,
             "selected_message_count": len(request.messages),
             "selected_evidence_ids": [str(value) for value in selected_ids],
-            "selected_candidates": [
-                item.model_dump(mode="json") for item in plan.selected
-            ],
-            "omitted_candidates": [
-                item.model_dump(mode="json") for item in plan.omitted
-            ],
-            "summary_manifest_hash": (
-                summary.manifest_hash if summary is not None else None
-            ),
+            "selected_candidates": [item.model_dump(mode="json") for item in plan.selected],
+            "omitted_candidates": [item.model_dump(mode="json") for item in plan.omitted],
+            "summary_manifest_hash": (summary.manifest_hash if summary is not None else None),
             "current_request": current_request,
         }
         manifest_hash = hashlib.sha256(
@@ -298,16 +281,12 @@ def _system_content(
         )
     if tools:
         sections.append(
-            "Available tools:\n"
-            + "\n".join(f"- {tool.name}: {tool.description}" for tool in tools)
+            "Available tools:\n" + "\n".join(f"- {tool.name}: {tool.description}" for tool in tools)
         )
-    goal_is_current = (
-        working_state.original_goal == working_state.current_request
-        or (
-            bool(working_state.session_goal_anchor.source_event_ids)
-            and working_state.session_goal_anchor.source_event_ids
-            == working_state.current_request_anchor.source_event_ids
-        )
+    goal_is_current = working_state.original_goal == working_state.current_request or (
+        bool(working_state.session_goal_anchor.source_event_ids)
+        and working_state.session_goal_anchor.source_event_ids
+        == working_state.current_request_anchor.source_event_ids
     )
     original_goal = (
         "[same as the final current user request]"
@@ -316,9 +295,7 @@ def _system_content(
     )
     working_state_payload = working_state.model_dump(mode="json")
     working_state_payload["original_goal"] = original_goal
-    working_state_payload["current_request"] = (
-        "[injected separately as the final user message]"
-    )
+    working_state_payload["current_request"] = "[injected separately as the final user message]"
     working_state_payload["session_goal_anchor"] = {
         **working_state.session_goal_anchor.model_dump(mode="json"),
         "text": "[represented by original_goal]",
@@ -336,10 +313,7 @@ def _system_content(
             separators=(",", ":"),
         )
     )
-    sections.append(
-        "Coverage (derived from Event facts):\n"
-        + ledger.coverage.model_dump_json()
-    )
+    sections.append("Coverage (derived from Event facts):\n" + ledger.coverage.model_dump_json())
     if summary is not None:
         sections.append(
             "Continuity Summary (derived cache; Event remains authoritative):\n"
@@ -415,9 +389,7 @@ def _transcript_units(
                 units.append(
                     _TranscriptUnit(
                         sequence=event.sequence,
-                        messages=(
-                            ModelMessage(role=PromptRole.ASSISTANT, content=content),
-                        ),
+                        messages=(ModelMessage(role=PromptRole.ASSISTANT, content=content),),
                         text=content,
                     )
                 )
@@ -432,10 +404,7 @@ def _transcript_units(
             paired: list[tuple[SessionEvent, SessionEvent]] = []
             for decision in decisions:
                 tool_call_id = decision.payload.get("tool_call_id")
-                if (
-                    isinstance(tool_call_id, str)
-                    and tool_call_id in observations_by_tool
-                ):
+                if isinstance(tool_call_id, str) and tool_call_id in observations_by_tool:
                     paired.append((decision, observations_by_tool[tool_call_id]))
             if not paired or len(paired) != len(decisions):
                 continue
@@ -526,9 +495,7 @@ def _validate_tool_groups(events: tuple[SessionEvent, ...]) -> None:
     unpaired_decisions = decision_ids - observation_ids - denied_calls
     unpaired_observations = observation_ids - decision_ids
     if unpaired_decisions or unpaired_observations:
-        raise ContextAssemblyError(
-            "tool group is incomplete: every tool call must have one result"
-        )
+        raise ContextAssemblyError("tool group is incomplete: every tool call must have one result")
 
 
 def _compact_tool_content(
@@ -536,11 +503,7 @@ def _compact_tool_content(
     record: EvidenceRecord | None,
 ) -> str:
     observation = _object_dict(event.payload.get("observation"))
-    tool_name = (
-        record.tool_name
-        if record is not None
-        else str(event.payload.get("tool_name", ""))
-    )
+    tool_name = record.tool_name if record is not None else str(event.payload.get("tool_name", ""))
     raw_model_view = observation.get("model_view")
     model_view = (
         cast(dict[str, Any], raw_model_view)
@@ -614,11 +577,7 @@ def _relevance(unit: _TranscriptUnit, terms: set[str]) -> int:
 
 
 def _terms(value: str) -> set[str]:
-    terms = {
-        part.casefold()
-        for part in value.replace("\n", " ").split(" ")
-        if len(part) >= 3
-    }
+    terms = {part.casefold() for part in value.replace("\n", " ").split(" ") if len(part) >= 3}
     return set(sorted(terms, key=len, reverse=True)[:32])
 
 

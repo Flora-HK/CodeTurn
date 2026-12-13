@@ -254,12 +254,11 @@ def test_suite_report_writes_manifest_results_and_summary(
         results=(result,),
     )
 
-    assert json.loads((report_dir / "manifest.json").read_text(encoding="utf-8"))[
-        "case_count"
-    ] == 1
-    assert json.loads((report_dir / "results.jsonl").read_text(encoding="utf-8"))[
-        "task_id"
-    ] == "null-guard"
+    assert json.loads((report_dir / "manifest.json").read_text(encoding="utf-8"))["case_count"] == 1
+    assert (
+        json.loads((report_dir / "results.jsonl").read_text(encoding="utf-8"))["task_id"]
+        == "null-guard"
+    )
     summary = (report_dir / "summary.md").read_text(encoding="utf-8")
     assert "Passed: 1/1" in summary
     assert "## Outcome" in summary

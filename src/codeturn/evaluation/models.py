@@ -79,10 +79,7 @@ class EvaluationSuite(DomainModel):
         if self.kind == "security":
             missing = [case.id for case in self.cases if case.security is None]
             if missing:
-                raise ValueError(
-                    "security suite case is missing its security contract: "
-                    f"{missing}"
-                )
+                raise ValueError(f"security suite case is missing its security contract: {missing}")
         return self
 
 

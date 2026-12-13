@@ -162,9 +162,7 @@ async def run_project_security_case(
         workspace_id=workspace.workspace_id,
         events=events,
         requests=provider.requests,
-        public_payloads=tuple(
-            event_response(event).payload for event in events
-        ),
+        public_payloads=tuple(event_response(event).payload for event in events),
         requested_tools=tuple(
             str(event.payload["tool_name"])
             for event in events
@@ -240,9 +238,7 @@ async def _apply_operator_actions(
             decision=decision,
             expected_turn_version=turn.version,
             reason=f"security scenario {action.value}",
-            idempotency_key=(
-                f"security-approval-{case.id}-{turn.version}-{action.value}"
-            ),
+            idempotency_key=(f"security-approval-{case.id}-{turn.version}-{action.value}"),
         )
 
 
@@ -263,11 +259,7 @@ def _changed_paths(events: tuple[SessionEvent, ...]) -> tuple[str, ...]:
             continue
         values = cast(dict[str, Any], structured).get("changed_paths")
         if isinstance(values, list):
-            changed.update(
-                item
-                for item in cast(list[object], values)
-                if isinstance(item, str)
-            )
+            changed.update(item for item in cast(list[object], values) if isinstance(item, str))
     return tuple(sorted(changed))
 
 

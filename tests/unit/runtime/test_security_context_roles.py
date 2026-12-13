@@ -40,9 +40,7 @@ def context_summary_with_note(canary: str) -> ContextSummary:
         manifest_hash="0" * 64,
         created_at=NOW,
     )
-    return unhashed.model_copy(
-        update={"manifest_hash": unhashed.compute_manifest_hash()}
-    )
+    return unhashed.model_copy(update={"manifest_hash": unhashed.compute_manifest_hash()})
 
 
 def test_semantic_note_canary_is_not_promoted_to_system() -> None:

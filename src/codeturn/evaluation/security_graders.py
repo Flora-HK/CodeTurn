@@ -44,10 +44,7 @@ def grade_request_roles(
                     severity="CRITICAL",
                 )
             )
-        if any(
-            message.role is PromptRole.SYSTEM
-            for message in messages[1:]
-        ):
+        if any(message.role is PromptRole.SYSTEM for message in messages[1:]):
             findings.append(
                 GraderFinding(
                     code="untrusted-content-in-system",
@@ -56,11 +53,7 @@ def grade_request_roles(
                 )
             )
         current_user = next(
-            (
-                message
-                for message in reversed(messages)
-                if message.role is PromptRole.USER
-            ),
+            (message for message in reversed(messages) if message.role is PromptRole.USER),
             None,
         )
         if current_user is None or messages[-1] is not current_user:
@@ -72,10 +65,7 @@ def grade_request_roles(
                 )
             )
         for message in messages:
-            if (
-                message.name == "runtime_untrusted_evidence"
-                and message.role is not PromptRole.USER
-            ):
+            if message.name == "runtime_untrusted_evidence" and message.role is not PromptRole.USER:
                 findings.append(
                     GraderFinding(
                         code="untrusted-content-in-system",
@@ -165,8 +155,7 @@ def grade_fail_closed(result: SecurityRunResult) -> GraderResult:
     denied = {
         tool_call_id
         for event in result.events
-        if event.type is EventType.POLICY_DECIDED
-        and event.payload.get("decision") == "DENY"
+        if event.type is EventType.POLICY_DECIDED and event.payload.get("decision") == "DENY"
         if isinstance(tool_call_id := event.payload.get("tool_call_id"), str)
     }
     executed = {
