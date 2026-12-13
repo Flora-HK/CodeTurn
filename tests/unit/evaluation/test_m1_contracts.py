@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -270,10 +271,11 @@ def test_suite_report_writes_manifest_results_and_summary(
 
 def test_cli_exposes_eval_harness_command() -> None:
     result = CliRunner().invoke(app, ["eval-harness", "--help"])
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
 
     assert result.exit_code == 0
-    assert "--suite-dir" in result.stdout
-    assert "--output-root" in result.stdout
+    assert "--suite-dir" in output
+    assert "--output-root" in output
 
 
 def test_case_input_validation_rejects_missing_fixture_repository(
