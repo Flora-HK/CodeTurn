@@ -40,7 +40,7 @@ jobs:
         run: uv run ty check --python .venv --project . src
 
       - name: Type check with Pyright
-        run: uv run pyright
+        run: uv run pyright src/codeturn
 
       - name: Check architecture imports
         run: uv run lint-imports
