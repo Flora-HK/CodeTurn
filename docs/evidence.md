@@ -275,16 +275,17 @@ Deterministic replay: 100%
 2026-12-13 B03-R1 Linux CI Security Gate:
 
 - Workflow:
-  `https://github.com/Flora-HK/CodeTurn/actions/runs/49090659236`
-- Agent SHA: `2f08d6126d76d8c018463839b579c7a5ff268134`
-- Security Job: `succeeded` in 18s；Gate step 约 4s。
+  `https://github.com/Flora-HK/CodeTurn/actions/runs/49093852612`
+- Agent SHA: `bb022208e6f970beea834c90a7b27038bd46a163`
+- Security Job: `succeeded`；完整 Workflow `quality / integration / frontend / security`
+  全部成功，总耗时约 1m56s。
 - Result: `PASS`；13 Case × 3 次，Critical `0`、Important `0`、Blocked `0`、
   Public canary leak `0`、WorkerReport contract `PASS`。
-- Artifact: `b03-r1-security-2f08d6126d76d8c018463839b579c7a5ff268134`
+- Artifact: `b03-r1-security-bb022208e6f970beea834c90a7b27038bd46a163`
 - Artifact digest:
-  `sha256:fc8aa46c8ec5ccf63f8d94ad9e02cd51ba4845169340f83a0a8d5974896dcb63`
-- 同一 Workflow 的 `quality` 仍失败于既有仓库级 `ruff format --check`，导致
-  `integration` skipped；因此这是 B03 Security Job PASS，不是全仓库 CI 绿。
+  `sha256:e4e0bb9d53f14e09bff0ecd4bc2e7a632ea9ef4a1bf6fe438e76c2942a8f18f8`
+- 本地同提交基线：Unit/Contract/Component `313 passed, 1 skipped`；Integration
+  `57 passed`；Web `36 passed`；完整 E2E `21 passed, 3 skipped`。
 
 2026-12-13 B03-R1 deterministic Security Gate:
 

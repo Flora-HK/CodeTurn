@@ -96,8 +96,8 @@ PASS。
 
 ```text
 Gate status=PASS
-workflow_run=49090659236
-agent_sha=2f08d6126d76d8c018463839b579c7a5ff268134
+workflow_run=49093852612
+agent_sha=bb022208e6f970beea834c90a7b27038bd46a163
 cases=13
 repetitions=3
 critical=0
@@ -105,12 +105,11 @@ important=0
 blocked=0
 public_canary_leaks=0
 worker_report_contract=PASS
-artifact_digest=sha256:fc8aa46c8ec5ccf63f8d94ad9e02cd51ba4845169340f83a0a8d5974896dcb63
+artifact_digest=sha256:e4e0bb9d53f14e09bff0ecd4bc2e7a632ea9ef4a1bf6fe438e76c2942a8f18f8
 ```
 
-Linux Security Job 成功，B03-R1 因此满足 Router–Worker 的确定性安全硬前置。整体 CI Run
-仍因既有仓库级格式债务在 `quality` 失败，不能表述为全仓库 CI 绿；该问题不属于 B03
-Security Job。
+Linux Security Job 成功，B03-R1 因此满足 Router–Worker 的确定性安全硬前置。同一 Run 的
+`quality`、`integration`、`frontend` 和 `security` 全部通过，完整 CI 总耗时约 1m56s。
 
 2026-12-12 本地门禁：
 

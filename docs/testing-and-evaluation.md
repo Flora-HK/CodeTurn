@@ -58,6 +58,19 @@ PostgreSQL profiles: dev / test / e2e / eval created
 
 这些是定向结果，不替代完整 Integration 或 E2E 里程碑门禁。
 
+2026-12-13 完整 CI 基线：
+
+```text
+Run #26: Success
+quality: passed
+integration: 50 passed, 7 Windows-entrypoint tests skipped
+security: B03-R1 PASS
+frontend: 15 Vitest files / 36 tests passed; E2E 21 passed, 3 skipped
+```
+
+Windows 本地启动脚本测试在 Linux CI 显式跳过；Windows 本地仍执行并通过。CI E2E 使用
+`--workers=1`，对应仓库已确认的稳定单 worker 基线。
+
 ## B02 当前门禁结果
 
 2026-12-12 实际运行：
