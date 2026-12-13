@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -63,7 +67,7 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     env:
-      REPAIRPILOT_DATABASE_URL: postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test
+      CODETURN_TEST_DATABASE_URL: postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -89,6 +93,59 @@ jobs:
         env:
           REPAIRPILOT_SANDBOX_IMAGE: repairpilot-sandbox:py314-v1
         run: uv run pytest tests/integration -q -m integration
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: quality
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      - name: Run focused B03 checks
+        run: >-
+          uv run pytest
+          tests/unit/evaluation/security
+          tests/component/security
+          tests/contract/security
+          -q
+
+      - name: Run B03-R1 security gate
+        run: >-
+          uv run codeturn security-gate
+          --suite-dir evaluation/suites/security
+          --output-root evaluation/reports/ci-security
+          --agent-git-sha "$GITHUB_SHA"
+          --worker-report-contract PASS
+
+      - name: Append security gate summary
+        if: always()
+        shell: bash
+        run: |
+          summary="$(find evaluation/reports/ci-security -name summary.md -type f 2>/dev/null | sort | tail -n 1)"
+          if [ -n "$summary" ]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload security gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b03-r1-security-${{ github.sha }}
+          path: evaluation/reports/ci-security
+          if-no-files-found: warn
+          retention-days: 14
 
   frontend:
     runs-on: ubuntu-latest
