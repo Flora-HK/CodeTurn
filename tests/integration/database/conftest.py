@@ -8,13 +8,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-DATABASE_URL = os.environ.get(
-    "CODETURN_DATABASE_URL",
-    os.environ.get(
-        "REPAIRPILOT_DATABASE_URL",
-        "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test",
-    ),
-)
+from codeturn.config.database_profiles import database_url
+
+DATABASE_URL = database_url("test")
 
 
 def alembic(*args: str) -> None:

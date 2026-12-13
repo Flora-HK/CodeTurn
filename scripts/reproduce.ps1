@@ -75,6 +75,9 @@ try {
     }
 
     Invoke-Native "Start PostgreSQL" { docker compose up -d --wait postgres }
+    Invoke-Native "Prepare isolated databases" {
+        & (Join-Path $PSScriptRoot "ensure-databases.ps1")
+    }
     if (-not $SkipSandboxBuild) {
         Invoke-Native "Build sandbox image" { docker build -t $sandboxImage docker/sandbox }
     }

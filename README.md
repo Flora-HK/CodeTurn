@@ -205,11 +205,24 @@ Repository RAG：
 默认入口会：
 
 - 启动 PostgreSQL。
+- 幂等准备开发、测试、E2E 和 Eval 四个独立数据库。
 - 执行 Alembic migration。
 - 启动 FastAPI 和 Vite。
 - 等待 readiness 后打开浏览器。
 
 日志和受管进程状态位于 `.run/`。`stop` 不删除 PostgreSQL 数据卷。
+
+数据库运行域：
+
+```text
+CODETURN_DEV_DATABASE_URL   -> repairpilot_dev
+CODETURN_TEST_DATABASE_URL  -> repairpilot_test
+CODETURN_E2E_DATABASE_URL   -> repairpilot_e2e
+CODETURN_EVAL_DATABASE_URL  -> repairpilot_eval
+```
+
+已有 Compose 数据卷可运行 `.\scripts\ensure-databases.ps1 -StartPostgres` 补齐数据库。
+Integration 测试不会回退到应用或开发数据库。
 
 ## 日常测试目标
 
@@ -237,6 +250,19 @@ E:\Projects\codeturn-artifacts\e2e\artifacts
 
 `codeturn-testbed` 是来源仓库；CodeTurn 会从它创建 Session Workspace Snapshot，不直接修改
 来源仓库。
+
+Manifest-backed Evaluation Harness：
+
+```powershell
+.\.venv\Scripts\codeturn.exe eval-harness `
+  --suite-dir evaluation\suites\mechanics `
+  --output-root evaluation\reports `
+  --case null-guard `
+  --baseline b2
+```
+
+当前 `mechanics-m0` 兼容暴露既有 20 个 Mock/Oracle Replay 任务。Eval Harness M1 仍为
+`PARTIAL`，不能把该套件描述成真实模型 Coding Agent 能力分。
 
 ## 手工开发
 

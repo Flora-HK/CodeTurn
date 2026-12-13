@@ -1,4 +1,6 @@
 import asyncio
+import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -7,6 +9,7 @@ import typer
 from codeturn import __version__
 from codeturn.config.settings import get_settings
 from codeturn.evaluation.cli import run_evaluation
+from codeturn.evaluation.harness import run_evaluation_suite
 from codeturn.evaluation.retrieval import run_retrieval_evaluation
 
 app = typer.Typer(no_args_is_help=True)
@@ -77,3 +80,44 @@ def evaluate_retrieval(
     typer.echo(str(report.path))
     if not report.passed:
         raise typer.Exit(code=1)
+
+
+@app.command("eval-harness")
+def evaluate_harness(
+    suite_dir: Annotated[Path, typer.Option("--suite-dir")] = (
+        ROOT / "evaluation" / "suites" / "mechanics"
+    ),
+    output_root: Annotated[Path, typer.Option("--output-root")] = (
+        ROOT / "evaluation" / "reports"
+    ),
+    run_id: Annotated[str, typer.Option("--run-id")] = "",
+    agent_git_sha: Annotated[str, typer.Option("--agent-git-sha")] = "",
+    case: Annotated[list[str] | None, typer.Option("--case")] = None,
+    baseline: Annotated[list[str] | None, typer.Option("--baseline")] = None,
+) -> None:
+    """Run the manifest-backed evaluation harness."""
+    selected_run_id = run_id or datetime.now(UTC).strftime("eval-%Y%m%dT%H%M%SZ")
+    selected_sha = agent_git_sha or _current_git_sha()
+    path = asyncio.run(
+        run_evaluation_suite(
+            suite_dir=suite_dir,
+            output_root=output_root,
+            run_id=selected_run_id,
+            agent_git_sha=selected_sha,
+            case_ids=tuple(case) if case else None,
+            baselines=tuple(baseline or ("b2",)),
+        )
+    )
+    typer.echo(str(path))
+
+
+def _current_git_sha() -> str:
+    completed = subprocess.run(
+        ("git", "rev-parse", "HEAD"),
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    return completed.stdout.strip()

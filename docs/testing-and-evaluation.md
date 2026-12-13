@@ -15,6 +15,7 @@
 ## 当前门禁
 
 ```powershell
+.\scripts\ensure-databases.ps1 -StartPostgres
 .\.venv\Scripts\ruff.exe check src tests
 .\.venv\Scripts\ty.exe check src/codeturn
 .\.venv\Scripts\pyright.exe --pythonpath .venv\Scripts\python.exe src/codeturn
@@ -30,6 +31,32 @@ git diff --check
 ```
 
 日常开发只运行受影响测试。完整 Integration、E2E 和 Evaluation 在里程碑运行。
+
+## 数据库运行域
+
+| 运行域 | 环境变量 | 默认数据库 |
+|---|---|---|
+| 开发 | `CODETURN_DEV_DATABASE_URL` | `repairpilot_dev` |
+| Integration / Component DB | `CODETURN_TEST_DATABASE_URL` | `repairpilot_test` |
+| Web E2E | `CODETURN_E2E_DATABASE_URL` | `repairpilot_e2e` |
+| Evaluation | `CODETURN_EVAL_DATABASE_URL` | `repairpilot_eval` |
+
+Test Fixture 只读取 `CODETURN_TEST_DATABASE_URL`，不会回退到应用的
+`CODETURN_DATABASE_URL`；每个 profile 的连接名必须与上表一致，否则启动或测试在清理前失败。
+E2E 启动前运行 `scripts\ensure-databases.ps1 -StartPostgres`，再只迁移 `repairpilot_e2e`。
+`scripts\ensure-databases.ps1` 对已有 Compose 数据卷幂等补齐四个数据库。
+
+2026-12-13 定向门禁实际结果：
+
+```text
+评测契约、Grader、报告和数据库隔离 Unit: 15 passed
+M1 Harness + Workspace Integration: 8 passed
+审批 / Project Tool Component: 10 passed
+Web 审批卡片: 2 passed
+PostgreSQL profiles: dev / test / e2e / eval created
+```
+
+这些是定向结果，不替代完整 Integration 或 E2E 里程碑门禁。
 
 ## B02 当前门禁结果
 
@@ -91,6 +118,29 @@ git diff --check: passed
 .\.venv\Scripts\codeturn.exe eval --suite v1
 .\.venv\Scripts\codeturn.exe eval-retrieval
 ```
+
+Manifest-backed Harness：
+
+```powershell
+.\.venv\Scripts\codeturn.exe eval-harness `
+  --suite-dir evaluation\suites\mechanics `
+  --output-root evaluation\reports `
+  --case null-guard `
+  --baseline b2
+```
+
+输出目录包含 `manifest.json`、`results.jsonl`、`summary.md`、`traces/` 和 `failures/`。
+`mechanics-m0` 通过兼容 Loader 暴露既有 20 个任务；Case Schema、输入校验、Patch Scope、
+Tool Group、Context、Workspace Grader 和五类摘要已建立。
+
+Eval Harness M1 当前为 `PARTIAL`：
+
+- 尚未达到 30 个可执行核心 Case。
+- 尚未执行 Fixture 的 baseline / reference / noop / forbidden-path 全套质量门禁。
+- Approval、Cancel、进程强杀、Context Overflow 等 Fault Injection 尚未进入 Case Runner。
+- Security Suite、Live / Recorded Replay 和每 Run 独立 Eval 数据库或 Schema 尚未接入。
+
+因此不能把当前 20 个 Oracle Replay 任务描述成真实模型 Coding Agent 能力集。
 
 Mock Evaluation 使用确定性动作和真实 Docker Sandbox。真实模型报告必须单独记录：
 

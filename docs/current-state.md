@@ -1,10 +1,10 @@
 # 当前状态
 
-> 更新时间：2026-12-12
+> 更新时间：2026-12-13
 >
 > 状态：单 Agent Runtime P0 本地基线
 > 结论：T01–T05 与 B02 Context / 显式 Memory 基础能力可运行；B03 自动 Memory Recall
-> 尚未实现，S1 单 Agent 可靠性门禁仍为 PARTIAL。
+> 尚未实现，S1 单 Agent 可靠性门禁仍为 PARTIAL；Eval Harness M1 已启动但未完成。
 
 ## 已实现
 
@@ -50,8 +50,29 @@
   `request_generation` / `request_reason`。
 - 显式 Memory Admission / Search / Revoke：Postgres + PostgreSQL FTS；Memory Record 与
   `MEMORY_ADMITTED` / `MEMORY_REVOKED` 在同一短事务中写入并推进 Session sequence/version。
+- 同一审批的并发/重复决策由 Session 级 in-flight 标记收口；批准后的 Tool 执行只排队一次，
+  `run_tests` 成功后的连续只读访问会触发 Progress Gate。
+- PROJECT Session 完成 Turn 后持久更新 Workspace `head_commit` / `generation`；后续 Turn
+  从记录 HEAD 继续，检测漂移并让不可恢复的 Workspace 失败进入合法终态。
+- 开发、测试、E2E 和 Eval 使用独立 PostgreSQL 数据库配置；测试清理只允许作用于
+  `repairpilot_test`，E2E 启动前创建并迁移独立的 `repairpilot_e2e`。
+- Eval Harness M1 基础切片：`eval-case-v1` / `eval-suite-v1` 契约、manifest loader、
+  Case 输入校验、Patch Scope / Tool Group / Context / Workspace Grader、完整 Session Trace
+  导出和 Outcome / Reliability / Context / Security / Efficiency 摘要已建立。
 
 ## 当前验证
+
+2026-12-13 当前分支定向门禁：
+
+| 检查 | 结果 |
+|---|---|
+| 评测契约、Grader、报告与数据库隔离 Unit | `15 passed` |
+| M1 Harness + Workspace 生命周期 Integration | `8 passed` |
+| 审批 / Project Tool Component | `10 passed` |
+| Web 审批卡片 | `2 passed` |
+| Ruff / ty / Pyright / Web lint | 定向范围通过；Pyright `0 errors` |
+| Docker Compose 配置 | 通过 |
+| PostgreSQL 数据库隔离 | `repairpilot_dev`、`repairpilot_test`、`repairpilot_e2e`、`repairpilot_eval` 均已实际创建 |
 
 2026-12-12 本地门禁：
 
@@ -93,6 +114,9 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
 - 未接入 Prometheus、OpenTelemetry、外部 Queue 或告警系统。
 - 真实模型只作为独立报告运行，不进入普通 CI。
 - Windows 当前用户无法创建符号链接，一个安全测试被跳过。
+- Eval Harness M1 仍为 `PARTIAL`：现有 20 个任务只通过兼容 Loader 暴露为 Case，尚未形成
+  路线要求的 30 个可执行核心 Case；Fixture 基线/参考补丁/空补丁质量门禁、完整故障注入、
+  Security Suite 和每 Run 独立 Eval 数据库/Schema 尚未实现。
 
 ## B02 与 S1 状态
 
@@ -104,6 +128,16 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
 2. B03 自动跨 Session Memory Recall：`NOT MET / DEFERRED_TO_B03`。当前没有将 Memory
    自动注入 TurnRunner 或 ContextAssembler 的调用点。
 3. S1 整体仍为 `PARTIAL`：B03 注入安全、统一失败归因和规模观测尚未完成。
+
+Eval Harness 状态：
+
+1. M0 兼容暴露：`PASS`。既有 20 个 Oracle Replay 任务可由 `mechanics-m0` manifest 读取，
+   原始 `task.json` 和报告保持可读。
+2. M1 执行骨架：`PARTIAL`。选中单个既有任务时已实际运行 Session、Docker Tool、Workspace
+   Diff、Trace、Grader 和五类摘要；尚未覆盖 30 Case Corpus、多 Turn、Approval/Cancel/
+   Recovery Fault Injection、Recorded Replay 与完整 Security Gate。
+3. Event 仍是唯一执行事实源；Harness 只读取 Event 生成 Trace、结果和 Grader Finding，
+   Reference Patch 不进入被测 Agent 的模型上下文。
 
 S1 仍需保留的限制：
 

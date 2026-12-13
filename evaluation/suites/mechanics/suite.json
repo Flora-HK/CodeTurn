@@ -1,0 +1,7 @@
+{
+  "schema_version": "eval-suite-v1",
+  "id": "mechanics-m0",
+  "version": 1,
+  "kind": "mechanics",
+  "legacy_tasks_root": "../../tasks"
+}

@@ -229,6 +229,23 @@ B02 采用已确认的 B-B-B-A 组合：四层上下文平面、Event 权威、�
 成本与取舍：该方案覆盖显式持久化和可审计撤销，但跨 Session 自动召回、向量语义检索和
 多操作员 namespace 仍未实现，不能描述成完整记忆平台。
 
+## D15：评测运行域隔离，Harness 只从 Event 派生结果
+
+Eval Harness M1 采用 manifest-backed Case 契约，并先建立运行域隔离：
+
+- `repairpilot_dev`、`repairpilot_test`、`repairpilot_e2e` 和 `repairpilot_eval` 是四个
+  独立数据库；测试连接只读取 `CODETURN_TEST_DATABASE_URL`，E2E 只迁移和清理 E2E 域。
+- Case 只保存目标、预算、权限、Grader 和 Fixture 引用；Reference Patch 与 Mock Action
+  不得进入被测 Agent 的模型上下文。
+- Harness 结果、Trace、Workspace Diff 和 Grader Finding 从实际 Session Event、Artifact、
+  Workspace 与测试结果派生；Event 仍是唯一执行事实源。
+- M0 通过兼容 Loader 暴露既有 20 个 Oracle Replay 任务，不复制第二份任务和补丁。
+- Patch Scope、Tool Group、Context 和 Workspace 使用确定性 Grader；LLM Judge 不能决定
+  测试、安全、权限或副作用是否正确。
+
+当前只完成 M1 基础切片。30 Case、Fault Injection、Security Suite 和每 Run Eval
+数据库/Schema 未实现前，M1 必须保持 `PARTIAL`。
+
 ## 回滚原则
 
 - 代码回滚使用 `git revert` 或已确认的路径恢复。

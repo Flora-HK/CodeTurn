@@ -272,6 +272,27 @@ Deterministic replay: 100%
 
 ## Evaluation
 
+2026-12-13 Eval Harness M1 基础切片：
+
+- 既有 20 个任务通过 `evaluation/suites/mechanics/suite.json` 暴露为 `mechanics-m0`，
+  原有 `evaluation/tasks`、Reference Patch 和历史报告未复制或删除。
+- `tests/unit/evaluation/test_m1_contracts.py` 与
+  `tests/unit/evaluation/test_database_isolation.py`：`15 passed`。
+  RED 阶段实际观察到缺失 Loader、Grader、Report、Case 输入校验和数据库 profile
+  校验的失败；GREEN 阶段通过。
+- `tests/integration/evaluation/test_m1_harness.py` 使用真实 Docker Sandbox 运行
+  `null-guard` / B2，写出 Session Event Trace、Artifact ID、Workspace Diff、
+  Patch Scope / Tool Group / Context / Workspace Grader 和五类摘要。
+- `test_m1_harness.py` + `test_session_workspace.py`：`8 passed`。
+- `test_approval_turn.py` + `test_project_tool_turns.py`：`10 passed`。
+- `web/tests/approval-card.test.tsx`：`2 passed`。
+- `scripts/ensure-databases.ps1 -StartPostgres` 实际创建并保留四个数据库：
+  `repairpilot_dev`、`repairpilot_test`、`repairpilot_e2e`、`repairpilot_eval`。
+
+M1 仍为 `PARTIAL`：30 Case Corpus、完整 Fixture 质量门禁、Fault Injection、
+Security Suite、Live / Replay 和每 Run 独立 Eval 数据库或 Schema 尚未完成。本轮未运行
+完整 Integration、完整 E2E、真实模型或真实模型 Suite，因此不产生相应通过声明。
+
 现有报告：
 
 - Mock v1：20 个任务，B0/B1/B2 各 `20/20` 完成，使用真实 Docker Sandbox。

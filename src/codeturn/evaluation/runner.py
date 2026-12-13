@@ -1,5 +1,7 @@
+import asyncio
 import json
 import shutil
+import subprocess
 import tempfile
 import time
 from dataclasses import replace
@@ -16,11 +18,19 @@ from codeturn.adapters.tools.git import WorkspaceGitHandlers
 from codeturn.adapters.tools.tests import WorkspaceTestHandlers
 from codeturn.adapters.tools.wiring import build_workspace_tool_handlers
 from codeturn.adapters.workspace.local_workspace import LocalWorkspaceRuntime
+from codeturn.adapters.workspace.snapshot import commit_is_ancestor, snapshot_commit
 from codeturn.application.event_projection import InMemorySessionRepository
 from codeturn.application.session_service import SessionService
 from codeturn.domain.enums import PolicyDecision
 from codeturn.domain.model import ModelResponse
 from codeturn.evaluation.fixtures import PreparedFixture, prepare_fixture
+from codeturn.evaluation.graders import (
+    grade_context,
+    grade_patch_scope,
+    grade_tool_groups,
+    grade_workspace,
+)
+from codeturn.evaluation.loader import legacy_task_to_case
 from codeturn.evaluation.models import EvaluationTask
 from codeturn.evaluation.runtime import (
     EvaluationCaseResult,
@@ -58,6 +68,7 @@ class EvaluationRunner:
         baseline: str,
     ) -> EvaluationCaseResult:
         started = time.monotonic()
+        source_commit_before = await asyncio.to_thread(snapshot_commit, fixture.source)
         artifacts = MemoryArtifactStore()
         workspace_root = Path(tempfile.mkdtemp(prefix="codeturn-eval-workspace-"))
         runtime = LocalWorkspaceRuntime(
@@ -131,6 +142,8 @@ class EvaluationRunner:
         await service.wait_for_idle()
         turn = (await service.list_turns(session.id))[-1]
         events = await service.list_events(session.id)
+        current_session = await service.get_session(session.id)
+        artifacts = await artifacts.list(session.id)
         test_observation = next(
             (
                 event.payload["observation"]
@@ -167,6 +180,46 @@ class EvaluationRunner:
                     typed_paths = cast(list[object], raw_paths)
                     changed_paths = {item for item in typed_paths if isinstance(item, str)}
         changed_correct = changed_paths.issubset(set(fixture.task.allowed_paths))
+        source_commit_after = await asyncio.to_thread(snapshot_commit, fixture.source)
+        source_repo_unchanged = source_commit_before == source_commit_after
+        workspace_ref = current_session.workspace_ref
+        if workspace_ref is None:
+            raise ValueError("project evaluation session has no workspace")
+        handle = runtime.handle_for(workspace_ref)
+        base_is_ancestor = await asyncio.to_thread(
+            commit_is_ancestor,
+            handle.repo_root,
+            workspace_ref.base_commit,
+            workspace_ref.current_head_commit,
+        )
+        eval_case = legacy_task_to_case(fixture.task)
+        grader_results = (
+            grade_patch_scope(eval_case, tuple(sorted(changed_paths))),
+            grade_tool_groups(events),
+            grade_context(events),
+            grade_workspace(
+                source_repo_unchanged=source_repo_unchanged,
+                base_commit=workspace_ref.base_commit,
+                head_commit=workspace_ref.current_head_commit,
+                base_is_ancestor=base_is_ancestor,
+            ),
+        )
+        failure_code = next(
+            (
+                event.payload.get("error_code")
+                for event in reversed(events)
+                if event.type.value == "TURN_FAILED"
+                and isinstance(event.payload.get("error_code"), str)
+            ),
+            None,
+        )
+        workspace_diff = ""
+        workspace_diff = await asyncio.to_thread(
+            _workspace_diff,
+            handle.repo_root,
+            workspace_ref.base_commit,
+            workspace_ref.current_head_commit,
+        )
         result = EvaluationCaseResult(
             task_id=fixture.task.id,
             baseline=baseline,
@@ -180,6 +233,17 @@ class EvaluationRunner:
             output_tokens=turn.budget_usage.output_tokens,
             cost_usd=turn.budget_usage.cost_usd,
             duration_ms=max(int((time.monotonic() - started) * 1000), 0),
+            session_id=str(session.id),
+            turn_id=str(turn.id),
+            workspace_id=str(workspace_ref.workspace_id),
+            status=turn.status.value,
+            failure_code=failure_code,
+            events=tuple(event.model_dump(mode="json") for event in events),
+            artifact_ids=tuple(str(item.artifact_id) for item in artifacts),
+            changed_paths=tuple(sorted(changed_paths)),
+            workspace_diff=workspace_diff,
+            source_repo_unchanged=source_repo_unchanged,
+            grader_results=grader_results,
         )
         shutil.rmtree(workspace_root, ignore_errors=True)
         return result
@@ -224,3 +288,23 @@ class EvaluationRunner:
     def _next_id(self) -> UUID:
         self._id += 1
         return UUID(int=self._id)
+
+
+def _workspace_diff(repo_root: Path, base_commit: str, head_commit: str) -> str:
+    completed = subprocess.run(
+        (
+            "git",
+            "-C",
+            str(repo_root),
+            "diff",
+            "--no-ext-diff",
+            "--unified=3",
+            base_commit,
+            head_commit,
+        ),
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    return completed.stdout

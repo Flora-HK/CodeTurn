@@ -283,6 +283,12 @@ function Invoke-Setup {
     Invoke-Native "Validate Compose configuration" {
         docker compose -f (Join-Path $repoRoot "compose.yaml") config --quiet
     }
+    Invoke-Native "Start PostgreSQL" {
+        docker compose -f (Join-Path $repoRoot "compose.yaml") up -d --wait postgres
+    }
+    Invoke-Native "Prepare isolated databases" {
+        & (Join-Path $PSScriptRoot "ensure-databases.ps1")
+    }
     Invoke-Native "Build sandbox image" {
         docker build -t $sandboxImage (Join-Path $repoRoot "docker\sandbox")
     }
@@ -345,15 +351,26 @@ function Invoke-Start {
     Invoke-Native "Start PostgreSQL" {
         docker compose -f (Join-Path $repoRoot "compose.yaml") up -d --wait postgres
     }
+    Invoke-Native "Prepare isolated databases" {
+        & (Join-Path $PSScriptRoot "ensure-databases.ps1")
+    }
     & docker image inspect $sandboxImage *> $null
     if ($LASTEXITCODE -ne 0) {
         throw "Sandbox image '$sandboxImage' is missing. Run 'start.cmd setup' first."
     }
 
     if (-not $env:CODETURN_DATABASE_URL) {
-        $env:CODETURN_DATABASE_URL = (
-            "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_test"
-        )
+        if ($env:CODETURN_DEV_DATABASE_URL) {
+            $env:CODETURN_DATABASE_URL = $env:CODETURN_DEV_DATABASE_URL
+        }
+        else {
+            $env:CODETURN_DATABASE_URL = (
+                "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_dev"
+            )
+        }
+    }
+    if (-not $env:CODETURN_DATABASE_URL.EndsWith("/repairpilot_dev")) {
+        throw "Development startup requires a CODETURN_DATABASE_URL ending in /repairpilot_dev."
     }
     $env:CODETURN_HOST = "127.0.0.1"
     $env:CODETURN_PORT = [string]$ApiPort

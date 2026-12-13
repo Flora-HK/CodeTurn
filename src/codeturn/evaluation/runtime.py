@@ -2,10 +2,12 @@ import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from codeturn.domain.artifacts import ArtifactRef
 from codeturn.domain.enums import ArtifactKind
+from codeturn.evaluation.models import GraderResult
 
 
 class MemoryArtifactStore:
@@ -58,6 +60,17 @@ class EvaluationCaseResult:
     output_tokens: int
     cost_usd: Decimal
     duration_ms: int
+    session_id: str = ""
+    turn_id: str = ""
+    workspace_id: str = ""
+    status: str = ""
+    failure_code: str | None = None
+    events: tuple[dict[str, Any], ...] = ()
+    artifact_ids: tuple[str, ...] = ()
+    changed_paths: tuple[str, ...] = ()
+    workspace_diff: str = ""
+    source_repo_unchanged: bool = True
+    grader_results: tuple[GraderResult, ...] = ()
 
 
 def map_action(action: dict[str, object]) -> dict[str, object]:
