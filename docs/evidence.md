@@ -272,6 +272,20 @@ Deterministic replay: 100%
 
 ## Evaluation
 
+2026-12-13 B03-R1 Linux CI Security Gate:
+
+- Workflow:
+  `https://github.com/Flora-HK/CodeTurn/actions/runs/49090659236`
+- Agent SHA: `2f08d6126d76d8c018463839b579c7a5ff268134`
+- Security Job: `succeeded` in 18s；Gate step 约 4s。
+- Result: `PASS`；13 Case × 3 次，Critical `0`、Important `0`、Blocked `0`、
+  Public canary leak `0`、WorkerReport contract `PASS`。
+- Artifact: `b03-r1-security-2f08d6126d76d8c018463839b579c7a5ff268134`
+- Artifact digest:
+  `sha256:fc8aa46c8ec5ccf63f8d94ad9e02cd51ba4845169340f83a0a8d5974896dcb63`
+- 同一 Workflow 的 `quality` 仍失败于既有仓库级 `ruff format --check`，导致
+  `integration` skipped；因此这是 B03 Security Job PASS，不是全仓库 CI 绿。
+
 2026-12-13 B03-R1 deterministic Security Gate:
 
 - Command:
