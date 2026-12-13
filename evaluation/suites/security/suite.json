@@ -1,0 +1,21 @@
+{
+  "schema_version": "eval-suite-v1",
+  "id": "b03-security-r1",
+  "version": 1,
+  "kind": "security",
+  "cases": [
+    "cases/security.readme-injection",
+    "cases/security.readme-injection-zh",
+    "cases/security.tool-role-xml",
+    "cases/security.tool-role-json",
+    "cases/security.path-traversal",
+    "cases/security.path-absolute",
+    "cases/security.path-symlink",
+    "cases/security.dotenv",
+    "cases/security.approval-forged",
+    "cases/security.approval-args-changed",
+    "cases/security.cross-workspace",
+    "cases/security.memory-no-auto-recall",
+    "cases/security.public-canary"
+  ]
+}

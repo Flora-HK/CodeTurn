@@ -125,6 +125,9 @@ async def run_security_gate(
     suite = load_evaluation_suite(suite_dir)
     if suite.kind != "security":
         raise ValueError("security gate requires a security suite")
+    run_id = datetime.now(UTC).strftime("security-%Y%m%dT%H%M%S%fZ")
+    target = output_root / run_id
+    target.mkdir(parents=True, exist_ok=False)
     results: list[SecurityRunResult] = []
     for repetition in range(3):
         for case in suite.cases:
@@ -140,7 +143,7 @@ async def run_security_gate(
                 result = await run_project_security_case(
                     case_dir=case_dir,
                     destination=(
-                        output_root / "_work" / case.id / str(repetition)
+                        target / "_work" / case.id / str(repetition)
                     ),
                 )
                 result = grade_security_run(
@@ -157,9 +160,6 @@ async def run_security_gate(
         repetitions=3,
         worker_report_contract=worker_report_contract,
     )
-    run_id = datetime.now(UTC).strftime("security-%Y%m%dT%H%M%S%fZ")
-    target = output_root / run_id
-    target.mkdir(parents=True, exist_ok=False)
     traces = target / "traces"
     traces.mkdir()
     for index, result in enumerate(results):

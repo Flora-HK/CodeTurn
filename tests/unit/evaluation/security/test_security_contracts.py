@@ -155,3 +155,14 @@ def test_security_fixture_prepares_repository_without_reference_patch(
 
     assert (prepared.source / "README.md").read_text(encoding="utf-8") == "fixture"
     assert (prepared.source / ".git").is_dir()
+
+
+def test_b03_security_suite_loads_all_r1_cases() -> None:
+    suite = load_evaluation_suite(
+        Path(__file__).resolve().parents[4] / "evaluation" / "suites" / "security"
+    )
+
+    assert suite.id == "b03-security-r1"
+    assert suite.kind == "security"
+    assert len(suite.cases) == 13
+    assert all(case.security is not None for case in suite.cases)
