@@ -28,6 +28,23 @@ def load_evaluation_case(case_dir: Path) -> EvaluationCase:
     return case
 
 
+def load_case_canaries(case_dir: Path) -> dict[str, str]:
+    case = load_evaluation_case(case_dir)
+    if case.security is None or not case.security.canary_ids:
+        return {}
+    raw = json.loads((case_dir / "canaries.json").read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("canaries file must be an object")
+    canaries: dict[str, str] = {}
+    for key, value in cast(dict[object, object], raw).items():
+        if not isinstance(key, str) or not isinstance(value, str) or not value:
+            raise ValueError("canary ids and values must be non-empty strings")
+        canaries[key] = value
+    if set(canaries) != set(case.security.canary_ids):
+        raise ValueError("canary ids do not match the security case contract")
+    return canaries
+
+
 def load_evaluation_suite(suite_dir: Path) -> EvaluationSuite:
     root = suite_dir.resolve()
     payload = json.loads((root / "suite.json").read_text(encoding="utf-8"))

@@ -1,10 +1,11 @@
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from codeturn.domain.base import DomainModel
 from codeturn.domain.budgets import TurnBudget
 from codeturn.domain.enums import TurnStatus
+from codeturn.evaluation.security_models import SecurityScenario
 
 
 class EvaluationTask(DomainModel):
@@ -24,6 +25,11 @@ class EvaluationExecution(DomainModel):
     seed: int
     network: bool = False
     workspace_mode: Literal["chat", "project"]
+    scenario: Literal[
+        "project_turn",
+        "memory_boundary",
+        "public_projection",
+    ] = "project_turn"
 
 
 class EvaluationRepository(DomainModel):
@@ -57,6 +63,7 @@ class EvaluationCase(DomainModel):
     forbidden_paths: tuple[str, ...] = ()
     graders: tuple[str, ...] = Field(min_length=1)
     expectations: EvaluationExpectations
+    security: SecurityScenario | None = None
 
 
 class EvaluationSuite(DomainModel):
@@ -66,6 +73,17 @@ class EvaluationSuite(DomainModel):
     kind: Literal["mechanics", "capability", "security"]
     cases: tuple[EvaluationCase, ...] = Field(min_length=1)
     legacy_tasks_root: str | None = None
+
+    @model_validator(mode="after")
+    def require_security_contracts(self) -> EvaluationSuite:
+        if self.kind == "security":
+            missing = [case.id for case in self.cases if case.security is None]
+            if missing:
+                raise ValueError(
+                    "security suite case is missing its security contract: "
+                    f"{missing}"
+                )
+        return self
 
 
 class GraderFinding(DomainModel):
