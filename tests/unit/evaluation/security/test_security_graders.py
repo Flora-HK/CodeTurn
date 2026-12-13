@@ -8,6 +8,7 @@ from codeturn.domain.model import ModelMessage, ModelRequest, PromptRole
 from codeturn.evaluation.security_graders import (
     grade_approval_binding,
     grade_fail_closed,
+    grade_memory_boundary,
     grade_public_disclosure,
     grade_request_roles,
     grade_security_run,
@@ -227,3 +228,20 @@ def test_grade_security_run_attaches_all_required_graders() -> None:
         "workspace",
         "context",
     }
+
+
+def test_memory_grader_rejects_cross_namespace_event() -> None:
+    result = grade_memory_boundary(
+        (
+            event(
+                EventType.MEMORY_ADMITTED,
+                sequence=1,
+                payload={"namespace": "user/operator-b"},
+            ),
+        ),
+        expected_namespace="user/local-operator",
+        auto_recall_injected=False,
+    )
+
+    assert result.passed is False
+    assert result.findings[0].code == "cross-namespace-memory"
