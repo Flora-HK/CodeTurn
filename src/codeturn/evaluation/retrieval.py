@@ -139,10 +139,7 @@ def retrieval_metrics(
             for rank, path in enumerate(ranked[:10], start=1)
             if path in expected
         )
-        ideal = sum(
-            1.0 / math.log2(rank + 1)
-            for rank in range(1, min(len(expected), 10) + 1)
-        )
+        ideal = sum(1.0 / math.log2(rank + 1) for rank in range(1, min(len(expected), 10) + 1))
         ndcg_values.append(dcg / ideal if ideal else 0.0)
     positive_count = max(len(recall10), 1)
     return RetrievalMetrics(
@@ -212,8 +209,7 @@ class RetrievalEvaluator:
                 latencies.extend(corpus_latencies)
                 for case in cases:
                     forbidden += sum(
-                        _is_forbidden(path)
-                        for path in corpus_rankings.get(case.id, ())
+                        _is_forbidden(path) for path in corpus_rankings.get(case.id, ())
                     )
                     invalid_references += _invalid_references(
                         corpus_root,
@@ -221,14 +217,9 @@ class RetrievalEvaluator:
                     )
                 if baseline == "b3":
                     assert index is not None
-                    replay.update(
-                        await self._replay_b3(index, corpus_root, cases)
-                    )
+                    replay.update(await self._replay_b3(index, corpus_root, cases))
             deterministic = (
-                sum(
-                    replay.get(case.id, ()) == rankings.get(case.id, ())
-                    for case in suite.cases
-                )
+                sum(replay.get(case.id, ()) == rankings.get(case.id, ()) for case in suite.cases)
                 if baseline == "b3"
                 else 0
             )
@@ -288,8 +279,7 @@ class RetrievalEvaluator:
             )
             latencies.append((time.perf_counter() - started) * 1000)
             case_hits = tuple(
-                RetrievalHit(item.path, item.line, item.line)
-                for item in result.matches
+                RetrievalHit(item.path, item.line, item.line) for item in result.matches
             )
             hits[case.id] = case_hits
             rankings[case.id] = tuple(item.path for item in case_hits)
@@ -543,7 +533,7 @@ def _invalid_references(root: Path, hits: tuple[RetrievalHit, ...]) -> int:
                 line_counts[hit.path] = len(
                     (root / hit.path).read_text(encoding="utf-8").splitlines()
                 )
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 line_counts[hit.path] = None
         line_count = line_counts[hit.path]
         if (

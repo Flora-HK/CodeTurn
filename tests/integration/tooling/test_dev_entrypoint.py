@@ -90,9 +90,9 @@ def test_dev_rejects_unknown_action(tmp_path: Path) -> None:
     result = run_dev("Launch", state_directory=tmp_path / "run")
 
     assert result.returncode != 0
-    assert "cannot validate argument on parameter 'action'" in (
-        result.stderr + result.stdout
-    ).lower()
+    assert (
+        "cannot validate argument on parameter 'action'" in (result.stderr + result.stdout).lower()
+    )
 
 
 def test_dev_start_fails_fast_and_rolls_back_when_vite_exits(
@@ -101,9 +101,7 @@ def test_dev_start_fails_fast_and_rolls_back_when_vite_exits(
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     (fake_bin / "pnpm.cmd").write_text(
-        "@echo off\r\n"
-        "echo Port 5173 is in use, trying another one...\r\n"
-        "exit /b 1\r\n",
+        "@echo off\r\necho Port 5173 is in use, trying another one...\r\nexit /b 1\r\n",
         encoding="utf-8",
     )
     with socket.socket() as api_probe:
@@ -131,9 +129,7 @@ def test_dev_start_fails_fast_and_rolls_back_when_vite_exits(
     )
 
     assert result.returncode != 0
-    assert "web process exited before readiness" in (
-        result.stderr + result.stdout
-    ).lower()
+    assert "web process exited before readiness" in (result.stderr + result.stdout).lower()
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", api_port))

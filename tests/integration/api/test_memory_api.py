@@ -194,6 +194,7 @@ def test_composed_memory_service_persists_search_revoke_and_audit_events() -> No
         environment="test",
         database_url=DATABASE_URL,
     )
+
     async def scenario() -> None:
         services = build_application_services(
             settings,
@@ -216,8 +217,7 @@ def test_composed_memory_service_persists_search_revoke_and_audit_events() -> No
             source_event = next(
                 event
                 for event in events
-                if event.type is EventType.USER_MESSAGE_RECORDED
-                and event.turn_id == sent.turn.id
+                if event.type is EventType.USER_MESSAGE_RECORDED and event.turn_id == sent.turn.id
             )
             admitted = await services.memory_service.admit(
                 namespace="user/local-operator",

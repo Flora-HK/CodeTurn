@@ -121,10 +121,7 @@ class WorkspaceFileHandlers:
         arguments: DomainModel,
         scope: ToolExecutionScope,
     ) -> RepositoryOverviewResult:
-        if (
-            not isinstance(arguments, RepositoryOverviewArguments)
-            or scope.workspace_ref is None
-        ):
+        if not isinstance(arguments, RepositoryOverviewArguments) or scope.workspace_ref is None:
             raise WorkspaceEscape("workspace is unavailable")
         guard = self._guard(scope)
         root = guard.resolve_directory(".")
@@ -141,9 +138,7 @@ class WorkspaceFileHandlers:
         files = [
             path
             for path in root.rglob("*")
-            if path.is_file()
-            and not path.is_symlink()
-            and not _hidden(guard.relative(path))
+            if path.is_file() and not path.is_symlink() and not _hidden(guard.relative(path))
         ]
         file_types: dict[str, int] = {}
         for path in files:

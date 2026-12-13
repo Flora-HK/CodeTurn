@@ -93,9 +93,7 @@ async def _workspace(tmp_path: Path) -> tuple[LocalWorkspaceRuntime, ToolExecuti
         clock=lambda: NOW,
         id_factory=lambda: UUID(int=7101),
     )
-    reference = await runtime.create(
-        WorkspaceSpec(repository_ref="local:source")
-    )
+    reference = await runtime.create(WorkspaceSpec(repository_ref="local:source"))
     scope = ToolExecutionScope(
         session_id=UUID(int=7102),
         turn_id=UUID(int=7103),

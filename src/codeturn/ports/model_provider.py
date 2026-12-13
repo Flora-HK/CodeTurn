@@ -35,9 +35,7 @@ class ModelProviderError(RuntimeError):
         }
         self.kind = kind
         self.retryable = kind in retryable_kinds if retryable is None else retryable
-        self.fallback_eligible = (
-            self.retryable if fallback_eligible is None else fallback_eligible
-        )
+        self.fallback_eligible = self.retryable if fallback_eligible is None else fallback_eligible
         self.status_code = status_code
         super().__init__(f"model provider failure: {kind.value}")
 

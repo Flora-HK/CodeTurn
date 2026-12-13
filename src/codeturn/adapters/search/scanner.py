@@ -231,9 +231,7 @@ def _directory_exclusions(
     folded = name.casefold()
     if folded.startswith("."):
         reasons.append("hidden")
-    if folded in _EXCLUDED_DIRECTORIES or folded in {
-        value.casefold() for value in additional
-    }:
+    if folded in _EXCLUDED_DIRECTORIES or folded in {value.casefold() for value in additional}:
         reasons.append("directory")
     if _sensitive_name(name):
         reasons.append("sensitive")

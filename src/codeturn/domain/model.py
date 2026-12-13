@@ -82,11 +82,7 @@ class ProviderCapabilities(DomainModel):
 
     @property
     def usable_context_tokens(self) -> int:
-        return (
-            self.context_window_tokens
-            - self.max_output_tokens
-            - self.safety_margin_tokens
-        )
+        return self.context_window_tokens - self.max_output_tokens - self.safety_margin_tokens
 
 
 class ModelResponse(DomainModel):
@@ -118,9 +114,7 @@ class ModelResponse(DomainModel):
             if not self.content:
                 raise ValueError("model responses require content or tool calls")
             blocks = (TextBlock(text=self.content),)
-        call_ids = [
-            block.provider_call_id for block in blocks if isinstance(block, ToolCallBlock)
-        ]
+        call_ids = [block.provider_call_id for block in blocks if isinstance(block, ToolCallBlock)]
         if len(call_ids) != len(set(call_ids)):
             raise ValueError("provider_call_id values must be unique")
         return self

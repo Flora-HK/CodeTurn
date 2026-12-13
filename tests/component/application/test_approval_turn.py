@@ -279,15 +279,11 @@ def test_patch_and_test_tools_pause_for_approval_and_execute_once() -> None:
         events = await service.list_events(session.id)
         assert sum(event.type.value == "TOOL_STARTED" for event in events) == 2
         tool_call_ids = {
-            event.payload["tool_call_id"]
-            for event in events
-            if event.type.value == "TOOL_STARTED"
+            event.payload["tool_call_id"] for event in events if event.type.value == "TOOL_STARTED"
         }
         for tool_call_id in tool_call_ids:
             related = [
-                event
-                for event in events
-                if event.payload.get("tool_call_id") == tool_call_id
+                event for event in events if event.payload.get("tool_call_id") == tool_call_id
             ]
             assert len({event.step_id for event in related}) == 1
             assert related[0].step_id is not None
@@ -394,9 +390,7 @@ def test_multiple_approvals_from_one_model_response_resume_same_batch() -> None:
         assert calls == ["apply_patch", "run_tests"]
         assert len(provider.requests) == 2
         events = await service.list_events(session.id)
-        decisions = [
-            event for event in events if event.type.value == "DECISION_RECORDED"
-        ]
+        decisions = [event for event in events if event.type.value == "DECISION_RECORDED"]
         assert [event.payload["provider_call_id"] for event in decisions[:2]] == [
             "call-patch",
             "call-tests",

@@ -48,7 +48,7 @@ def parse_generated_title(content: str) -> str | None:
     raw_title = cast(dict[str, object], value).get("title")
     if not isinstance(raw_title, str):
         return None
-    title = " ".join(raw_title.strip(' \t\r\n"\'“”').split())
+    title = " ".join(raw_title.strip(" \t\r\n\"'“”").split())
     if not title:
         return None
     return title[:40]

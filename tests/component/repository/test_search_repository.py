@@ -87,11 +87,7 @@ def make_index(
         index_root=tmp_path / "indexes",
         handles=handles,
         embedding_provider=Embeddings(),
-        reranker=(
-            reranker
-            if reranker is not None
-            else Reranker(fail=reranker_fails)
-        ),
+        reranker=(reranker if reranker is not None else Reranker(fail=reranker_fails)),
     )
     return index, reference
 

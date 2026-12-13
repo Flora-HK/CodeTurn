@@ -558,10 +558,7 @@ class SessionService:
             inflight = self._approval_inflight.get(session_id)
             if inflight is not None:
                 inflight_turn_id, inflight_approval_id, inflight_decision = inflight
-                if (
-                    inflight_turn_id == turn_id
-                    and inflight_approval_id == approval_id
-                ):
+                if inflight_turn_id == turn_id and inflight_approval_id == approval_id:
                     if inflight_decision is not decision:
                         raise VersionConflict("approval decision is already in progress")
                     return turn
@@ -794,9 +791,7 @@ class SessionService:
         prompt: str,
         initial_title: str,
     ) -> None:
-        task = asyncio.create_task(
-            self._generate_title(session_id, prompt, initial_title)
-        )
+        task = asyncio.create_task(self._generate_title(session_id, prompt, initial_title))
         self._title_tasks.add(task)
         task.add_done_callback(self._title_tasks.discard)
 
@@ -1110,12 +1105,7 @@ class SessionService:
                 "head_commit": result_commit,
                 "generation": (
                     session.workspace_ref.generation
-                    + (
-                        1
-                        if result_commit
-                        != session.workspace_ref.current_head_commit
-                        else 0
-                    )
+                    + (1 if result_commit != session.workspace_ref.current_head_commit else 0)
                 ),
             }
         )
@@ -1251,9 +1241,7 @@ class SessionService:
                     else None
                 ),
                 workspace_base_commit=(
-                    session.workspace_ref.base_commit
-                    if session.workspace_ref is not None
-                    else None
+                    session.workspace_ref.base_commit if session.workspace_ref is not None else None
                 ),
             )
             if assessment.classification in {
@@ -1379,9 +1367,7 @@ class SessionService:
                 "resume_action": assessment.action.value,
                 "classification": assessment.classification.value,
                 "checkpoint_id": (
-                    str(assessment.checkpoint_id)
-                    if assessment.checkpoint_id is not None
-                    else None
+                    str(assessment.checkpoint_id) if assessment.checkpoint_id is not None else None
                 ),
                 "step_index": assessment.step_index,
                 "model_output_artifact_id": (

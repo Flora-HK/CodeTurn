@@ -26,9 +26,7 @@ def test_code_tokens_split_identifiers_paths_errors_and_chinese_stably() -> None
         "src/adapters/search.py 仓库检索"
     )
 
-    assert {"httpserver", "http", "server", "parse", "response", "snake", "case"} <= set(
-        tokens
-    )
+    assert {"httpserver", "http", "server", "parse", "response", "snake", "case"} <= set(tokens)
     assert {"tool_argument_invalid", "tool", "argument", "invalid"} <= set(tokens)
     assert {"src/adapters/search.py", "src", "adapters", "search", "py"} <= set(tokens)
     assert {"仓库", "库检", "检索"} <= set(tokens)

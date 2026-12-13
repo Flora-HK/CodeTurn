@@ -42,11 +42,7 @@ class LocalWorkspaceRuntime:
         self._handles = handles or WorkspaceHandleStore()
 
     async def create(self, spec: WorkspaceSpec) -> WorkspaceRef:
-        source = (
-            self._source_for(spec.repository_ref)
-            if spec.repository_ref is not None
-            else None
-        )
+        source = self._source_for(spec.repository_ref) if spec.repository_ref is not None else None
         workspace_id = self._id_factory()
         workspace_root = self._workspace_root / str(workspace_id)
         repo_root = workspace_root / "repo"
@@ -98,8 +94,7 @@ class LocalWorkspaceRuntime:
         except WorkspaceUnavailable:
             return workspace.model_copy(update={"state": WorkspaceState.UNAVAILABLE})
         if (
-            workspace.head_commit is not None
-            and commit != workspace.head_commit
+            workspace.head_commit is not None and commit != workspace.head_commit
         ) or not await asyncio.to_thread(
             commit_is_ancestor,
             repo_root,

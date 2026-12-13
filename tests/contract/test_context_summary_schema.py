@@ -58,12 +58,8 @@ def test_context_summary_v3_round_trips_anchors_and_notes() -> None:
     summary = ContextSummary(
         session_goal=anchor(AnchorKind.GOAL, "Fix the parser"),
         current_objective=anchor(AnchorKind.REQUEST, "Inspect the failure"),
-        confirmed_decisions=(
-            anchor(AnchorKind.DECISION, "Keep the public API"),
-        ),
-        constraints=(
-            anchor(AnchorKind.CONSTRAINT, "Do not modify migrations"),
-        ),
+        confirmed_decisions=(anchor(AnchorKind.DECISION, "Keep the public API"),),
+        constraints=(anchor(AnchorKind.CONSTRAINT, "Do not modify migrations"),),
         repository_facts=(),
         modified_files=(),
         last_test_status=TestStatus.UNKNOWN,
@@ -100,12 +96,8 @@ def test_continuity_render_budget_preserves_constraints_after_large_goal() -> No
             text="Inspect failure",
             source_event_ids=(UUID(int=42_002),),
         ),
-        confirmed_decisions=(
-            anchor(AnchorKind.DECISION, "Keep the public API"),
-        ),
-        constraints=(
-            anchor(AnchorKind.CONSTRAINT, "Do not modify migrations"),
-        ),
+        confirmed_decisions=(anchor(AnchorKind.DECISION, "Keep the public API"),),
+        constraints=(anchor(AnchorKind.CONSTRAINT, "Do not modify migrations"),),
         repository_facts=(),
         modified_files=(),
         last_test_status=TestStatus.FAILED,

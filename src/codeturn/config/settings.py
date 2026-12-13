@@ -77,9 +77,7 @@ class Settings(BaseSettings):
         if (
             self.workspace_root is not None
             and self.repository_index_root is not None
-            and self.repository_index_root.resolve().is_relative_to(
-                self.workspace_root.resolve()
-            )
+            and self.repository_index_root.resolve().is_relative_to(self.workspace_root.resolve())
         ):
             raise ValueError("repository index root must be outside workspace_root")
         if (

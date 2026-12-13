@@ -228,9 +228,7 @@ def test_max_steps_stops_before_starting_a_model_step_beyond_limit() -> None:
         assert turn.failure_code == "BUDGET_EXHAUSTED"
         assert sum(event.type.value == "MODEL_REQUESTED" for event in events) == 2
         assert sum(event.type.value == "TOOL_STARTED" for event in events) == 1
-        assert sum(
-            event.type.value == "TOOL_INTENT_DEDUPLICATED" for event in events
-        ) == 1
+        assert sum(event.type.value == "TOOL_INTENT_DEDUPLICATED" for event in events) == 1
         failure = next(event for event in events if event.type.value == "TURN_FAILED")
         assert failure.payload["budget_kind"] == "STEPS"
         assert failure.step_id is not None
@@ -313,8 +311,7 @@ def test_no_progress_stops_after_identical_read_evidence() -> None:
             event.payload["observation"]
             for event in events
             if event.type.value == "OBSERVATION_RECORDED"
-            and event.payload["observation"]["structured_data"].get("status")
-            == "DUPLICATE_REUSED"
+            and event.payload["observation"]["structured_data"].get("status") == "DUPLICATE_REUSED"
         ]
         assert len(duplicate_observations) == 2
         assert all(
@@ -356,10 +353,7 @@ def test_progress_gate_allows_direct_answer_without_tools() -> None:
         assert counter.calls == 1
         assert sum(event.type.value == "PROGRESS_GATE_TRIGGERED" for event in events) == 1
         assert provider.requests[-1].tools == ()
-        assert (
-            "已有调查不能产生新证据"
-            in (provider.requests[-1].messages[0].content or "")
-        )
+        assert "已有调查不能产生新证据" in (provider.requests[-1].messages[0].content or "")
 
     asyncio.run(scenario())
 
@@ -416,11 +410,7 @@ def test_tests_pass_then_repeated_reads_close_tool_access() -> None:
         events = await service.list_events(session.id)
 
         assert turn.status is TurnStatus.COMPLETED
-        gate = next(
-            event
-            for event in events
-            if event.type.value == "PROGRESS_GATE_TRIGGERED"
-        )
+        gate = next(event for event in events if event.type.value == "PROGRESS_GATE_TRIGGERED")
         assert gate.payload["reason"] == "tests_passed_read_only_streak"
         assert provider.requests[-1].tools == ()
 

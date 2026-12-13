@@ -61,7 +61,7 @@ class RepositoryIndexCache:
         path = self.manifest_path(workspace_id)
         try:
             metadata = RepositoryIndexMetadata.model_validate_json(path.read_bytes())
-        except (OSError, ValidationError, ValueError):
+        except OSError, ValidationError, ValueError:
             return RepositoryIndexDecision.REBUILD
         if metadata.status is not RepositoryIndexStatus.READY:
             return RepositoryIndexDecision.REBUILD

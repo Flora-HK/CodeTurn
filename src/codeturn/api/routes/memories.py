@@ -23,9 +23,7 @@ async def admit_memory(
     request: Request,
 ) -> JSONResponse:
     if body.namespace != OPERATOR_NAMESPACE:
-        raise MemoryAdmissionDenied(
-            "operator token is not authorized for this memory namespace"
-        )
+        raise MemoryAdmissionDenied("operator token is not authorized for this memory namespace")
     record = await _service(request).admit(
         namespace=OPERATOR_NAMESPACE,
         kind=body.kind,

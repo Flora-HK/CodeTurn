@@ -89,9 +89,7 @@ def test_repository_picker_cancel_and_invalid_selection(tmp_path: Path) -> None:
     with TestClient(app) as client:
         response = client.post("/api/v1/workspaces/pick-repository")
     assert response.status_code == 400
-    assert response.json()["error"]["message"] == (
-        "selected path is not a git repository root"
-    )
+    assert response.json()["error"]["message"] == ("selected path is not a git repository root")
 
 
 def test_repository_picker_rejects_concurrent_requests(tmp_path: Path) -> None:
@@ -118,9 +116,7 @@ def test_repository_picker_rejects_concurrent_requests(tmp_path: Path) -> None:
             transport=transport,
             base_url="http://testserver",
         ) as client:
-            first = asyncio.create_task(
-                client.post("/api/v1/workspaces/pick-repository")
-            )
+            first = asyncio.create_task(client.post("/api/v1/workspaces/pick-repository"))
             await started.wait()
             second = await client.post("/api/v1/workspaces/pick-repository")
             release.set()

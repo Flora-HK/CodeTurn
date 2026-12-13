@@ -154,11 +154,7 @@ def _python_ranges(
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             name = ".".join((*parents, node.name))
             kind = (
-                "class"
-                if isinstance(node, ast.ClassDef)
-                else "method"
-                if parents
-                else "function"
+                "class" if isinstance(node, ast.ClassDef) else "method" if parents else "function"
             )
             symbols.append((name, kind, node.lineno, node.end_lineno or node.lineno))
             next_parents = (*parents, node.name)
@@ -178,8 +174,7 @@ def _python_ranges(
     )
     ranges: list[tuple[str | None, str | None, int, int]] = []
     ranges.extend(
-        (None, None, start, end)
-        for start, end in _gap_ranges(top_level_ranges, line_count)
+        (None, None, start, end) for start, end in _gap_ranges(top_level_ranges, line_count)
     )
     ranges.extend((name, kind, start, end) for name, kind, start, end in symbols)
     return _sorted_trimmed_ranges(ranges, source.splitlines())
@@ -224,8 +219,7 @@ def _tree_sitter_ranges(
     for item in getattr(result, "structure", ()):
         visit(item, ())
     merged: list[tuple[str | None, str | None, int, int]] = [
-        (None, None, start, end)
-        for start, end in _gap_ranges(tuple(top_level), line_count)
+        (None, None, start, end) for start, end in _gap_ranges(tuple(top_level), line_count)
     ]
     merged.extend(ranges)
     if not merged:

@@ -188,7 +188,7 @@ class LocalRepositoryIndex:
             if decision is RepositoryIndexDecision.INCREMENTAL:
                 try:
                     chunks = self._incremental_update(workspace, scan, database)
-                except (OSError, sqlite3.DatabaseError, ValueError):
+                except OSError, sqlite3.DatabaseError, ValueError:
                     decision = RepositoryIndexDecision.REBUILD
             if decision is RepositoryIndexDecision.REBUILD:
                 chunks = self._full_rebuild(workspace, scan)
@@ -319,7 +319,7 @@ class LocalRepositoryIndex:
                 include_tests=include_tests,
             )
             bm25_error = False
-        except (OSError, sqlite3.DatabaseError, ValueError):
+        except OSError, sqlite3.DatabaseError, ValueError:
             bm25_hits = ()
             bm25_error = True
             missing.append("bm25")
@@ -365,15 +365,10 @@ class LocalRepositoryIndex:
         }
         for hits in dense_hits.values():
             chunk_by_id.update({hit.chunk.chunk_id: hit.chunk for hit in hits})
-        bm25_ranks = {
-            hit.chunk.chunk_id: hit.rank for hit in bm25_hits
-        }
-        code_ranks = {
-            hit.chunk.chunk_id: hit.rank for hit in dense_hits.get("code_dense", ())
-        }
+        bm25_ranks = {hit.chunk.chunk_id: hit.rank for hit in bm25_hits}
+        code_ranks = {hit.chunk.chunk_id: hit.rank for hit in dense_hits.get("code_dense", ())}
         multilingual_ranks = {
-            hit.chunk.chunk_id: hit.rank
-            for hit in dense_hits.get("multilingual_dense", ())
+            hit.chunk.chunk_id: hit.rank for hit in dense_hits.get("multilingual_dense", ())
         }
         hybrid_hits = tuple(
             HybridHit(
@@ -392,9 +387,7 @@ class LocalRepositoryIndex:
             candidate_counts={
                 "bm25": len(bm25_hits),
                 "code_dense": len(dense_hits.get("code_dense", ())),
-                "multilingual_dense": len(
-                    dense_hits.get("multilingual_dense", ())
-                ),
+                "multilingual_dense": len(dense_hits.get("multilingual_dense", ())),
             },
         )
 
@@ -473,8 +466,7 @@ class LocalRepositoryIndex:
             ranked = [
                 hit
                 for hit in ranked
-                if rerank_scores.get(hit.chunk.chunk_id, float("-inf"))
-                >= self._min_rerank_score
+                if rerank_scores.get(hit.chunk.chunk_id, float("-inf")) >= self._min_rerank_score
             ]
         handle = self._handles.get(workspace.workspace_id)
         guard = WorkspacePathGuard(handle.repo_root)
@@ -544,14 +536,11 @@ class LocalRepositoryIndex:
         connection = _open_database(database)
         try:
             previous = {
-                row[0]: row[1]
-                for row in connection.execute("SELECT path, sha256 FROM files")
+                row[0]: row[1] for row in connection.execute("SELECT path, sha256 FROM files")
             }
             current = {item.path: item.sha256 for item in scan.files}
             changed_paths = sorted(
-                path
-                for path in current
-                if path not in previous or previous[path] != current[path]
+                path for path in current if path not in previous or previous[path] != current[path]
             )
             removed_paths = sorted(set(previous) - set(current))
             changed_files = tuple(item for item in scan.files if item.path in set(changed_paths))
@@ -690,9 +679,7 @@ class LocalRepositoryIndex:
                 row[0]: max(row[1], 1.0)
                 for row in connection.execute("SELECT field, average_length FROM field_stats")
             }
-            document_count = connection.execute(
-                "SELECT COUNT(*) FROM chunks"
-            ).fetchone()[0]
+            document_count = connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
             frequencies_by_term = Counter(row[0] for row in term_rows)
             weights = {
                 "symbol": self._bm25_config.symbol_weight,
@@ -1038,9 +1025,7 @@ def _database_is_valid(path: Path) -> bool:
             result = connection.execute("PRAGMA quick_check").fetchone()
             tables = {
                 row[0]
-                for row in connection.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'table'"
-                )
+                for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
             }
             return (
                 result == ("ok",)
@@ -1075,8 +1060,7 @@ def _matches_filters(
     if language_filter is not None and language != language_filter:
         return False
     return not paths or any(
-        path == value or path.startswith(f"{value.rstrip('/')}/")
-        for value in paths
+        path == value or path.startswith(f"{value.rstrip('/')}/") for value in paths
     )
 
 

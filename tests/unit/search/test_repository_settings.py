@@ -12,9 +12,7 @@ def test_repository_cache_roots_default_below_artifact_root(tmp_path: Path) -> N
     assert settings.effective_model_cache_root == artifacts / "model-cache" / "fastembed"
     assert settings.effective_repository_index_root == artifacts / "repository-index"
     assert settings.repository_code_embedding_model == "jinaai/jina-embeddings-v2-base-code"
-    assert settings.repository_multilingual_embedding_model == (
-        "intfloat/multilingual-e5-large"
-    )
+    assert settings.repository_multilingual_embedding_model == ("intfloat/multilingual-e5-large")
     assert settings.repository_reranker_model == "BAAI/bge-reranker-base"
 
 

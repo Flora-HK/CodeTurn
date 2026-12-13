@@ -5,9 +5,7 @@ from dataclasses import dataclass
 
 from codeturn.domain.extensions import RepositoryChunk
 
-_TOKEN_PATTERN = re.compile(
-    r"[A-Za-z_][A-Za-z0-9_.:/-]*|[\u3400-\u4dbf\u4e00-\u9fff]+|\d+"
-)
+_TOKEN_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_.:/-]*|[\u3400-\u4dbf\u4e00-\u9fff]+|\d+")
 _CAMEL_BOUNDARY_1 = re.compile(r"([a-z0-9])([A-Z])")
 _CAMEL_BOUNDARY_2 = re.compile(r"([A-Z]+)([A-Z][a-z])")
 _SEPARATORS = re.compile(r"[./:_-]+")
@@ -74,10 +72,7 @@ class BM25Index:
             self._field_terms[chunk.chunk_id] = {
                 field: Counter(tokens) for field, tokens in fields.items()
             }
-            lengths = {
-                field: len(tokens)
-                for field, tokens in fields.items()
-            }
+            lengths = {field: len(tokens) for field, tokens in fields.items()}
             self._field_lengths[chunk.chunk_id] = lengths
             totals.update(lengths)
         if chunks:
@@ -166,11 +161,7 @@ def _camel_tokens(value: str) -> list[str]:
     separated = _CAMEL_BOUNDARY_2.sub(r"\1 \2", value)
     separated = _CAMEL_BOUNDARY_1.sub(r"\1 \2", separated)
     lowered = value.casefold()
-    return [
-        token.casefold()
-        for token in separated.split()
-        if token.casefold() != lowered
-    ]
+    return [token.casefold() for token in separated.split() if token.casefold() != lowered]
 
 
 def _is_cjk(value: str) -> bool:

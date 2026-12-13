@@ -110,9 +110,7 @@ def test_workspace_attach_uses_recorded_current_head(tmp_path: Path) -> None:
             encoding="utf-8",
         )
         result_commit = await runtime.commit(workspace)
-        recorded = workspace.model_copy(
-            update={"head_commit": result_commit, "generation": 1}
-        )
+        recorded = workspace.model_copy(update={"head_commit": result_commit, "generation": 1})
 
         attached = await runtime.attach(recorded)
 
@@ -174,9 +172,7 @@ def test_workspace_attach_rejects_recorded_head_drift(tmp_path: Path) -> None:
             encoding="utf-8",
         )
         result_commit = await runtime.commit(workspace)
-        drifted = workspace.model_copy(
-            update={"head_commit": "f" * 40, "generation": 1}
-        )
+        drifted = workspace.model_copy(update={"head_commit": "f" * 40, "generation": 1})
 
         attached = await runtime.attach(drifted)
 
@@ -306,7 +302,7 @@ def test_apply_patch_classifies_corrupt_diff_as_argument_invalid(
             "+++ b/explanation.py\n"
             "@@ -0,0 +1,3 @@\n"
             "+def explain() -> str:\n"
-            "+    return \"ok\"\n"
+            '+    return "ok"\n'
         )
 
         with pytest.raises(DomainError) as raised:

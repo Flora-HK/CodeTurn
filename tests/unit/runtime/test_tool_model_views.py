@@ -210,9 +210,7 @@ def test_structural_search_diff_and_patch_views_contain_usable_payloads() -> Non
             patch_sha256="a" * 64,
             bytes_applied=100,
         ),
-        ApplyPatchArguments(
-            unified_diff="--- a/README.md\n+++ b/README.md\n+Repository guide."
-        ),
+        ApplyPatchArguments(unified_diff="--- a/README.md\n+++ b/README.md\n+Repository guide."),
         10_000,
     )
 

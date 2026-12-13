@@ -52,9 +52,7 @@ class WorkspaceTestHandlers:
             timed_out=False,
             tests_passed=_count(_PASSED, output),
             tests_failed=_count(_FAILED, output) + _count(_ERRORS, output),
-            failed_tests=tuple(
-                match.strip() for match in _FAILED_TEST.findall(output)
-            ),
+            failed_tests=tuple(match.strip() for match in _FAILED_TEST.findall(output)),
             stdout_summary=result.stdout_summary,
             stderr_summary=result.stderr_summary,
             truncated=result.truncated,

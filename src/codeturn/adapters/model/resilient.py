@@ -255,9 +255,7 @@ def _validate_response(response: ModelResponse) -> None:
     if not response.blocks:
         raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE)
     provider_call_ids = [
-        block.provider_call_id
-        for block in response.blocks
-        if isinstance(block, ToolCallBlock)
+        block.provider_call_id for block in response.blocks if isinstance(block, ToolCallBlock)
     ]
     if len(provider_call_ids) != len(set(provider_call_ids)):
         raise ModelProviderError(ModelFailureKind.INVALID_RESPONSE)

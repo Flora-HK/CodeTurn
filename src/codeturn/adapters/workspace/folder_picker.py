@@ -65,9 +65,7 @@ def repository_relative_path(selected: Path, allowed_root: Path) -> str:
     if not resolved.is_dir() or not resolved.is_relative_to(root):
         raise ValueError("repository path is outside allowed root")
     try:
-        top_level = Path(
-            run_git("rev-parse", "--show-toplevel", cwd=resolved)
-        ).resolve(strict=True)
+        top_level = Path(run_git("rev-parse", "--show-toplevel", cwd=resolved)).resolve(strict=True)
     except WorkspaceUnavailable as exc:
         raise ValueError("selected path is not a git repository root") from exc
     if top_level != resolved:

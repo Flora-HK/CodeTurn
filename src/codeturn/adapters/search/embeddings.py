@@ -132,7 +132,4 @@ def _embed_batch(
     batch: list[str],
     batch_size: int,
 ) -> list[tuple[float, ...]]:
-    return [
-        tuple(float(value) for value in vector)
-        for vector in model.embed(batch, batch_size)
-    ]
+    return [tuple(float(value) for value in vector) for vector in model.embed(batch, batch_size)]

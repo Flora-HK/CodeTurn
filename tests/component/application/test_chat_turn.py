@@ -176,9 +176,7 @@ def test_chat_tool_call_is_returned_to_model_as_denied_observation() -> None:
 
         events = await repository.list_events(session.id)
         assert sum(event.type.value == "TOOL_STARTED" for event in events) == 0
-        observation = next(
-            event for event in events if event.type.value == "OBSERVATION_RECORDED"
-        )
+        observation = next(event for event in events if event.type.value == "OBSERVATION_RECORDED")
         assert observation.payload["observation"]["status"] == "DENIED"
         second_request = provider.requests[-1]
         tool_result = next(

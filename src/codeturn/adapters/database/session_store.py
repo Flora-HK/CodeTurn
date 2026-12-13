@@ -39,9 +39,7 @@ class PostgresSessionRepository:
         async with self._session_factory() as db, db.begin():
             await db.execute(insert(agent_sessions).values(self._session_values(session)))
             await db.execute(insert(agent_turns).values(self._turn_values(turn)))
-            await db.execute(
-                insert(agent_messages).values(self._message_values(user_message))
-            )
+            await db.execute(insert(agent_messages).values(self._message_values(user_message)))
             for event in events:
                 await db.execute(insert(agent_events).values(self._event_values(event)))
 
@@ -202,13 +200,7 @@ class PostgresSessionRepository:
     async def get_event(self, event_id: UUID) -> SessionEvent | None:
         async with self._session_factory() as db:
             row = (
-                (
-                    await db.execute(
-                        select(agent_events).where(
-                            agent_events.c.event_id == event_id
-                        )
-                    )
-                )
+                (await db.execute(select(agent_events).where(agent_events.c.event_id == event_id)))
                 .mappings()
                 .one_or_none()
             )

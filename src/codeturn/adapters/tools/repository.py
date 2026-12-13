@@ -36,10 +36,7 @@ class WorkspaceRepositorySearchHandler:
         arguments: DomainModel,
         scope: ToolExecutionScope,
     ) -> SearchRepositoryResult:
-        if (
-            not isinstance(arguments, SearchRepositoryArguments)
-            or scope.workspace_ref is None
-        ):
+        if not isinstance(arguments, SearchRepositoryArguments) or scope.workspace_ref is None:
             raise WorkspaceEscape("workspace is unavailable")
         handle = self._handles.get(scope.workspace_ref.workspace_id)
         guard = WorkspacePathGuard(handle.repo_root, scope.allowed_paths)
@@ -114,10 +111,7 @@ class WorkspaceRepositorySearchHandler:
                 }
             )
         return SearchRepositoryResult(
-            summary=(
-                f"found {len(evidence.hits)} repository chunks via "
-                f"{evidence.strategy}"
-            ),
+            summary=(f"found {len(evidence.hits)} repository chunks via {evidence.strategy}"),
             query=evidence.query,
             strategy=evidence.strategy,
             index_id=evidence.index_id,

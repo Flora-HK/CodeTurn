@@ -72,9 +72,7 @@ def test_same_search_reuses_evidence_when_result_was_not_truncated() -> None:
             "glob": "**/*.py",
             "max_results": 100,
         },
-        structured_data={
-            "matches": [{"path": "src/app.py", "line": 10, "preview": "repairpilot"}]
-        },
+        structured_data={"matches": [{"path": "src/app.py", "line": 10, "preview": "repairpilot"}]},
     )
 
     reusable = find_reusable_evidence(

@@ -40,13 +40,7 @@ def canonical_tool_intent(
         normalized = {
             "query": _query(arguments.get("query"), False),
             "paths": tuple(
-                sorted(
-                    {
-                        _path(value)
-                        for value in _strings(arguments.get("paths"))
-                        if _path(value)
-                    }
-                )
+                sorted({_path(value) for value in _strings(arguments.get("paths")) if _path(value)})
             ),
             "language": _text(arguments.get("language")).casefold() or None,
             "include_tests": arguments.get("include_tests") is not False,
@@ -77,24 +71,14 @@ def canonical_tool_intent(
         normalized = {
             "targets": tuple(
                 sorted(
-                    {
-                        value.strip()
-                        for value in _strings(arguments.get("targets"))
-                        if value.strip()
-                    }
+                    {value.strip() for value in _strings(arguments.get("targets")) if value.strip()}
                 )
             )
         }
     elif tool_name == "git_diff":
         normalized = {
             "paths": tuple(
-                sorted(
-                    {
-                        _path(value)
-                        for value in _strings(arguments.get("paths"))
-                        if _path(value)
-                    }
-                )
+                sorted({_path(value) for value in _strings(arguments.get("paths")) if _path(value)})
             ),
             "context_lines": _integer(arguments.get("context_lines")),
             "include_untracked": arguments.get("include_untracked") is True,
@@ -149,8 +133,7 @@ def range_is_covered(
     ranges: Sequence[tuple[int, int]],
 ) -> bool:
     return any(
-        covered_start <= start and end <= covered_end
-        for covered_start, covered_end in ranges
+        covered_start <= start and end <= covered_end for covered_start, covered_end in ranges
     )
 
 

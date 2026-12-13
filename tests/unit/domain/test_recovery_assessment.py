@@ -197,9 +197,7 @@ def test_checkpoint_completed_tool_without_evidence_is_invalid() -> None:
         event(1, EventType.TURN_STARTED),
         saved_checkpoint(2),
     )
-    incomplete = checkpoint(2).model_copy(
-        update={"completed_tool_call_ids": (UUID(int=88),)}
-    )
+    incomplete = checkpoint(2).model_copy(update={"completed_tool_call_ids": (UUID(int=88),)})
 
     decision = assess_recovery(
         turn(),

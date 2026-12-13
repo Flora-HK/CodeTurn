@@ -60,11 +60,7 @@ def project_execution_plan(
     no_progress_limit: int = 3,
 ) -> ExecutionPlanProjection:
     turn_events = sorted(
-        (
-            event
-            for event in events
-            if event.turn_id == turn_id and event.step_id is not None
-        ),
+        (event for event in events if event.turn_id == turn_id and event.step_id is not None),
         key=lambda event: event.sequence,
     )
     by_step: dict[UUID, list[SessionEvent]] = {}
@@ -120,8 +116,7 @@ def _project_step(
         None,
     )
     step_index = int(
-        (requested.payload.get("step_index") if requested is not None else None)
-        or fallback_index
+        (requested.payload.get("step_index") if requested is not None else None) or fallback_index
     )
     decision = next(
         (event for event in events if event.type is EventType.DECISION_RECORDED),
@@ -139,14 +134,10 @@ def _project_step(
         decision_type=_string(decision.payload.get("decision_type") if decision else None),
         model_response_event_id=response.event_id if response is not None else None,
         model_output_artifact_id=_uuid(
-            response.payload.get("model_output_artifact_id")
-            if response is not None
-            else None
+            response.payload.get("model_output_artifact_id") if response is not None else None
         ),
         model_output_sha256=_string(
-            response.payload.get("model_output_sha256")
-            if response is not None
-            else None
+            response.payload.get("model_output_sha256") if response is not None else None
         ),
         tool=tools[0] if tools else None,
         tools=tools,
@@ -155,9 +146,7 @@ def _project_step(
             events,
             no_progress_step_id=no_progress_step_id,
         ),
-        no_progress_streak=(
-            no_progress_streak if step_id == no_progress_step_id else 0
-        ),
+        no_progress_streak=(no_progress_streak if step_id == no_progress_step_id else 0),
         event_sequences=tuple(event.sequence for event in events),
     )
 
@@ -172,14 +161,12 @@ def _project_tools(events: list[SessionEvent]) -> tuple[ToolProjection, ...]:
     policies = {
         str(event.payload.get("tool_call_id")): event
         for event in events
-        if event.type is EventType.POLICY_DECIDED
-        and event.payload.get("tool_call_id") is not None
+        if event.type is EventType.POLICY_DECIDED and event.payload.get("tool_call_id") is not None
     }
     started = {
         str(event.payload.get("tool_call_id")): event
         for event in events
-        if event.type is EventType.TOOL_STARTED
-        and event.payload.get("tool_call_id") is not None
+        if event.type is EventType.TOOL_STARTED and event.payload.get("tool_call_id") is not None
     }
     terminal = {
         str(event.payload.get("tool_call_id")): event
@@ -222,9 +209,7 @@ def _project_tools(events: list[SessionEvent]) -> tuple[ToolProjection, ...]:
             if decision is not None
             else {}
         )
-        observation_value = (
-            observed.payload.get("observation") if observed is not None else None
-        )
+        observation_value = observed.payload.get("observation") if observed is not None else None
         observation = (
             cast(dict[str, object], observation_value)
             if isinstance(observation_value, dict)
@@ -234,40 +219,26 @@ def _project_tools(events: list[SessionEvent]) -> tuple[ToolProjection, ...]:
             ToolProjection(
                 tool_call_id=_uuid(tool_call_id),
                 provider_call_id=_string(
-                    decision.payload.get("provider_call_id")
-                    if decision is not None
-                    else None
+                    decision.payload.get("provider_call_id") if decision is not None else None
                 ),
                 tool_name=_string(tool_payload.get("tool_name")),
-                tool_risk=_string(
-                    policy.payload.get("tool_risk") if policy is not None else None
-                ),
+                tool_risk=_string(policy.payload.get("tool_risk") if policy is not None else None),
                 arguments_digest=_string(tool_payload.get("arguments_digest")),
                 arguments_preview=_dict(
-                    decision.payload.get("arguments_preview")
-                    if decision is not None
-                    else None
+                    decision.payload.get("arguments_preview") if decision is not None else None
                 ),
                 policy_decision=_string(
                     policy.payload.get("decision") if policy is not None else None
                 ),
                 approval_status=(
-                    approved.type.value.replace("APPROVAL_", "")
-                    if approved is not None
-                    else None
+                    approved.type.value.replace("APPROVAL_", "") if approved is not None else None
                 ),
-                observation_event_id=(
-                    observed.event_id if observed is not None else None
-                ),
+                observation_event_id=(observed.event_id if observed is not None else None),
                 observation_status=(
-                    _string(observation.get("status"))
-                    if observation is not None
-                    else None
+                    _string(observation.get("status")) if observation is not None else None
                 ),
                 artifact_refs=(
-                    _uuid_tuple(observation.get("artifact_refs"))
-                    if observation
-                    else ()
+                    _uuid_tuple(observation.get("artifact_refs")) if observation else ()
                 ),
             )
         )
@@ -292,10 +263,7 @@ def _progress_status(
 
 
 def _phase(events: list[SessionEvent]) -> StepPhase:
-    if any(
-        event.type in {EventType.DECISION_REJECTED, EventType.TOOL_FAILED}
-        for event in events
-    ):
+    if any(event.type in {EventType.DECISION_REJECTED, EventType.TOOL_FAILED} for event in events):
         return StepPhase.FAILED
     if any(event.type is EventType.ASSISTANT_MESSAGE_RECORDED for event in events):
         return StepPhase.RESPONDED
@@ -375,10 +343,7 @@ def _uuid(value: object) -> UUID | None:
 def _dict(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         return {}
-    return {
-        str(key): item
-        for key, item in cast(dict[object, object], value).items()
-    }
+    return {str(key): item for key, item in cast(dict[object, object], value).items()}
 
 
 def _uuid_tuple(value: object) -> tuple[UUID, ...]:

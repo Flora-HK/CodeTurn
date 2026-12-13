@@ -59,9 +59,7 @@ def test_start_session_api_atomically_creates_first_turn() -> None:
 
         detail = client.get(f"/api/v1/sessions/{started['session']['id']}")
         assert detail.status_code == 200
-        assert [message["content"] for message in detail.json()["messages"]] == [
-            "请列出当前目录"
-        ]
+        assert [message["content"] for message in detail.json()["messages"]] == ["请列出当前目录"]
 
         renamed = client.patch(
             f"/api/v1/sessions/{started['session']['id']}",

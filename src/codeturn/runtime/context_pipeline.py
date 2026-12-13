@@ -97,9 +97,7 @@ class ContextPipeline:
                 ModelMessage(role=PromptRole.USER, content=latest_user),
             )
         if not transcript:
-            transcript = (
-                ModelMessage(role=PromptRole.USER, content="Continue the session."),
-            )
+            transcript = (ModelMessage(role=PromptRole.USER, content="Continue the session."),)
         selected = transcript[-39:]
         if len(transcript) > len(selected) and selected[0].role is PromptRole.TOOL:
             selected = transcript[-(len(selected) + 1) :]
@@ -159,11 +157,7 @@ def _native_evidence_messages(
 ) -> tuple[ModelMessage, ...]:
     grouped: list[tuple[ToolEvidence, ...]] = []
     for item in evidence:
-        if (
-            item.step_id is not None
-            and grouped
-            and grouped[-1][0].step_id == item.step_id
-        ):
+        if item.step_id is not None and grouped and grouped[-1][0].step_id == item.step_id:
             grouped[-1] = (*grouped[-1], item)
         else:
             grouped.append((item,))
@@ -204,10 +198,7 @@ def _tool_call_block(item: ToolEvidence) -> ToolCallBlock:
 def _strict_tool_schema(value: Any) -> Any:
     if isinstance(value, dict):
         typed_value = cast(dict[str, Any], value)
-        schema = {
-            key: _strict_tool_schema(item)
-            for key, item in typed_value.items()
-        }
+        schema = {key: _strict_tool_schema(item) for key, item in typed_value.items()}
         if schema.get("type") == "object":
             schema["additionalProperties"] = False
         return schema
@@ -263,10 +254,7 @@ def _event_transcript(
             provider_call_id = event.payload.get("provider_call_id")
             if isinstance(tool_call_id, str) and isinstance(provider_call_id, str):
                 provider_by_tool_call[tool_call_id] = provider_call_id
-            if (
-                event.step_id is not None
-                and event.payload.get("decision_type") == "CALL_TOOL"
-            ):
+            if event.step_id is not None and event.payload.get("decision_type") == "CALL_TOOL":
                 decisions_by_step[event.step_id] = (
                     *decisions_by_step.get(event.step_id, ()),
                     event,
@@ -316,10 +304,8 @@ def _event_transcript(
             if not isinstance(tool_call_id, str):
                 continue
             try:
-                observation = Observation.model_validate(
-                    event.payload["observation"]
-                )
-            except (KeyError, ValueError):
+                observation = Observation.model_validate(event.payload["observation"])
+            except KeyError, ValueError:
                 continue
             messages.append(
                 ModelMessage(
@@ -328,9 +314,7 @@ def _event_transcript(
                         {
                             "tool_call_id": tool_call_id,
                             "tool_name": str(event.payload.get("tool_name", "")),
-                            "arguments_digest": str(
-                                event.payload.get("arguments_digest", "")
-                            ),
+                            "arguments_digest": str(event.payload.get("arguments_digest", "")),
                             "observation": observation.model_dump(mode="json"),
                         },
                         ensure_ascii=False,

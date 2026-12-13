@@ -84,10 +84,7 @@ def find_reusable_evidence(
                 and requested.read_range[1] <= ref.end_line
                 for ref in record.file_refs
             )
-            if (
-                requested.read_path not in complete_files
-                and not record_covers_range
-            ):
+            if requested.read_path not in complete_files and not record_covers_range:
                 continue
         return _reusable(record, observation, existing)
     return None
@@ -175,10 +172,8 @@ def _observations(events: tuple[SessionEvent, ...]) -> dict[str, Observation]:
         ):
             continue
         try:
-            by_tool[tool_call_id] = Observation.model_validate(
-                event.payload["observation"]
-            )
-        except (KeyError, ValidationError):
+            by_tool[tool_call_id] = Observation.model_validate(event.payload["observation"])
+        except KeyError, ValidationError:
             continue
     return by_tool
 

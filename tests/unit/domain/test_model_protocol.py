@@ -89,10 +89,7 @@ def test_legacy_tool_decision_is_normalized_to_native_tool_call() -> None:
 
 def test_legacy_response_decision_is_normalized_to_text() -> None:
     legacy = ModelResponse(
-        content=(
-            '{"type":"RESPOND","schema_version":"codeturn-v1",'
-            '"content":"Readable answer"}'
-        ),
+        content=('{"type":"RESPOND","schema_version":"codeturn-v1","content":"Readable answer"}'),
         input_tokens=1,
         output_tokens=1,
     )

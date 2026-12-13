@@ -66,14 +66,7 @@ def test_typescript_symbols_include_classes_methods_and_functions() -> None:
 
 
 def test_markdown_chunks_follow_heading_hierarchy() -> None:
-    source = (
-        "# Repository\n"
-        "Intro.\n"
-        "## Search\n"
-        "Details.\n"
-        "### Ranking\n"
-        "More details.\n"
-    )
+    source = "# Repository\nIntro.\n## Search\nDetails.\n### Ranking\nMore details.\n"
 
     chunks = RepositoryChunker().chunk_file("README.md", "markdown", source)
 

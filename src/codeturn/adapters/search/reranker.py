@@ -62,10 +62,7 @@ class FastEmbedReranker:
             raise RerankerUnavailable("reranker failed") from exc
         if len(scores) != len(documents):
             raise RerankerUnavailable("reranker result count mismatch")
-        return tuple(
-            (float(score), index)
-            for index, score in enumerate(scores)
-        )
+        return tuple((float(score), index) for index, score in enumerate(scores))
 
     def _load(self) -> _RerankerModel:
         with self._lock:
@@ -80,10 +77,7 @@ class FastEmbedReranker:
         query: str,
         documents: tuple[str, ...],
     ) -> list[float]:
-        return [
-            float(score)
-            for score in model.rerank(query, documents, self._batch_size)
-        ]
+        return [float(score) for score in model.rerank(query, documents, self._batch_size)]
 
 
 def _fastembed_factory(model: str, cache_dir: Path) -> TextCrossEncoder:

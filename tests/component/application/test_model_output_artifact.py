@@ -154,9 +154,7 @@ def test_model_response_content_is_persisted_as_referenced_artifact() -> None:
         assert artifact.sha256 == hashlib.sha256(content).hexdigest()
 
         events = await service.list_events(session.id)
-        response = next(
-            event for event in events if event.type.value == "MODEL_RESPONDED"
-        )
+        response = next(event for event in events if event.type.value == "MODEL_RESPONDED")
         assert response.payload["model_output_artifact_id"] == str(artifact.artifact_id)
         assert response.payload["model_output_sha256"] == artifact.sha256
         assert "content" not in event_response(response).payload

@@ -217,9 +217,7 @@ def test_unknown_exception_is_not_retried() -> None:
             await reliable.decide(REQUEST)
 
         assert provider.calls == 1
-        assert reliable.metrics.snapshot().failures_by_kind[
-            ModelFailureKind.UNKNOWN
-        ] == 1
+        assert reliable.metrics.snapshot().failures_by_kind[ModelFailureKind.UNKNOWN] == 1
 
     asyncio.run(scenario())
 

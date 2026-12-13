@@ -110,9 +110,7 @@ class ChildApp:
         environment["PYTHONUNBUFFERED"] = "1"
         no_proxy = environment.get("NO_PROXY", "")
         environment["NO_PROXY"] = ",".join(
-            value
-            for value in (no_proxy, "127.0.0.1,localhost,::1")
-            if value
+            value for value in (no_proxy, "127.0.0.1,localhost,::1") if value
         )
         process = subprocess.Popen(
             command,
@@ -158,9 +156,7 @@ class ChildApp:
             except httpx.HTTPError:
                 pass
             time.sleep(0.05)
-        raise AssertionError(
-            f"child app did not become ready: {self.command}\n{self.log_tail()}"
-        )
+        raise AssertionError(f"child app did not become ready: {self.command}\n{self.log_tail()}")
 
     def kill(self) -> int:
         pid = self.process.pid
@@ -224,13 +220,7 @@ def create_repository(root: Path) -> Path:
 def workspace_file(root: Path, session: AgentSession, relative_path: str) -> Path:
     if session.workspace_ref is None:
         raise AssertionError("session has no workspace")
-    return (
-        root
-        / "workspaces"
-        / str(session.workspace_ref.workspace_id)
-        / "repo"
-        / relative_path
-    )
+    return root / "workspaces" / str(session.workspace_ref.workspace_id) / "repo" / relative_path
 
 
 def artifact_file(root: Path, session_id: UUID, artifact: ArtifactState) -> Path:
@@ -275,8 +265,7 @@ def wait_for_state(
             return latest
         if child is not None and child.process.poll() is not None:
             raise AssertionError(
-                f"child exited while waiting for {description}: {child.command}\n"
-                f"{child.log_tail()}"
+                f"child exited while waiting for {description}: {child.command}\n{child.log_tail()}"
             )
         time.sleep(0.05)
     raise AssertionError(f"timed out waiting for {description}: {latest}")
@@ -379,9 +368,7 @@ async def load_runtime_state(database_url: str, session_id: UUID) -> RuntimeStat
             artifacts=artifacts,
             checkpoints=checkpoints,
             lease_owner=(lease_row["lease_owner"] if lease_row is not None else None),
-            lease_expires_at=(
-                lease_row["lease_expires_at"] if lease_row is not None else None
-            ),
+            lease_expires_at=(lease_row["lease_expires_at"] if lease_row is not None else None),
         )
     finally:
         await engine.dispose()

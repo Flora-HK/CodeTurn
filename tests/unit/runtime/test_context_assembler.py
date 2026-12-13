@@ -150,9 +150,7 @@ def test_assembler_preserves_current_request_and_complete_tool_pairs() -> None:
     for index, message in enumerate(assembly.request.messages):
         if message.role.value == "assistant" and message.tool_calls:
             expected = {call.provider_call_id for call in message.tool_calls}
-            following = assembly.request.messages[
-                index + 1 : index + 1 + len(expected)
-            ]
+            following = assembly.request.messages[index + 1 : index + 1 + len(expected)]
             pairs.append(
                 len(following) == len(expected)
                 and all(result.role.value == "tool" for result in following)

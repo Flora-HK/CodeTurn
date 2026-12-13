@@ -14,10 +14,7 @@ def test_memory_tables_columns_and_indexes_exist(
         async with session_factory() as session:
             table_rows = (
                 await session.execute(
-                    text(
-                        "SELECT tablename FROM pg_tables "
-                        "WHERE schemaname = 'public'"
-                    )
+                    text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
                 )
             ).scalars()
             column_rows = (
@@ -88,12 +85,8 @@ def test_memory_tables_columns_and_indexes_exist(
         "source_artifact_id",
         "source_hash",
     } <= columns["agent_memory_sources"]
+    assert any("ix_agent_memories_namespace_status" in definition for definition in indexes)
     assert any(
-        "ix_agent_memories_namespace_status" in definition
-        for definition in indexes
-    )
-    assert any(
-        "ix_agent_memories_content_fts" in definition
-        and "USING gin" in definition
+        "ix_agent_memories_content_fts" in definition and "USING gin" in definition
         for definition in indexes
     )

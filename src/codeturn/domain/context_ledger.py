@@ -125,7 +125,7 @@ class EvidenceLedger(DomainModel):
             try:
                 tool_call_id = UUID(tool_call_id_text)
                 observation = Observation.model_validate(payload["observation"])
-            except (KeyError, ValueError, ValidationError):
+            except KeyError, ValueError, ValidationError:
                 continue
             tool_name = str(payload.get("tool_name", ""))
             if not tool_name:
@@ -178,14 +178,9 @@ class EvidenceLedger(DomainModel):
                 end = _positive_int(data.get("end_line"), start)
                 if path:
                     _append_unique(read_files, path)
-                    read_ranges.append(
-                        ReadLineRange(path=path, start_line=start, end_line=end)
-                    )
+                    read_ranges.append(ReadLineRange(path=path, start_line=start, end_line=end))
             elif tool_name == "run_tests":
-                targets = tuple(
-                    value
-                    for value in _string_list(arguments.get("targets"))
-                )
+                targets = tuple(value for value in _string_list(arguments.get("targets")))
                 failed_tests = tuple(_string_list(data.get("failed_tests")))
                 exit_code = _integer(data.get("exit_code"), default=1)
                 test_runs.append(
@@ -242,9 +237,7 @@ class EvidenceLedger(DomainModel):
                             "status": observation.status.value,
                             "summary": observation.summary,
                             "structured_data": observation.structured_data,
-                            "artifact_refs": [
-                                str(value) for value in observation.artifact_refs
-                            ],
+                            "artifact_refs": [str(value) for value in observation.artifact_refs],
                             "truncated": observation.truncated,
                         }
                     ),
@@ -255,9 +248,7 @@ class EvidenceLedger(DomainModel):
 
         merged_read_ranges = {
             path: merge_line_ranges(
-                (item.start_line, item.end_line)
-                for item in read_ranges
-                if item.path == path
+                (item.start_line, item.end_line) for item in read_ranges if item.path == path
             )
             for path in {item.path for item in read_ranges}
         }
@@ -281,9 +272,7 @@ class EvidenceLedger(DomainModel):
             records=tuple(records),
             coverage=coverage,
             workspace_generation=workspace_generation,
-            source_event_range=(
-                (events[0].sequence, events[-1].sequence) if events else (0, 0)
-            ),
+            source_event_range=((events[0].sequence, events[-1].sequence) if events else (0, 0)),
         )
 
 
@@ -342,17 +331,11 @@ class WorkingState(DomainModel):
             str(user_events[0].payload["content"]) if user_events else "Continue the session"
         )
         current_event = next(
-            (
-                event
-                for event in reversed(user_events)
-                if event.turn_id == turn_id
-            ),
+            (event for event in reversed(user_events) if event.turn_id == turn_id),
             user_events[-1] if user_events else None,
         )
         current_request = (
-            str(current_event.payload["content"])
-            if current_event is not None
-            else original_goal
+            str(current_event.payload["content"]) if current_event is not None else original_goal
         )
         constraints: list[StateAnchor] = []
         decisions: list[StateAnchor] = []
@@ -386,20 +369,14 @@ class WorkingState(DomainModel):
                 _append_anchor(
                     decisions,
                     kind=AnchorKind.DECISION,
-                    text=(
-                        "operator approved tool call "
-                        f"{event.payload.get('tool_call_id', '')}"
-                    ),
+                    text=(f"operator approved tool call {event.payload.get('tool_call_id', '')}"),
                     event_id=event.event_id,
                 )
             elif event.type is EventType.APPROVAL_DENIED:
                 _append_anchor(
                     decisions,
                     kind=AnchorKind.DECISION,
-                    text=(
-                        "operator denied tool call "
-                        f"{event.payload.get('tool_call_id', '')}"
-                    ),
+                    text=(f"operator denied tool call {event.payload.get('tool_call_id', '')}"),
                     event_id=event.event_id,
                 )
             elif event.payload.get("fact_source") == "user_confirmation":
@@ -420,8 +397,7 @@ class WorkingState(DomainModel):
                 else TestStatus.FAILED
             )
         next_actions = tuple(
-            f"resolve gap: {gap}"
-            for gap in evidence_ledger.coverage.known_gaps[-5:]
+            f"resolve gap: {gap}" for gap in evidence_ledger.coverage.known_gaps[-5:]
         )
         without_version = {
             "original_goal": original_goal,
@@ -429,12 +405,8 @@ class WorkingState(DomainModel):
             "current_phase": (
                 events[-1].type.value if events else EventType.USER_MESSAGE_RECORDED.value
             ),
-            "constraints": tuple(
-                anchor.model_dump(mode="json") for anchor in constraints
-            ),
-            "confirmed_decisions": tuple(
-                anchor.model_dump(mode="json") for anchor in decisions
-            ),
+            "constraints": tuple(anchor.model_dump(mode="json") for anchor in constraints),
+            "confirmed_decisions": tuple(anchor.model_dump(mode="json") for anchor in decisions),
             "modified_files": evidence_ledger.coverage.modified_files,
             "last_test_status": last_test_status.value,
             "open_gaps": evidence_ledger.coverage.known_gaps,
@@ -447,26 +419,14 @@ class WorkingState(DomainModel):
             session_goal_anchor=StateAnchor(
                 kind=AnchorKind.GOAL,
                 text=original_goal,
-                source_event_ids=(
-                    (user_events[0].event_id,) if user_events else ()
-                ),
-                status=(
-                    AnchorStatus.ACTIVE
-                    if user_events
-                    else AnchorStatus.UNKNOWN
-                ),
+                source_event_ids=((user_events[0].event_id,) if user_events else ()),
+                status=(AnchorStatus.ACTIVE if user_events else AnchorStatus.UNKNOWN),
             ),
             current_request_anchor=StateAnchor(
                 kind=AnchorKind.REQUEST,
                 text=current_request,
-                source_event_ids=(
-                    (current_event.event_id,) if current_event is not None else ()
-                ),
-                status=(
-                    AnchorStatus.ACTIVE
-                    if current_event is not None
-                    else AnchorStatus.UNKNOWN
-                ),
+                source_event_ids=((current_event.event_id,) if current_event is not None else ()),
+                status=(AnchorStatus.ACTIVE if current_event is not None else AnchorStatus.UNKNOWN),
             ),
             constraints=tuple(constraints),
             confirmed_decisions=tuple(decisions),
@@ -599,9 +559,7 @@ def _extract_tool_facts(
             if line.startswith("diff --git "):
                 for path in line.removeprefix("diff --git ").split():
                     normalized = path.removeprefix("b/").removeprefix("a/")
-                    file_refs.append(
-                        FileRef(path=normalized, content_sha256=_sha256_text(line))
-                    )
+                    file_refs.append(FileRef(path=normalized, content_sha256=_sha256_text(line)))
         facts.append(f"git_diff changed_files={changed_files}")
     else:
         facts.append(f"{tool_name}: {summary}")
@@ -668,14 +626,12 @@ def _constraint_segments(value: str) -> tuple[str, ...]:
         "不能",
     )
     segments = (
-        segment.strip()
-        for segment in value.replace("\r", "\n").replace("\n", "。").split("。")
+        segment.strip() for segment in value.replace("\r", "\n").replace("\n", "。").split("。")
     )
     return tuple(
         segment
         for segment in segments
-        if segment
-        and any(marker in segment.casefold() for marker in markers)
+        if segment and any(marker in segment.casefold() for marker in markers)
     )
 
 

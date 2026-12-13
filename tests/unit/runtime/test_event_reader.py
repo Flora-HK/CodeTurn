@@ -28,11 +28,7 @@ class PagedRepository:
         assert session_id == SESSION_ID
         self.cursors.append(after_sequence)
         self.limits.append(limit)
-        return tuple(
-            event
-            for event in self.events
-            if event.sequence > after_sequence
-        )[:limit]
+        return tuple(event for event in self.events if event.sequence > after_sequence)[:limit]
 
 
 def events(total: int) -> tuple[SessionEvent, ...]:

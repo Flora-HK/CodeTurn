@@ -167,9 +167,7 @@ def assess_evidence_progress(
             EventType.APPROVAL_GRANTED,
             EventType.APPROVAL_DENIED,
         }:
-            decisions_by_step[event.step_id] = (
-                decisions_by_step.get(event.step_id, 0) + 1
-            )
+            decisions_by_step[event.step_id] = decisions_by_step.get(event.step_id, 0) + 1
     records_by_step: dict[UUID, list[EvidenceRecord]] = {}
     order: list[UUID] = []
     for record in turn_records:
@@ -210,12 +208,13 @@ def assess_evidence_progress(
                 continue
             for ref in record.file_refs:
                 candidate = (ref.path, ref.start_line, ref.end_line)
-                if not any(
-                    path == ref.path
-                    and start <= ref.start_line
-                    and ref.end_line <= end
-                    for path, start, end in seen_ranges
-                ) and candidate not in new_ranges:
+                if (
+                    not any(
+                        path == ref.path and start <= ref.start_line and ref.end_line <= end
+                        for path, start, end in seen_ranges
+                    )
+                    and candidate not in new_ranges
+                ):
                     new_ranges.append(candidate)
                 hit = (ref.path, ref.start_line)
                 if (
@@ -368,6 +367,8 @@ def _failed_tool_observation(
         ToolCallStatus.DENIED.value,
         ToolCallStatus.UNCERTAIN.value,
     }
+
+
 def _string_values(value: object) -> tuple[str, ...]:
     if not isinstance(value, (list, tuple)):
         return ()

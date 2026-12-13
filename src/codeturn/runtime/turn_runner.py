@@ -170,8 +170,7 @@ class TurnRunner:
             (
                 item
                 for item in await self._artifact_store.list(session.id)
-                if item.artifact_id == artifact_id
-                and item.kind is ArtifactKind.MODEL_OUTPUT
+                if item.artifact_id == artifact_id and item.kind is ArtifactKind.MODEL_OUTPUT
             ),
             None,
         )
@@ -495,9 +494,7 @@ class TurnRunner:
                 "model output batch is unavailable after approval",
                 step_id=step_id,
             )
-        restored = _evidence_from_events(
-            await list_all_events(self._repository, session.id)
-        )
+        restored = _evidence_from_events(await list_all_events(self._repository, session.id))
         turn, restored, stopped = await self._continue_model_response(
             session,
             turn,
@@ -555,8 +552,7 @@ class TurnRunner:
                 limit=turn.budget.no_progress_limit,
             )
             gate_active = progress.reached_gate or any(
-                event.type is EventType.PROGRESS_GATE_TRIGGERED
-                and event.turn_id == turn.id
+                event.type is EventType.PROGRESS_GATE_TRIGGERED and event.turn_id == turn.id
                 for event in events
             )
             tools = () if gate_active else available_tools
@@ -637,9 +633,7 @@ class TurnRunner:
                         )
                     safe_evidence = cast(  # ty: ignore[redundant-cast]  # pyright: ignore[reportUnnecessaryCast]
                         tuple[ToolEvidence, ...],
-                        safe_evidence[
-                            -self._context_compactor.config.keep_recent_evidence :
-                        ],
+                        safe_evidence[-self._context_compactor.config.keep_recent_evidence :],
                     )
                     turn = await self._record(
                         session,
@@ -743,17 +737,12 @@ class TurnRunner:
                 and event.step_id == step.step_id
             )
             request_generation = max(
-                (
-                    _request_generation(event)
-                    for event in existing_requests
-                ),
+                (_request_generation(event) for event in existing_requests),
                 default=0,
             )
             pending_request = existing_requests[-1] if existing_requests else None
             current_summary_manifest_hash = (
-                summary.manifest_hash
-                if isinstance(summary, ContextSummary)
-                else None
+                summary.manifest_hash if isinstance(summary, ContextSummary) else None
             )
             if (
                 resuming_model
@@ -766,9 +755,7 @@ class TurnRunner:
                 context_was_rebuilt = True
             if not resuming_model or context_was_rebuilt:
                 request_generation += 1
-                request_reason = (
-                    "INITIAL" if request_generation == 1 else "REACTIVE_REBUILD"
-                )
+                request_reason = "INITIAL" if request_generation == 1 else "REACTIVE_REBUILD"
                 context_was_rebuilt = False
                 turn = await self._record(
                     session,
@@ -783,41 +770,23 @@ class TurnRunner:
                         "model": self._provider.model,
                         "context_manifest": {
                             "schema_version": assembly.manifest.schema_version,
-                            "source_event_range": list(
-                                assembly.manifest.source_event_range
-                            ),
-                            "workspace_generation": (
-                                assembly.manifest.workspace_generation
-                            ),
-                            "working_state_version": (
-                                assembly.manifest.working_state_version
-                            ),
+                            "source_event_range": list(assembly.manifest.source_event_range),
+                            "workspace_generation": (assembly.manifest.workspace_generation),
+                            "working_state_version": (assembly.manifest.working_state_version),
                             "estimated_request_tokens": (
                                 assembly.manifest.estimated_request_tokens
                             ),
-                            "usable_context_tokens": (
-                                assembly.manifest.usable_context_tokens
-                            ),
+                            "usable_context_tokens": (assembly.manifest.usable_context_tokens),
                             "context_window_utilization": (
                                 assembly.manifest.context_window_utilization
                             ),
-                            "selected_evidence_count": (
-                                assembly.manifest.selected_evidence_count
-                            ),
-                            "omitted_evidence_count": (
-                                assembly.manifest.omitted_evidence_count
-                            ),
-                            "selected_candidate_count": len(
-                                assembly.manifest.selected_candidates
-                            ),
-                            "omitted_candidate_count": len(
-                                assembly.manifest.omitted_candidates
-                            ),
+                            "selected_evidence_count": (assembly.manifest.selected_evidence_count),
+                            "omitted_evidence_count": (assembly.manifest.omitted_evidence_count),
+                            "selected_candidate_count": len(assembly.manifest.selected_candidates),
+                            "omitted_candidate_count": len(assembly.manifest.omitted_candidates),
                             "compaction_level": assembly.manifest.compaction_level,
                             "manifest_hash": assembly.manifest.manifest_hash,
-                            "summary_manifest_hash": (
-                                current_summary_manifest_hash
-                            ),
+                            "summary_manifest_hash": (current_summary_manifest_hash),
                         },
                     },
                     step_id=step.step_id,
@@ -832,9 +801,9 @@ class TurnRunner:
             try:
                 response = normalize_model_response(
                     await self._interruptible(
-                    self._provider.decide(request),
-                    turn,
-                    events,
+                        self._provider.decide(request),
+                        turn,
+                        events,
                     )
                 )
             except _TurnInterrupted as exc:
@@ -1002,8 +971,7 @@ class TurnRunner:
                 limit=turn.budget.no_progress_limit,
             )
             if updated_progress.reached_gate and not any(
-                event.type is EventType.PROGRESS_GATE_TRIGGERED
-                and event.turn_id == turn.id
+                event.type is EventType.PROGRESS_GATE_TRIGGERED and event.turn_id == turn.id
                 for event in updated_events
             ):
                 turn = await self._record(
@@ -1013,9 +981,7 @@ class TurnRunner:
                     {
                         "no_novelty_streak": updated_progress.no_novelty_streak,
                         "step_id": str(step.step_id),
-                        "latest_novelty": (
-                            updated_progress.latest_novelty.model_dump(mode="json")
-                        ),
+                        "latest_novelty": (updated_progress.latest_novelty.model_dump(mode="json")),
                     },
                     step_id=step.step_id,
                 )
@@ -1024,8 +990,7 @@ class TurnRunner:
                 turn_id=turn.id,
                 limit=turn.budget.no_progress_limit,
             ) and not any(
-                event.type is EventType.PROGRESS_GATE_TRIGGERED
-                and event.turn_id == turn.id
+                event.type is EventType.PROGRESS_GATE_TRIGGERED and event.turn_id == turn.id
                 for event in updated_events
             ):
                 turn = await self._record(
@@ -1175,8 +1140,7 @@ class TurnRunner:
             (
                 event
                 for event in reversed(events)
-                if event.step_id == step_id
-                and event.type is EventType.MODEL_RESPONDED
+                if event.step_id == step_id and event.type is EventType.MODEL_RESPONDED
             ),
             None,
         )
@@ -1190,8 +1154,7 @@ class TurnRunner:
             (
                 item
                 for item in await self._artifact_store.list(session.id)
-                if item.artifact_id == artifact_id
-                and item.kind is ArtifactKind.MODEL_OUTPUT
+                if item.artifact_id == artifact_id and item.kind is ArtifactKind.MODEL_OUTPUT
             ),
             None,
         )
@@ -1313,9 +1276,7 @@ class TurnRunner:
             step_id=step.step_id,
         )
         current_events = await list_all_events(self._repository, session.id)
-        workspace_generation = EvidenceLedger.from_events(
-            current_events
-        ).workspace_generation
+        workspace_generation = EvidenceLedger.from_events(current_events).workspace_generation
         reusable = find_reusable_evidence(
             current_events,
             tool_name=decision.tool_name,
@@ -1708,9 +1669,7 @@ class TurnRunner:
             update={
                 "tool_call_count": turn.tool_call_count + 1,
                 "budget_usage": turn.budget_usage.model_copy(
-                    update={
-                        "tool_calls_started": turn.budget_usage.tool_calls_started + 1
-                    }
+                    update={"tool_calls_started": turn.budget_usage.tool_calls_started + 1}
                 ),
             }
         )
@@ -1736,18 +1695,20 @@ class TurnRunner:
         observation: Observation,
         step_id: UUID,
     ) -> AgentTurn:
-        if observation.status in {
-            ToolCallStatus.SUCCEEDED,
-            ToolCallStatus.FAILED,
-            ToolCallStatus.UNCERTAIN,
-        } and observation.structured_data.get("status") != "DUPLICATE_REUSED":
+        if (
+            observation.status
+            in {
+                ToolCallStatus.SUCCEEDED,
+                ToolCallStatus.FAILED,
+                ToolCallStatus.UNCERTAIN,
+            }
+            and observation.structured_data.get("status") != "DUPLICATE_REUSED"
+        ):
             turn = turn.model_copy(
                 update={
                     "budget_usage": turn.budget_usage.model_copy(
                         update={
-                            "tool_calls_completed": (
-                                turn.budget_usage.tool_calls_completed + 1
-                            )
+                            "tool_calls_completed": (turn.budget_usage.tool_calls_completed + 1)
                         }
                     )
                 }
@@ -1951,16 +1912,8 @@ class TurnRunner:
             payload={
                 "error_code": failure_code,
                 "summary": summary,
-                **(
-                    {"budget_kind": budget_kind.value}
-                    if budget_kind is not None
-                    else {}
-                ),
-                **(
-                    {"failure_kind": failure_kind}
-                    if failure_kind is not None
-                    else {}
-                ),
+                **({"budget_kind": budget_kind.value} if budget_kind is not None else {}),
+                **({"failure_kind": failure_kind} if failure_kind is not None else {}),
                 **(
                     {"status_code": provider_status_code}
                     if provider_status_code is not None
@@ -2048,15 +2001,9 @@ def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidenc
             tool_call_id = str(payload["tool_call_id"])
             decision = decisions.get(tool_call_id)
             provider_call_id = (
-                decision.payload.get("provider_call_id")
-                if decision is not None
-                else None
+                decision.payload.get("provider_call_id") if decision is not None else None
             )
-            arguments = (
-                decision.payload.get("arguments")
-                if decision is not None
-                else None
-            )
+            arguments = decision.payload.get("arguments") if decision is not None else None
             evidence.append(
                 ToolEvidence(
                     tool_call_id=UUID(tool_call_id),
@@ -2066,9 +2013,7 @@ def _evidence_from_events(events: tuple[SessionEvent, ...]) -> tuple[ToolEvidenc
                     step_id=event.step_id,
                     tool_name=str(payload["tool_name"]),
                     arguments=(
-                        dict(cast(dict[str, Any], arguments))
-                        if isinstance(arguments, dict)
-                        else {}
+                        dict(cast(dict[str, Any], arguments)) if isinstance(arguments, dict) else {}
                     ),
                     arguments_digest=str(payload["arguments_digest"]),
                     observation=observation,
@@ -2113,7 +2058,7 @@ def _decode_model_output(content: bytes) -> ModelResponse:
     raw = content.decode("utf-8")
     try:
         return normalize_model_response(ModelResponse.model_validate_json(raw))
-    except (ValidationError, ValueError):
+    except ValidationError, ValueError:
         return normalize_model_response(
             ModelResponse(
                 content=raw,
@@ -2202,8 +2147,7 @@ def _unanswered_model_request(
     answered = {
         event.step_id
         for event in events
-        if event.type is EventType.MODEL_RESPONDED
-        and event.step_id is not None
+        if event.type is EventType.MODEL_RESPONDED and event.step_id is not None
     }
     return next(
         (
@@ -2314,11 +2258,15 @@ def _active_elapsed_seconds(
             active_since = None
         elif event.type in {EventType.APPROVAL_GRANTED, EventType.APPROVAL_DENIED}:
             active_since = event.created_at
-        elif event.type in {
-            EventType.TURN_COMPLETED,
-            EventType.TURN_FAILED,
-            EventType.TURN_CANCELLED,
-        } and active_since is not None:
+        elif (
+            event.type
+            in {
+                EventType.TURN_COMPLETED,
+                EventType.TURN_FAILED,
+                EventType.TURN_CANCELLED,
+            }
+            and active_since is not None
+        ):
             elapsed_seconds += (event.created_at - active_since).total_seconds()
             active_since = None
     if active_since is not None:

@@ -273,9 +273,7 @@ def project_event_metrics(events: Sequence[SessionEvent]) -> EventMetrics:
             repository_searches += 1
             repository_hits += _non_negative_int(event.payload.get("hit_count"))
             repository_no_results += int(event.payload.get("no_result") is True)
-            invalid_references += _non_negative_int(
-                event.payload.get("invalid_reference_count")
-            )
+            invalid_references += _non_negative_int(event.payload.get("invalid_reference_count"))
             repository_query_latencies.append(
                 float(_non_negative_int(event.payload.get("duration_ms")))
             )
@@ -418,11 +416,7 @@ def _candidate_count(
     if isinstance(count, int) and not isinstance(count, bool):
         return max(count, 0)
     candidates = manifest.get(collection_key)
-    return (
-        len(cast(Sequence[object], candidates))
-        if isinstance(candidates, (list, tuple))
-        else 0
-    )
+    return len(cast(Sequence[object], candidates)) if isinstance(candidates, (list, tuple)) else 0
 
 
 class HttpMetrics:
@@ -444,8 +438,7 @@ class HttpMetrics:
         with self._lock:
             latencies = sorted(self._latencies_ms)
             statuses = {
-                str(status): count
-                for status, count in sorted(self._responses_by_status.items())
+                str(status): count for status, count in sorted(self._responses_by_status.items())
             }
             return HttpMetricsSnapshot(
                 requests_total=self._requests_total,
@@ -498,6 +491,6 @@ def _decimal(value: Any) -> Decimal:
         return Decimal("0")
     try:
         parsed = Decimal(str(value))
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return Decimal("0")
     return max(parsed, Decimal("0"))

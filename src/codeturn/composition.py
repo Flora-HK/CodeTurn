@@ -133,9 +133,7 @@ def build_application_services(
             sandbox=sandbox,
             policy=TestCommandPolicy(),
         )
-        embedding_models = FastEmbedModelManager(
-            cache_dir=settings.effective_model_cache_root
-        )
+        embedding_models = FastEmbedModelManager(cache_dir=settings.effective_model_cache_root)
         repository_index = LocalRepositoryIndex(
             index_root=settings.effective_repository_index_root,
             handles=handles,
@@ -246,11 +244,7 @@ def reliable_provider_from_settings(
     primary: ModelProvider,
     settings: Settings,
 ) -> ReliableModelProvider:
-    fallback = (
-        FallbackModelProvider()
-        if settings.model_fallback_provider == "mock"
-        else None
-    )
+    fallback = FallbackModelProvider() if settings.model_fallback_provider == "mock" else None
     return ReliableModelProvider(
         primary,
         policy=RetryPolicy(

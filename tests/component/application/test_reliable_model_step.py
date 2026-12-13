@@ -166,9 +166,7 @@ async def run_two_message_turn(provider: OverflowProvider):
 def test_runtime_model_request_records_candidate_counts() -> None:
     _, events = asyncio.run(run_two_message_turn(OverflowProvider(("success", "success"))))
 
-    requested = [
-        event for event in events if event.type.value == "MODEL_REQUESTED"
-    ]
+    requested = [event for event in events if event.type.value == "MODEL_REQUESTED"]
     assert len(requested) == 2
     manifest = requested[-1].payload["context_manifest"]
     assert manifest["selected_candidate_count"] > 0
@@ -235,9 +233,7 @@ def test_context_overflow_rebuilds_once_then_succeeds() -> None:
 
     assert turn is not None
     assert turn.status.value == "COMPLETED"
-    requested = [
-        event for event in events if event.type.value == "MODEL_REQUESTED"
-    ]
+    requested = [event for event in events if event.type.value == "MODEL_REQUESTED"]
     assert [event.payload["request_generation"] for event in requested] == [1, 2]
     assert requested[1].payload["request_reason"] == "REACTIVE_REBUILD"
     assert provider.calls == 2
@@ -279,9 +275,7 @@ def test_failed_turn_persists_provider_failure_kind_and_status() -> None:
 
         turn = await repository.get_turn(sent.turn.id)
         events = await repository.list_events(session.id)
-        failure = next(
-            event for event in events if event.type.value == "TURN_FAILED"
-        )
+        failure = next(event for event in events if event.type.value == "TURN_FAILED")
 
         assert turn is not None
         assert turn.failure_code == "MODEL_ERROR"

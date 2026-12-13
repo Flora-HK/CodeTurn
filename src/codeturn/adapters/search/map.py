@@ -127,9 +127,7 @@ def _related_tests(path: str, test_paths: tuple[str, ...]) -> tuple[str, ...]:
         return ()
     expected = {f"test_{stem}", f"{stem}_test", f"{stem}.test", f"{stem}.spec"}
     related = tuple(
-        candidate
-        for candidate in test_paths
-        if Path(candidate).stem.casefold() in expected
+        candidate for candidate in test_paths if Path(candidate).stem.casefold() in expected
     )
     return related[:100]
 
@@ -142,7 +140,6 @@ def _estimated_file_tokens(file: RepositoryMapFile) -> int:
 
 def _index_id(workspace: WorkspaceRef, manifest_sha256: str, chunker_version: str) -> str:
     payload = (
-        f"{workspace.workspace_id}\0{workspace.base_commit}\0"
-        f"{manifest_sha256}\0{chunker_version}"
+        f"{workspace.workspace_id}\0{workspace.base_commit}\0{manifest_sha256}\0{chunker_version}"
     ).encode()
     return hashlib.sha256(payload).hexdigest()[:32]

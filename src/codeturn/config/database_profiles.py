@@ -12,10 +12,7 @@ _ENVIRONMENT_VARIABLES: dict[DatabaseProfile, str] = {
     "eval": "CODETURN_EVAL_DATABASE_URL",
 }
 _DEFAULT_URLS: dict[DatabaseProfile, str] = {
-    profile: (
-        "postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/"
-        f"repairpilot_{profile}"
-    )
+    profile: (f"postgresql+asyncpg://repairpilot:repairpilot@127.0.0.1:5433/repairpilot_{profile}")
     for profile in _ENVIRONMENT_VARIABLES
 }
 
@@ -30,9 +27,7 @@ def database_url(
     database_name = urlsplit(value).path.lstrip("/")
     expected_name = f"repairpilot_{profile}"
     if database_name != expected_name:
-        raise ValueError(
-            f"{_ENVIRONMENT_VARIABLES[profile]} must target {expected_name}"
-        )
+        raise ValueError(f"{_ENVIRONMENT_VARIABLES[profile]} must target {expected_name}")
     return value
 
 
@@ -40,7 +35,4 @@ def profile_database_urls(
     *,
     environ: Mapping[str, str] | None = None,
 ) -> dict[DatabaseProfile, str]:
-    return {
-        profile: database_url(profile, environ=environ)
-        for profile in _ENVIRONMENT_VARIABLES
-    }
+    return {profile: database_url(profile, environ=environ) for profile in _ENVIRONMENT_VARIABLES}

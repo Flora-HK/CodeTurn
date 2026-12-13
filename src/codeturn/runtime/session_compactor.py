@@ -131,9 +131,7 @@ class SessionContextCompactor:
             if event.type.value == "USER_MESSAGE_RECORDED"
             and isinstance(event.payload.get("content"), str)
         )
-        event_ids_by_sequence = {
-            event.sequence: event.event_id for event in events
-        }
+        event_ids_by_sequence = {event.sequence: event.event_id for event in events}
         message_user_messages = tuple(
             SummaryMessageAnchor(
                 event_id=event_ids_by_sequence[message.event_sequence],
@@ -141,26 +139,15 @@ class SessionContextCompactor:
                 content=message.content,
             )
             for message in messages
-            if message.role.value == "USER"
-            and message.event_sequence in event_ids_by_sequence
+            if message.role.value == "USER" and message.event_sequence in event_ids_by_sequence
         )
-        user_messages = _dedupe_summary_messages(
-            (*event_user_messages, *message_user_messages)
-        )
+        user_messages = _dedupe_summary_messages((*event_user_messages, *message_user_messages))
         goal_hint = (
             working_state.original_goal
             if working_state.original_goal != "Continue the session"
-            else (
-                user_messages[0].content
-                if user_messages
-                else "Continue the session"
-            )
+            else (user_messages[0].content if user_messages else "Continue the session")
         )
-        goal_hint = (
-            goal_hint
-            if len(goal_hint) <= 8_000
-            else f"{goal_hint[:7_999]}…"
-        )
+        goal_hint = goal_hint if len(goal_hint) <= 8_000 else f"{goal_hint[:7_999]}…"
         summary_messages = select_summary_user_messages(
             user_messages,
             max_chars=self.config.max_summary_input_chars,
@@ -224,7 +211,7 @@ class SessionContextCompactor:
             if hashlib.sha256(content).hexdigest() != reference.sha256:
                 return None
             summary = ContextSummary.model_validate_json(content.decode("utf-8"))
-        except (OSError, UnicodeDecodeError, ValidationError, ValueError):
+        except OSError, UnicodeDecodeError, ValidationError, ValueError:
             return None
         if not summary.has_valid_manifest_hash:
             return None
@@ -313,9 +300,7 @@ def _merge(
             ),
         )
     summary = ContextSummary(
-        session_goal=working_state.session_goal_anchor.model_copy(
-            update={"text": goal_text}
-        ),
+        session_goal=working_state.session_goal_anchor.model_copy(update={"text": goal_text}),
         current_objective=StateAnchor(
             kind=working_state.current_request_anchor.kind,
             text=current_objective_text,
@@ -362,20 +347,18 @@ def _merge_evidence_facts(
 ) -> EvidenceFacts:
     return EvidenceFacts(
         tool_calls=_dedupe((*event_facts.tool_calls, *provided_facts.tool_calls))[-200:],
-        modified_files=_dedupe(
-            (*event_facts.modified_files, *provided_facts.modified_files)
-        ),
-        repository_facts=_dedupe(
-            (*event_facts.repository_facts, *provided_facts.repository_facts)
-        )[-200:],
+        modified_files=_dedupe((*event_facts.modified_files, *provided_facts.modified_files)),
+        repository_facts=_dedupe((*event_facts.repository_facts, *provided_facts.repository_facts))[
+            -200:
+        ],
         last_test_status=(
             event_facts.last_test_status
             if event_facts.last_test_status.value != "UNKNOWN"
             else provided_facts.last_test_status
         ),
-        failed_attempts=_dedupe(
-            (*event_facts.failed_attempts, *provided_facts.failed_attempts)
-        )[-100:],
+        failed_attempts=_dedupe((*event_facts.failed_attempts, *provided_facts.failed_attempts))[
+            -100:
+        ],
     )
 
 
@@ -422,11 +405,7 @@ def select_summary_user_messages(
         for index, message in enumerate(messages)
         if any(term in message.content.casefold() for term in marker_terms)
     )
-    selected = [
-        message
-        for index, message in enumerate(messages)
-        if index in indexes
-    ]
+    selected = [message for index, message in enumerate(messages) if index in indexes]
     if sum(len(message.content) for message in selected) <= max_chars:
         return tuple(selected)
 
@@ -439,18 +418,12 @@ def select_summary_user_messages(
             if any(term in message.content.casefold() for term in marker_terms)
         ),
     }
-    fallback = (
-        message
-        for index, message in enumerate(messages)
-        if index in fallback_indexes
-    )
+    fallback = (message for index, message in enumerate(messages) if index in fallback_indexes)
     bounded: list[SummaryMessageAnchor] = []
     used = 0
     for message in fallback:
         used += len(message.content)
         if used > max_chars:
-            raise ContextBudgetExhausted(
-                "protected user messages exceed summary input budget"
-            )
+            raise ContextBudgetExhausted("protected user messages exceed summary input budget")
         bounded.append(message)
     return tuple(bounded)

@@ -107,10 +107,7 @@ class RecoveryProvider:
         _ = request
         self.calls += 1
         return ModelResponse(
-            content=(
-                '{"type":"RESPOND","schema_version":"codeturn-v1",'
-                '"content":"recovered"}'
-            ),
+            content=('{"type":"RESPOND","schema_version":"codeturn-v1","content":"recovered"}'),
             input_tokens=1,
             output_tokens=1,
         )

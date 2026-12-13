@@ -125,9 +125,7 @@ class MemoryService:
         if session is None:
             raise MemoryAdmissionDenied("source session was not found")
         now = self._utc_now()
-        revoked = record.model_copy(
-            update={"status": MemoryStatus.REVOKED, "updated_at": now}
-        )
+        revoked = record.model_copy(update={"status": MemoryStatus.REVOKED, "updated_at": now})
         event = self._memory_event(
             EventType.MEMORY_REVOKED,
             revoked,
@@ -152,14 +150,10 @@ class MemoryService:
         for event_id in source_event_ids:
             event = await self.repository.get_event(event_id)
             if event is None:
-                raise MemoryAdmissionDenied(
-                    f"source event was not found: {event_id}"
-                )
+                raise MemoryAdmissionDenied(f"source event was not found: {event_id}")
             events.append(event)
         if len({event.session_id for event in events}) != 1:
-            raise MemoryAdmissionDenied(
-                "source events must belong to one session"
-            )
+            raise MemoryAdmissionDenied("source events must belong to one session")
         return tuple(events)
 
     def _memory_event(
@@ -202,33 +196,22 @@ def _validate_source_kinds(
 ) -> None:
     event_types = {event.type for event in events}
     if EventType.ASSISTANT_MESSAGE_RECORDED in event_types:
-        raise MemoryAdmissionDenied(
-            "assistant messages cannot be admitted as memory evidence"
-        )
+        raise MemoryAdmissionDenied("assistant messages cannot be admitted as memory evidence")
     if source_kind is MemorySourceKind.VERIFIED_EVIDENCE:
-        raise MemoryAdmissionDenied(
-            "verified-evidence memory requires a future verifier authority"
-        )
+        raise MemoryAdmissionDenied("verified-evidence memory requires a future verifier authority")
     if (
         source_kind is MemorySourceKind.EXPLICIT_USER
         and EventType.USER_MESSAGE_RECORDED not in event_types
     ):
-        raise MemoryAdmissionDenied(
-            "explicit-user memory requires a user-message source event"
-        )
-    if (
-        source_kind is MemorySourceKind.OPERATOR
-        and not event_types.intersection(
-            {
-                EventType.DECISION_RECORDED,
-                EventType.POLICY_DECIDED,
-                EventType.APPROVAL_GRANTED,
-            }
-        )
+        raise MemoryAdmissionDenied("explicit-user memory requires a user-message source event")
+    if source_kind is MemorySourceKind.OPERATOR and not event_types.intersection(
+        {
+            EventType.DECISION_RECORDED,
+            EventType.POLICY_DECIDED,
+            EventType.APPROVAL_GRANTED,
+        }
     ):
-        raise MemoryAdmissionDenied(
-            "operator memory requires operator-authority evidence"
-        )
+        raise MemoryAdmissionDenied("operator memory requires operator-authority evidence")
 
 
 def _session_after_event(
@@ -252,10 +235,7 @@ def _memory_metadata(record: MemoryRecord) -> dict[str, object]:
         "namespace": record.namespace,
         "kind": record.kind.value,
         "status": record.status.value,
-        "source_event_ids": [
-            str(event_id)
-            for event_id in record.source_event_ids
-        ],
+        "source_event_ids": [str(event_id) for event_id in record.source_event_ids],
         "revision": record.revision,
         "updated_at": record.updated_at.isoformat(),
     }

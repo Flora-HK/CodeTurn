@@ -112,9 +112,7 @@ def assess_recovery(
             model_output_artifact_id=_uuid(
                 replayable_response.payload.get("model_output_artifact_id")
             ),
-            model_output_sha256=replayable_response.payload.get(
-                "model_output_sha256"
-            ),
+            model_output_sha256=replayable_response.payload.get("model_output_sha256"),
         )
     if _model_response_without_decision(turn_events):
         return RecoveryAssessment(
@@ -127,8 +125,7 @@ def assess_recovery(
         (
             event
             for event in reversed(turn_events)
-            if event.step_id is not None
-            and event.type is not EventType.CHECKPOINT_SAVED
+            if event.step_id is not None and event.type is not EventType.CHECKPOINT_SAVED
         ),
         None,
     )
@@ -174,8 +171,7 @@ def _checkpoint_valid(
         and event.payload.get("tool_call_id") is not None
     }
     return all(
-        str(tool_call_id) in observed_tools
-        for tool_call_id in checkpoint.completed_tool_call_ids
+        str(tool_call_id) in observed_tools for tool_call_id in checkpoint.completed_tool_call_ids
     )
 
 
@@ -255,22 +251,14 @@ def _replayable_model_response(
 
 def _pending_approval_step(events: Sequence[SessionEvent]) -> UUID | None:
     return next(
-        (
-            event.step_id
-            for event in reversed(events)
-            if event.type is EventType.APPROVAL_REQUESTED
-        ),
+        (event.step_id for event in reversed(events) if event.type is EventType.APPROVAL_REQUESTED),
         None,
     )
 
 
 def _latest_step_id(events: Sequence[SessionEvent]) -> UUID | None:
     return next(
-        (
-            event.step_id
-            for event in reversed(events)
-            if event.step_id is not None
-        ),
+        (event.step_id for event in reversed(events) if event.step_id is not None),
         None,
     )
 

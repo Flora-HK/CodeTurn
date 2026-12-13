@@ -225,12 +225,8 @@ def test_interrupted_model_step_retries_same_step_without_reexecution(
         assert blocking.started.wait(timeout=5)
         running = client.get(f"/api/v1/sessions/{created['id']}").json()
         assert running["latest_turn"]["status"] == "RUNNING"
-        first_events = client.get(
-            f"/api/v1/sessions/{created['id']}/events"
-        ).json()
-        requested = next(
-            event for event in first_events if event["type"] == "MODEL_REQUESTED"
-        )
+        first_events = client.get(f"/api/v1/sessions/{created['id']}/events").json()
+        requested = next(event for event in first_events if event["type"] == "MODEL_REQUESTED")
         assert requested["step_id"]
 
     second_app = create_api_app(

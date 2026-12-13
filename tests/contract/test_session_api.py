@@ -105,9 +105,7 @@ def test_session_api_creates_chats_streams_history_and_unarchives() -> None:
         ]
 
         turn = detail["latest_turn"]
-        plan = client.get(
-            f"/api/v1/sessions/{session['id']}/turns/{turn['id']}/plan"
-        )
+        plan = client.get(f"/api/v1/sessions/{session['id']}/turns/{turn['id']}/plan")
         assert plan.status_code == 200, plan.text
         plan_body = plan.json()
         assert len(plan_body["steps"]) == 1

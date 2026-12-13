@@ -136,9 +136,7 @@ def test_api_session_turn_tool_loop_reaches_sse_completion(tmp_path: Path) -> No
         ] == ["list_files", "read_file"]
         assert [event["sequence"] for event in streamed] == list(range(1, len(streamed) + 1))
         assert {event["session_id"] for event in streamed} == {session["id"]}
-        assert {event["turn_id"] for event in streamed if event["turn_id"]} == {
-            queued_turn["id"]
-        }
+        assert {event["turn_id"] for event in streamed if event["turn_id"]} == {queued_turn["id"]}
 
         detail = wait_for_completed(client, session["id"])
         assert detail["latest_turn"]["status"] == "COMPLETED"

@@ -58,9 +58,7 @@ class FakeWorkspaceRuntime:
         _ = workspace
 
     async def commit(self, workspace: WorkspaceRef) -> str:
-        self.ref = workspace.model_copy(
-            update={"head_commit": "b" * 40, "generation": 1}
-        )
+        self.ref = workspace.model_copy(update={"head_commit": "b" * 40, "generation": 1})
         return "b" * 40
 
 
@@ -108,9 +106,7 @@ def test_second_turn_reuses_same_workspace(tmp_path: Path) -> None:
         )
         await service.wait_for_idle()
         current = await service.get_session(session.id)
-        assert (
-            current.workspace_ref.model_dump().get("head_commit") == "b" * 40
-        )
+        assert current.workspace_ref.model_dump().get("head_commit") == "b" * 40
         second = await service.send_message(
             session.id,
             content="Explain the module",

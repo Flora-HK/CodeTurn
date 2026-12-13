@@ -72,12 +72,8 @@ def test_tool_evidence_is_reconstructed_as_paired_native_messages() -> None:
         for message in request.messages
         if message.role.value == "assistant" and message.tool_calls
     )
-    tool_messages = [
-        message for message in request.messages if message.role.value == "tool"
-    ]
-    assert [
-        call.provider_call_id for call in assistant.tool_calls
-    ] == ["call-1", "call-2"]
+    tool_messages = [message for message in request.messages if message.role.value == "tool"]
+    assert [call.provider_call_id for call in assistant.tool_calls] == ["call-1", "call-2"]
     assert [message.tool_call_id for message in tool_messages] == ["call-1", "call-2"]
     assert {tool.name for tool in request.tools} == {
         definition.name for definition in DEFAULT_TOOL_DEFINITIONS

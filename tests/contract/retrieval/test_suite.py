@@ -18,9 +18,7 @@ def test_retrieval_suite_has_required_fixed_query_distribution_and_corpora() -> 
     assert sum(case.category == "en" for case in suite.cases) >= 15
     assert sum(case.category == "exact" for case in suite.cases) >= 10
     assert sum(case.category == "no_result" for case in suite.cases) >= 5
-    assert all(
-        case.no_result == (case.category == "no_result") for case in suite.cases
-    )
+    assert all(case.no_result == (case.category == "no_result") for case in suite.cases)
     assert all(case.query and case.query.strip() for case in suite.cases)
 
 

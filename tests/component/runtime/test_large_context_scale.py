@@ -26,11 +26,7 @@ class LargeRepository:
         limit: int = 500,
     ) -> tuple[SessionEvent, ...]:
         assert session_id == SESSION_ID
-        return tuple(
-            event
-            for event in self.events
-            if event.sequence > after_sequence
-        )[:limit]
+        return tuple(event for event in self.events if event.sequence > after_sequence)[:limit]
 
 
 def large_events() -> tuple[SessionEvent, ...]:

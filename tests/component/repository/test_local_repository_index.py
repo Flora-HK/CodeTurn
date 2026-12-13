@@ -17,7 +17,7 @@ def repository(tmp_path: Path) -> tuple[LocalRepositoryIndex, WorkspaceRef]:
     (root / "src").mkdir(parents=True)
     (root / "src" / "parser.py").write_text(
         "def parse_config(path: str) -> dict[str, str]:\n"
-        "    \"\"\"Load parser configuration.\"\"\"\n"
+        '    """Load parser configuration."""\n'
         "    return {'path': path}\n",
         encoding="utf-8",
     )
@@ -86,9 +86,7 @@ def test_concurrent_builders_share_one_consistent_index(tmp_path: Path) -> None:
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = tuple(executor.map(lambda _value: index.ensure(reference), range(2)))
 
-    assert {result.metadata.index_id for result in results} == {
-        results[0].metadata.index_id
-    }
+    assert {result.metadata.index_id for result in results} == {results[0].metadata.index_id}
     assert {result.decision for result in results} == {
         RepositoryIndexDecision.REBUILD,
         RepositoryIndexDecision.REUSE,

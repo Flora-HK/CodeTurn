@@ -68,14 +68,17 @@ class DemoModelProvider:
                 output_tokens=24,
                 model=self.model,
             )
-        user_content = next(
-            (
-                message.content
-                for message in reversed(request.messages)
-                if message.role.value == "user"
-            ),
-            "Ready.",
-        ) or "Ready."
+        user_content = (
+            next(
+                (
+                    message.content
+                    for message in reversed(request.messages)
+                    if message.role.value == "user"
+                ),
+                "Ready.",
+            )
+            or "Ready."
+        )
         repository_summary = ""
         if tool_messages:
             try:
@@ -95,9 +98,7 @@ class DemoModelProvider:
                         else None
                     )
                     structured = (
-                        cast(dict[str, Any], candidate)
-                        if isinstance(candidate, dict)
-                        else None
+                        cast(dict[str, Any], candidate) if isinstance(candidate, dict) else None
                     )
                 entries: list[object] = []
                 if isinstance(structured, dict):

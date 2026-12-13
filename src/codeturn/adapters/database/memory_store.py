@@ -58,9 +58,7 @@ class PostgresMemoryStore:
             row = (
                 (
                     await db.execute(
-                        select(agent_memories).where(
-                            agent_memories.c.memory_id == memory_id
-                        )
+                        select(agent_memories).where(agent_memories.c.memory_id == memory_id)
                     )
                 )
                 .mappings()
@@ -95,10 +93,7 @@ class PostgresMemoryStore:
                 agent_memories.c.namespace == namespace,
                 agent_memories.c.status == MemoryStatus.ADMITTED.value,
                 agent_memories.c.valid_from <= now,
-                (
-                    agent_memories.c.valid_to.is_(None)
-                    | (agent_memories.c.valid_to > now)
-                ),
+                (agent_memories.c.valid_to.is_(None) | (agent_memories.c.valid_to > now)),
                 agent_memories.c.sensitivity.in_(
                     (
                         MemorySensitivity.PUBLIC.value,
@@ -152,8 +147,7 @@ class PostgresMemoryStore:
                 await db.execute(
                     select(agent_memory_revisions).where(
                         agent_memory_revisions.c.memory_id == row["memory_id"],
-                        agent_memory_revisions.c.revision
-                        == row["current_revision"],
+                        agent_memory_revisions.c.revision == row["current_revision"],
                     )
                 )
             )
@@ -166,8 +160,7 @@ class PostgresMemoryStore:
                     select(agent_memory_sources)
                     .where(
                         agent_memory_sources.c.memory_id == row["memory_id"],
-                        agent_memory_sources.c.revision
-                        == row["current_revision"],
+                        agent_memory_sources.c.revision == row["current_revision"],
                     )
                     .order_by(agent_memory_sources.c.ordinal)
                 )
@@ -175,10 +168,7 @@ class PostgresMemoryStore:
             .mappings()
             .all()
         )
-        supersedes = tuple(
-            UUID(value)
-            for value in row["supersedes"]
-        )
+        supersedes = tuple(UUID(value) for value in row["supersedes"])
         return MemoryRecord(
             memory_id=row["memory_id"],
             revision=row["current_revision"],
@@ -197,10 +187,7 @@ class PostgresMemoryStore:
                 for source in source_rows
                 if source["source_artifact_id"] is not None
             ),
-            source_hashes=tuple(
-                source["source_hash"]
-                for source in source_rows
-            ),
+            source_hashes=tuple(source["source_hash"] for source in source_rows),
             valid_from=row["valid_from"],
             valid_to=row["valid_to"],
             supersedes=supersedes,
@@ -214,12 +201,8 @@ class PostgresMemoryStore:
 
 
 def _source_rows(record: MemoryRecord) -> list[dict[str, object]]:
-    references = [
-        ("event", event_id)
-        for event_id in record.source_event_ids
-    ] + [
-        ("artifact", artifact_id)
-        for artifact_id in record.source_artifact_ids
+    references = [("event", event_id) for event_id in record.source_event_ids] + [
+        ("artifact", artifact_id) for artifact_id in record.source_artifact_ids
     ]
     if len(record.source_hashes) != len(references):
         raise ValueError("source hashes must pair one-to-one with source references")
@@ -228,16 +211,8 @@ def _source_rows(record: MemoryRecord) -> list[dict[str, object]]:
             "memory_id": record.memory_id,
             "revision": record.revision,
             "ordinal": ordinal,
-            "source_event_id": (
-                reference_id
-                if reference_kind == "event"
-                else None
-            ),
-            "source_artifact_id": (
-                reference_id
-                if reference_kind == "artifact"
-                else None
-            ),
+            "source_event_id": (reference_id if reference_kind == "event" else None),
+            "source_artifact_id": (reference_id if reference_kind == "artifact" else None),
             "source_hash": source_hash,
         }
         for ordinal, ((reference_kind, reference_id), source_hash) in enumerate(

@@ -233,13 +233,8 @@ def test_project_turn_uses_read_only_tools_and_reuses_evidence(
         assert sum(event.type.value == "TOOL_FINISHED" for event in events) == 4
         assert sum(event.type.value == "OBSERVATION_RECORDED" for event in events) == 4
         assert messages[-1].content == "The answer function returns 42."
-        assert sum(
-            artifact.kind is ArtifactKind.MODEL_OUTPUT
-            for artifact in stored_artifacts
-        ) == 6
-        assert sum(
-            artifact.kind is ArtifactKind.DIFF for artifact in stored_artifacts
-        ) == 1
+        assert sum(artifact.kind is ArtifactKind.MODEL_OUTPUT for artifact in stored_artifacts) == 6
+        assert sum(artifact.kind is ArtifactKind.DIFF for artifact in stored_artifacts) == 1
         second_request = provider.requests[-1]
         assert any(
             message.role.value == "tool" and "search_code" in message.content
@@ -338,9 +333,9 @@ def test_project_write_turn_can_be_followed_by_second_turn(tmp_path: Path) -> No
         final = await service.get_session(session.id)
         assert final.workspace_ref is not None
         assert final.workspace_ref.generation == first.workspace_ref.generation
-        assert (await service.get_turn(
-            (await service.list_turns(session.id))[-1].id
-        )).status.value == "COMPLETED"
+        assert (
+            await service.get_turn((await service.list_turns(session.id))[-1].id)
+        ).status.value == "COMPLETED"
 
     asyncio.run(scenario())
 
@@ -459,9 +454,7 @@ def test_turn_records_model_decision_tool_and_observation_in_same_step(
             for event in await service.list_events(session.id)
             if event.turn_id == sent.turn.id
         )
-        model_requests = [
-            event for event in events if event.type.value == "MODEL_REQUESTED"
-        ]
+        model_requests = [event for event in events if event.type.value == "MODEL_REQUESTED"]
         assert [event.payload["step_index"] for event in model_requests] == [1, 2, 3]
         assert len({event.step_id for event in model_requests}) == 3
 
@@ -477,15 +470,12 @@ def test_turn_records_model_decision_tool_and_observation_in_same_step(
             step_id
             for step_id in (event.step_id for event in model_requests)
             if any(
-                event.step_id == step_id and event.type.value == "TOOL_STARTED"
-                for event in events
+                event.step_id == step_id and event.type.value == "TOOL_STARTED" for event in events
             )
         ]
         assert len(tool_steps) == 2
         for step_id in tool_steps:
-            types = {
-                event.type.value for event in events if event.step_id == step_id
-            }
+            types = {event.type.value for event in events if event.step_id == step_id}
             assert {
                 "POLICY_DECIDED",
                 "TOOL_STARTED",
@@ -575,9 +565,7 @@ def test_one_native_response_can_execute_multiple_tool_calls(
         assert sum(event.type.value == "MODEL_REQUESTED" for event in events) == 2
         assert sum(event.type.value == "TOOL_STARTED" for event in events) == 2
         assert sum(event.type.value == "OBSERVATION_RECORDED" for event in events) == 2
-        decisions = [
-            event for event in events if event.type.value == "DECISION_RECORDED"
-        ]
+        decisions = [event for event in events if event.type.value == "DECISION_RECORDED"]
         assert [event.payload["provider_call_id"] for event in decisions[:2]] == [
             "call-list",
             "call-read",
@@ -591,13 +579,12 @@ def test_one_native_response_can_execute_multiple_tool_calls(
             if message.role.value == "assistant" and message.tool_calls
         )
         tool_messages = [
-            message
-            for message in final_request.messages
-            if message.role.value == "tool"
+            message for message in final_request.messages if message.role.value == "tool"
         ]
-        assert [
-            call.provider_call_id for call in assistant.tool_calls
-        ] == ["call-list", "call-read"]
+        assert [call.provider_call_id for call in assistant.tool_calls] == [
+            "call-list",
+            "call-read",
+        ]
         assert [message.tool_call_id for message in tool_messages] == [
             "call-list",
             "call-read",

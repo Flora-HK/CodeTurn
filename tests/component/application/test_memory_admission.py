@@ -222,9 +222,7 @@ def test_credential_like_content_is_rejected() -> None:
 
 def test_assistant_message_cannot_be_used_as_memory_evidence() -> None:
     async def scenario() -> None:
-        service, store, _ = await seeded_service(
-            EventType.ASSISTANT_MESSAGE_RECORDED
-        )
+        service, store, _ = await seeded_service(EventType.ASSISTANT_MESSAGE_RECORDED)
 
         with pytest.raises(MemoryAdmissionDenied, match="assistant messages"):
             await service.admit(
@@ -406,9 +404,7 @@ def test_revoke_rejects_cross_namespace_record_without_audit_event() -> None:
             source_kind=MemorySourceKind.EXPLICIT_USER,
             source_event_ids=(SOURCE_EVENT_ID,),
         )
-        store.records[record.memory_id] = record.model_copy(
-            update={"namespace": "user/operator-b"}
-        )
+        store.records[record.memory_id] = record.model_copy(update={"namespace": "user/operator-b"})
         calls_before = store.atomic_calls
 
         with pytest.raises(MemoryNotFound):

@@ -19,8 +19,7 @@ class FakeEmbeddingModel:
     def embed(self, texts, batch_size=32):
         values = list(texts)
         self.batches.extend(
-            values[index : index + batch_size]
-            for index in range(0, len(values), batch_size)
+            values[index : index + batch_size] for index in range(0, len(values), batch_size)
         )
         start = self.total
         self.total += len(values)
@@ -66,8 +65,7 @@ def test_model_manager_loads_each_model_once_and_provider_batches(
 def test_model_load_timeout_has_stable_error_code(tmp_path: Path) -> None:
     async def scenario() -> None:
         manager = FastEmbedModelManager(
-            cache_dir=tmp_path,
-            factory=lambda _model, _cache: _slow_factory()
+            cache_dir=tmp_path, factory=lambda _model, _cache: _slow_factory()
         )
         with pytest.raises(EmbeddingUnavailable) as captured:
             await manager.load("slow-model", timeout_seconds=0.01)

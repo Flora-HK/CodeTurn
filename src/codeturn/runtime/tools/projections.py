@@ -81,11 +81,7 @@ def project_repository_overview(
         "entry_files": entry_files,
         "file_types": dict(result.file_types),
         "total_files": result.total_files,
-        "truncated": (
-            result.truncated
-            or omitted_roots > 0
-            or omitted_entries > 0
-        ),
+        "truncated": (result.truncated or omitted_roots > 0 or omitted_entries > 0),
         "omitted_top_level": omitted_roots,
         "omitted_entry_files": omitted_entries,
     }
@@ -229,11 +225,7 @@ def project_run_tests(
         "stdout": stdout,
         "stderr": stderr,
         "artifact_refs": [str(value) for value in result.artifact_ids],
-        "truncated": (
-            result.truncated
-            or stdout_truncated
-            or stderr_truncated
-        ),
+        "truncated": (result.truncated or stdout_truncated or stderr_truncated),
     }
 
 
@@ -244,9 +236,7 @@ def legacy_model_view(
     max_chars: int = 16_000,
 ) -> ModelView:
     data = observation.get("structured_data")
-    structured: dict[str, Any] = (
-        cast(dict[str, Any], data) if isinstance(data, dict) else {}
-    )
+    structured: dict[str, Any] = cast(dict[str, Any], data) if isinstance(data, dict) else {}
     summary = observation.get("summary")
     base: ModelView = {
         "schema_version": "tool-view-v1",
@@ -268,9 +258,7 @@ def legacy_model_view(
                 "end_line": structured.get("end_line"),
                 "content": bounded,
                 "truncated": bool(observation.get("truncated")) or truncated,
-                "next_start_line": (
-                    (start if isinstance(start, int) else 1) + consumed
-                ),
+                "next_start_line": ((start if isinstance(start, int) else 1) + consumed),
             }
     if tool_name == "search_code":
         matches = structured.get("matches")

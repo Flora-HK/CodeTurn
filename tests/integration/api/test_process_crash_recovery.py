@@ -137,9 +137,7 @@ def test_unobserved_tool_is_never_replayed_after_process_kill(
     before_recovery = load_state(created["id"])
     assert side_effect_count(barrier_dir) == 1
     assert before_recovery.event_count("TOOL_STARTED") == 1
-    asyncio.run(
-        expire_latest_turn_lease(DATABASE_URL, before_recovery.latest_turn().id)
-    )
+    asyncio.run(expire_latest_turn_lease(DATABASE_URL, before_recovery.latest_turn().id))
 
     recovery = ChildApp.start(
         scenario=scenario,
@@ -170,9 +168,10 @@ def test_unobserved_tool_is_never_replayed_after_process_kill(
     assert _process_resume_events(failed) == []
     assert not (barrier_dir / "unexpected-model-call").exists()
     assert failed.lease_owner is None
-    assert workspace_file(tmp_path, failed.session, "value.py").read_text(
-        encoding="utf-8"
-    ) == "VALUE = 2\n"
+    assert (
+        workspace_file(tmp_path, failed.session, "value.py").read_text(encoding="utf-8")
+        == "VALUE = 2\n"
+    )
 
 
 def test_completed_tool_checkpoint_is_reused_after_process_kill(tmp_path: Path) -> None:
@@ -197,12 +196,8 @@ def test_completed_tool_checkpoint_is_reused_after_process_kill(tmp_path: Path) 
     before_recovery = load_state(created["id"])
     assert before_recovery.event_count("TOOL_STARTED") == 1
     assert before_recovery.event_count("OBSERVATION_RECORDED") == 1
-    checkpoint_ids = {
-        checkpoint.checkpoint_id for checkpoint in before_recovery.checkpoints
-    }
-    asyncio.run(
-        expire_latest_turn_lease(DATABASE_URL, before_recovery.latest_turn().id)
-    )
+    checkpoint_ids = {checkpoint.checkpoint_id for checkpoint in before_recovery.checkpoints}
+    asyncio.run(expire_latest_turn_lease(DATABASE_URL, before_recovery.latest_turn().id))
 
     recovery = ChildApp.start(
         scenario=scenario,
@@ -231,13 +226,12 @@ def test_completed_tool_checkpoint_is_reused_after_process_kill(tmp_path: Path) 
     assert side_effect_count(barrier_dir) == 1
     assert completed.event_count("TOOL_STARTED") == 1
     assert completed.event_count("OBSERVATION_RECORDED") == 1
-    assert checkpoint_ids <= {
-        checkpoint.checkpoint_id for checkpoint in completed.checkpoints
-    }
+    assert checkpoint_ids <= {checkpoint.checkpoint_id for checkpoint in completed.checkpoints}
     assert completed.lease_owner is None
-    assert workspace_file(tmp_path, completed.session, "value.py").read_text(
-        encoding="utf-8"
-    ) == "VALUE = 2\n"
+    assert (
+        workspace_file(tmp_path, completed.session, "value.py").read_text(encoding="utf-8")
+        == "VALUE = 2\n"
+    )
 
 
 def test_artifact_file_before_model_event_is_not_treated_as_success(tmp_path: Path) -> None:
@@ -336,9 +330,7 @@ def test_corrupt_model_artifact_after_process_kill_fails_checkpoint_invalid(
     artifact = next(item for item in before_kill.artifacts if item.kind == "MODEL_OUTPUT")
     path = artifact_file(tmp_path, before_kill.session.id, artifact)
     path.write_bytes(b"corrupted")
-    asyncio.run(
-        expire_latest_turn_lease(DATABASE_URL, before_kill.latest_turn().id)
-    )
+    asyncio.run(expire_latest_turn_lease(DATABASE_URL, before_kill.latest_turn().id))
 
     recovery = ChildApp.start(
         scenario=scenario,
@@ -413,9 +405,7 @@ def test_unknown_tool_is_not_started_or_replayed_after_process_kill(
     finally:
         recovery.close()
 
-    policies = [
-        event for event in completed.events if event.type is EventType.POLICY_DECIDED
-    ]
+    policies = [event for event in completed.events if event.type is EventType.POLICY_DECIDED]
     assert len(policies) == 1
     assert policies[0].payload["reason_code"] == "TOOL_NOT_FOUND"
     assert completed.event_count("TOOL_STARTED") == 0

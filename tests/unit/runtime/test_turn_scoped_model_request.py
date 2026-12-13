@@ -89,7 +89,5 @@ def test_observed_provider_call_ids_are_scoped_to_one_step() -> None:
         ),
     )
 
-    assert _observed_provider_call_ids(events, step_id=first_step) == {
-        "reused-call-id"
-    }
+    assert _observed_provider_call_ids(events, step_id=first_step) == {"reused-call-id"}
     assert _observed_provider_call_ids(events, step_id=second_step) == set()

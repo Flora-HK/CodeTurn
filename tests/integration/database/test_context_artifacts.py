@@ -66,7 +66,7 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
             clock=clock,
             id_factory=id_factory,
             config=ContextCompactionConfig(
-                    max_estimated_tokens=3_000,
+                max_estimated_tokens=3_000,
                 trigger_ratio=0.2,
                 keep_recent_evidence=2,
             ),
@@ -119,9 +119,7 @@ def test_compaction_persists_summary_artifact_and_ordered_events(
         types = [event.type.value for event in events]
         assert types.index("CONTEXT_COMPACTION_STARTED") < types.index("CONTEXT_COMPACTED")
         assert types.index("CONTEXT_COMPACTED") < max(
-            index
-            for index, event_type in enumerate(types)
-            if event_type == "CHECKPOINT_SAVED"
+            index for index, event_type in enumerate(types) if event_type == "CHECKPOINT_SAVED"
         )
         assert stored.session_context_artifact_id is not None
         summary = next(

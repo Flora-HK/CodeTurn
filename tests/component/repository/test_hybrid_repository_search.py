@@ -108,11 +108,7 @@ def make_index_with_provider(
         base_commit="f" * 40,
         created_at=NOW,
     )
-    provider = (
-        SemanticEmbeddingProvider(fail_code=fail_code)
-        if with_embeddings
-        else None
-    )
+    provider = SemanticEmbeddingProvider(fail_code=fail_code) if with_embeddings else None
     index = LocalRepositoryIndex(
         index_root=tmp_path / "indexes",
         handles=handles,
@@ -213,9 +209,7 @@ def test_embedding_preparation_is_promptly_cancellable(tmp_path: Path) -> None:
     )
 
     async def scenario() -> None:
-        task = asyncio.create_task(
-            index.prepare_embeddings(reference, timeout_seconds=60)
-        )
+        task = asyncio.create_task(index.prepare_embeddings(reference, timeout_seconds=60))
         await provider.started.wait()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

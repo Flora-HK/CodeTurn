@@ -68,5 +68,5 @@ class TraceContextMiddleware:
             return None
         try:
             return UUID(value)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return None

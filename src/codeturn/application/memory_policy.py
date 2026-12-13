@@ -42,9 +42,7 @@ class MemoryPolicy:
                 "project memory is closed until a stable project identity exists"
             )
         if not record.namespace.startswith("user/"):
-            raise MemoryAdmissionDenied(
-                "only the current operator user namespace is supported"
-            )
+            raise MemoryAdmissionDenied("only the current operator user namespace is supported")
 
         content = record.content.casefold()
         if any(marker in content for marker in TEMPORARY_MARKERS):
@@ -52,13 +50,9 @@ class MemoryPolicy:
                 "current-session instructions cannot be admitted into persistent memory"
             )
         if any(marker in content for marker in SECRET_MARKERS):
-            raise MemoryAdmissionDenied(
-                "memory content appears to contain credentials"
-            )
+            raise MemoryAdmissionDenied("memory content appears to contain credentials")
         if record.sensitivity is MemorySensitivity.SENSITIVE:
-            raise MemoryAdmissionDenied(
-                "sensitive records cannot be admitted in B02"
-            )
+            raise MemoryAdmissionDenied("sensitive records cannot be admitted in B02")
         if record.status is not MemoryStatus.ADMITTED:
             raise MemoryAdmissionDenied("only admitted records can be stored")
 
@@ -70,21 +64,11 @@ class MemoryPolicy:
             if normalized
         )
         if any(
-            marker in source_text
-            for marker in TEMPORARY_MARKERS
-            for source_text in source_texts
+            marker in source_text for marker in TEMPORARY_MARKERS for source_text in source_texts
         ):
-            raise MemoryAdmissionDenied(
-                "source evidence contains a current-session instruction"
-            )
-        if any(
-            marker in source_text
-            for marker in SECRET_MARKERS
-            for source_text in source_texts
-        ):
-            raise MemoryAdmissionDenied(
-                "source evidence appears to contain credentials"
-            )
+            raise MemoryAdmissionDenied("source evidence contains a current-session instruction")
+        if any(marker in source_text for marker in SECRET_MARKERS for source_text in source_texts):
+            raise MemoryAdmissionDenied("source evidence appears to contain credentials")
 
         if record.source_kind is MemorySourceKind.EXPLICIT_USER:
             user_texts = tuple(
@@ -106,9 +90,7 @@ class MemoryPolicy:
             MemorySourceKind.VERIFIED_EVIDENCE: MemoryVerification.VERIFIED,
         }[record.source_kind]
         if record.verification is not expected_verification:
-            raise MemoryAdmissionDenied(
-                "memory verification does not match its source kind"
-            )
+            raise MemoryAdmissionDenied("memory verification does not match its source kind")
         return record
 
 
@@ -117,18 +99,10 @@ def _payload_strings(value: object) -> tuple[str, ...]:
         return (value,)
     if isinstance(value, dict):
         mapping = cast(dict[object, object], value)
-        return tuple(
-            item
-            for child in mapping.values()
-            for item in _payload_strings(child)
-        )
+        return tuple(item for child in mapping.values() for item in _payload_strings(child))
     if isinstance(value, (list, tuple)):
         items = cast(list[object] | tuple[object, ...], value)
-        return tuple(
-            item
-            for child in items
-            for item in _payload_strings(child)
-        )
+        return tuple(item for child in items for item in _payload_strings(child))
     return ()
 
 

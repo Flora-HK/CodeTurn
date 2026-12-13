@@ -12,7 +12,7 @@ def normalize_model_response(response: ModelResponse) -> ModelResponse:
         return response
     try:
         decision = parse_decision(block.text)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return response
     if isinstance(decision, RespondDecision):
         return response.model_copy(

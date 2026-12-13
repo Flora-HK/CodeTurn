@@ -32,10 +32,7 @@ class ContextPlanner:
         if base_tokens + required_tokens > token_budget:
             raise ValueError("required context exceeds budget")
         required_messages = sum(unit.message_count for unit in units if unit.required)
-        if (
-            max_messages is not None
-            and base_messages + required_messages > max_messages
-        ):
+        if max_messages is not None and base_messages + required_messages > max_messages:
             raise ValueError("required context exceeds message limit")
 
         used_tokens = base_tokens
@@ -53,8 +50,7 @@ class ContextPlanner:
         for unit in (*required, *optional):
             exceeds_tokens = used_tokens + unit.token_cost > token_budget
             exceeds_messages = (
-                max_messages is not None
-                and used_messages + unit.message_count > max_messages
+                max_messages is not None and used_messages + unit.message_count > max_messages
             )
             if exceeds_tokens or exceeds_messages:
                 omitted.append(

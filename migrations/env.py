@@ -23,11 +23,7 @@ def include_object(
     compare_to: object | None,
 ) -> bool:
     _ = object_, reflected, compare_to
-    return not (
-        type_ == "table"
-        and name is not None
-        and name.startswith("legacy_repairpilot_")
-    )
+    return not (type_ == "table" and name is not None and name.startswith("legacy_repairpilot_"))
 
 
 def _database_url() -> str:

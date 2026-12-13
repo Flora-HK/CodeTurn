@@ -24,9 +24,7 @@ def test_harness_runs_selected_case_and_writes_replayable_trace(
         )
     )
 
-    result = json.loads(
-        (report_dir / "results.jsonl").read_text(encoding="utf-8")
-    )
+    result = json.loads((report_dir / "results.jsonl").read_text(encoding="utf-8"))
     assert result["task_id"] == "null-guard"
     assert result["events"]
     assert result["artifact_ids"]
@@ -35,8 +33,6 @@ def test_harness_runs_selected_case_and_writes_replayable_trace(
     assert result["workspace_diff"]
     assert all(grader["passed"] for grader in result["grader_results"])
 
-    trace = json.loads(
-        (report_dir / "traces" / "null-guard-b2.json").read_text(encoding="utf-8")
-    )
+    trace = json.loads((report_dir / "traces" / "null-guard-b2.json").read_text(encoding="utf-8"))
     assert trace["session_id"] == result["session_id"]
     assert trace["events"][0]["sequence"] == 1

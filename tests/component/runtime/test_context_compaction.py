@@ -85,11 +85,7 @@ class FixedSummarizer:
             ),
             source_event_range=(
                 request.source_event_range[0],
-                (
-                    request.source_event_range[1]
-                    if self.end is None
-                    else self.end
-                ),
+                (request.source_event_range[1] if self.end is None else self.end),
             ),
         )
 
@@ -441,15 +437,9 @@ def test_compaction_preserves_events_and_rebuilds_context_within_budget() -> Non
         assert restored.modified_files == ("src/value.py",)
         assert restored.confirmed_decisions == ()
         assert restored.semantic_notes
-        assert any(
-            note.text == "Inspect parser index"
-            for note in restored.semantic_notes
-        )
+        assert any(note.text == "Inspect parser index" for note in restored.semantic_notes)
         assert restored.open_gaps == ()
-        assert any(
-            "Fix the parser" in (message.content or "")
-            for message in request.messages
-        )
+        assert any("Fix the parser" in (message.content or "") for message in request.messages)
         assert compactor.estimate_request(request) <= 3000
         assert artifacts.items[0][0].kind is ArtifactKind.SUMMARY
 
@@ -472,10 +462,7 @@ def test_three_compactions_inherit_goal_constraints_decisions_and_tool_facts() -
         )
         original_events = rich_events()
 
-        summaries = [
-            await compactor.compact(session, original_events, ())
-            for _ in range(3)
-        ]
+        summaries = [await compactor.compact(session, original_events, ()) for _ in range(3)]
 
         for summary in summaries:
             assert summary.session_goal.text == "必须保留 API。Fix the parser."
@@ -521,8 +508,7 @@ def test_summary_v3_keeps_constraint_after_forty_messages() -> None:
 
         assert summary.schema_version == "continuity-summary-v3"
         assert any(
-            item.text == "MUST preserve the early API"
-            and item.source_event_ids
+            item.text == "MUST preserve the early API" and item.source_event_ids
             for item in summary.constraints
         )
         assert all(
@@ -550,12 +536,7 @@ def test_default_summary_budget_handles_long_non_ascii_goal() -> None:
                 sequence=1,
                 type=EventType.USER_MESSAGE_RECORDED,
                 created_at=NOW,
-                payload={
-                    "content": (
-                        "必须保留中文目标。"
-                        + ("分析失败测试。" * 6_500)
-                    )
-                },
+                payload={"content": ("必须保留中文目标。" + ("分析失败测试。" * 6_500))},
             ),
         )
         compactor = SessionContextCompactor(
@@ -717,9 +698,7 @@ def test_summary_is_invalidated_after_workspace_generation_changes() -> None:
         )
 
         restored = await compactor.load(
-            session.model_copy(
-                update={"session_context_artifact_id": summary.summary_artifact_id}
-            ),
+            session.model_copy(update={"session_context_artifact_id": summary.summary_artifact_id}),
             changed,
         )
 
@@ -759,9 +738,7 @@ def test_336_event_session_rebuilds_manifest_and_current_request() -> None:
         assert summary.source_event_range == (1, 336)
         assert summary.has_valid_manifest_hash
         assert summary.workspace_generation == 1
-        assert assembly.request.messages[-1].content == (
-            "Current request: explain the evidence."
-        )
+        assert assembly.request.messages[-1].content == ("Current request: explain the evidence.")
         assert assembly.manifest.current_request_preserved
 
     asyncio.run(scenario())
