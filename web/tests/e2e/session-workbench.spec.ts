@@ -245,7 +245,11 @@ test('person starts a new chat from the central composer and opens Turn evidence
 test('person creates a project session and inspects its evidence drawer', async ({
   page,
 }, testInfo) => {
-  const repo = mkdtempSync(join('E:/Projects', 'codeturn-e2e-'))
+  const e2eRoot =
+    process.env.CODETURN_E2E_ROOT ??
+    (process.platform === 'win32' ? 'E:/Projects' : '/tmp/codeturn-e2e')
+  mkdirSync(e2eRoot, { recursive: true })
+  const repo = mkdtempSync(join(e2eRoot, 'codeturn-e2e-'))
   try {
     mkdirSync(join(repo, 'src'))
     writeFileSync(join(repo, 'README.md'), '# E2E repository\n', 'utf-8')
