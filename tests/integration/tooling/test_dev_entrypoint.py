@@ -2,6 +2,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 POWERSHELL = shutil.which("powershell")
 
-pytestmark = pytest.mark.integration
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        sys.platform != "win32",
+        reason="Windows local development entrypoint",
+    ),
+]
 
 
 def run_dev(

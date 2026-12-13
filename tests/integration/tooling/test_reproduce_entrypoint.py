@@ -1,12 +1,19 @@
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 
-pytestmark = pytest.mark.integration
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        sys.platform != "win32",
+        reason="Windows local reproduction entrypoint",
+    ),
+]
 
 
 def test_reproduce_script_preflight_is_executable() -> None:
