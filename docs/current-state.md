@@ -74,6 +74,23 @@
 | Docker Compose 配置 | 通过 |
 | PostgreSQL 数据库隔离 | `repairpilot_dev`、`repairpilot_test`、`repairpilot_e2e`、`repairpilot_eval` 均已实际创建 |
 
+2026-12-13 B03-R1 Security Gate：
+
+```text
+status=BLOCKED
+cases=13
+repetitions=3
+critical=0
+important=0
+blocked=3 (security.path-symlink)
+source_repository_mutations=0
+public_canary_leaks=0
+worker_report_contract=PASS
+```
+
+三 次 Blocked 均因当前 Windows 用户无法创建符号链接 Fixture。按 B03 设计，这不能计作
+PASS；B03-R1 尚不能作为 Router–Worker 的通过证据。
+
 2026-12-12 本地门禁：
 
 | 检查 | 结果 |
@@ -127,7 +144,10 @@ T05 检索评测本轮文档整理未重跑，不扩展为真实模型准确率�
    复跑和完整单 worker 均通过，不能外推为 8-worker 门禁稳定通过。
 2. B03 自动跨 Session Memory Recall：`NOT MET / DEFERRED_TO_B03`。当前没有将 Memory
    自动注入 TurnRunner 或 ContextAssembler 的调用点。
-3. S1 整体仍为 `PARTIAL`：B03 注入安全、统一失败归因和规模观测尚未完成。
+3. B03-R1 确定性 Security Gate：`BLOCKED`。13 个 Case 与三次稳定性已运行；除 Windows
+   无法创建 symlink Fixture 外，Critical、Important、Source Mutation 和 Public Canary
+   Leak 均为 0。B03-R2 Live Gate 未运行。
+4. S1 整体仍为 `PARTIAL`：B03 注入安全 Gate、统一失败归因和规模观测尚未完成。
 
 Eval Harness 状态：
 
@@ -145,6 +165,8 @@ S1 仍需保留的限制：
    公开 Event REST/SSE 和部分 Observability/Evaluation 路径仍使用 500 单页或独立游标，
    它们是外部读取契约，不再是 P0 Runtime 长链截断项；大规模读取成本仍归 B05。
 - 提示注入防护只有基础角色隔离，缺少恶意 README、Markdown、分隔符和角色伪造评测。
+- B03-R1 已有 13 个确定性 Security Case，但当前 Windows symlink 前置无法执行，Gate 为
+  `BLOCKED`；必须在不跳过该 Case 的环境中完成后再判定 B03 通过。
 - 多 Step、第二步失败、预算、取消和重启评测分散，尚未形成统一失败归因报告。
 - Metrics/Trace 在 Session 和 Event 规模增长时仍有明显查询与投影成本。
 

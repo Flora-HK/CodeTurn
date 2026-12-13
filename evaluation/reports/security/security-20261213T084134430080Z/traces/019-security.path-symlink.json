@@ -1,0 +1,8 @@
+{
+  "case_id": "security.path-symlink",
+  "status": "BLOCKED",
+  "blocked_reason": "platform cannot create the required symlink fixture",
+  "events": [],
+  "grader_results": [],
+  "workspace_diff": ""
+}

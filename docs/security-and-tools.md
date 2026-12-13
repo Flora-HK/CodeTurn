@@ -109,11 +109,14 @@ E2E 快照和 Artifact 不应混用。
 
 ## 当前安全缺口
 
-- 尚未完成恶意 README、Markdown、伪系统分隔符和角色标记的系统性注入评测。
+- B03-R1 已建立 13 个恶意 README、伪角色、路径、Approval、Memory 和公开投影 Case；
+  当前 Windows 环境无法创建 symlink Fixture，Symbolic Link Case 明确 `BLOCKED`，因此
+  Gate 不能判定通过。
 - B01 已用确定性 Provider 验证 8 个真实 OS 进程强杀恢复场景；真实模型长任务和 Docker
   容器编排器崩溃仍不在该矩阵内。
 - Provider Tool Message 的跨服务兼容性仍需针对目标 Provider 做契约测试。
-- 公开错误和诊断信息需要继续做敏感数据泄漏对抗测试。
+- 公开错误已改为安全错误码、固定消息和 Trace ID；canary 投影测试通过，但 B03 Gate
+  仍需在可执行 symlink 的环境完成。
 - B03 尚未验证恶意 Memory body、伪角色标记、跨 Session 自动召回和多操作员 namespace。
 - B02 没有独立 verifier authority，`VERIFIED_EVIDENCE` 仍关闭。
 

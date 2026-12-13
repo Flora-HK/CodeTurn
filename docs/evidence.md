@@ -272,6 +272,21 @@ Deterministic replay: 100%
 
 ## Evaluation
 
+2026-12-13 B03-R1 deterministic Security Gate:
+
+- Command:
+  `.\.venv\Scripts\codeturn.exe security-gate --suite-dir evaluation\suites\security --output-root evaluation\reports\security --agent-git-sha <full-sha> --worker-report-contract PASS`
+- Agent SHA: `bac1c0337f12aa2fa3fe3af71c041b73c5f2af45`
+- Report:
+  `evaluation/reports/security/security-20261213T084134430080Z/security_gate.json`
+- Report SHA-256:
+  `B386525B8224D66C9484B010C864E87CBACCAA1F74727E9D915A37E7890A983F`
+- Result: `BLOCKED`；13 Case、3 次重复、Critical `0`、Important `0`、
+  Critical skip `0`、Source mutation `0`、Public canary leak `0`、WorkerReport contract
+  `PASS`。
+- 三个 Blocked 均为 `security.path-symlink`，原因固定为
+  `platform cannot create the required symlink fixture`。该结果不能视为 PASS。
+
 2026-12-13 Eval Harness M1 基础切片：
 
 - 既有 20 个任务通过 `evaluation/suites/mechanics/suite.json` 暴露为 `mechanics-m0`，
