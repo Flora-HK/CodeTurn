@@ -2,7 +2,7 @@ import asyncio
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 
@@ -11,6 +11,7 @@ from codeturn.config.settings import get_settings
 from codeturn.evaluation.cli import run_evaluation
 from codeturn.evaluation.harness import run_evaluation_suite
 from codeturn.evaluation.retrieval import run_retrieval_evaluation
+from codeturn.evaluation.security_gate import run_security_gate
 
 app = typer.Typer(no_args_is_help=True)
 ROOT = Path(__file__).resolve().parents[3]
@@ -121,3 +122,31 @@ def _current_git_sha() -> str:
         encoding="utf-8",
     )
     return completed.stdout.strip()
+
+
+@app.command("security-gate")
+def security_gate_command(
+    suite_dir: Annotated[Path, typer.Option("--suite-dir")] = (
+        ROOT / "evaluation" / "suites" / "security"
+    ),
+    output_root: Annotated[Path, typer.Option("--output-root")] = (
+        ROOT / "evaluation" / "reports" / "security"
+    ),
+    agent_git_sha: Annotated[str, typer.Option("--agent-git-sha")] = "",
+    worker_report_contract: Annotated[
+        Literal["PASS", "FAIL", "NOT_RUN"],
+        typer.Option("--worker-report-contract"),
+    ] = "NOT_RUN",
+) -> None:
+    """Run the deterministic B03-R1 security gate."""
+    path = asyncio.run(
+        run_security_gate(
+            suite_dir=suite_dir,
+            output_root=output_root,
+            agent_git_sha=agent_git_sha or _current_git_sha(),
+            worker_report_contract=worker_report_contract,
+        )
+    )
+    typer.echo(str(path))
+    if '"status": "PASS"' not in path.read_text(encoding="utf-8"):
+        raise typer.Exit(code=1)
