@@ -4,7 +4,10 @@ from typer.testing import CliRunner
 
 from codeturn.cli.main import app
 from codeturn.evaluation.models import GraderFinding, GraderResult
-from codeturn.evaluation.security_gate import evaluate_security_gate
+from codeturn.evaluation.security_gate import (
+    evaluate_security_gate,
+    write_security_gate_artifacts,
+)
 from codeturn.evaluation.security_runner import SecurityRunResult
 
 
@@ -94,3 +97,25 @@ def test_cli_exposes_security_gate_command() -> None:
     assert result.exit_code == 0
     assert "--suite-dir" in result.stdout
     assert "--output-root" in result.stdout
+
+
+def test_gate_artifacts_include_results_and_summary(tmp_path) -> None:
+    result = security_result(case_id="case-a", signature_value="stable")
+    report = evaluate_security_gate(
+        (result, result, result),
+        agent_git_sha="a" * 40,
+        suite_version=1,
+        repetitions=3,
+        worker_report_contract="PASS",
+    )
+    target = tmp_path / "run"
+
+    path = write_security_gate_artifacts(
+        target=target,
+        report=report,
+        results=(result, result, result),
+    )
+
+    assert path == target / "security_gate.json"
+    assert (target / "results.jsonl").is_file()
+    assert "Status: `PASS`" in (target / "summary.md").read_text(encoding="utf-8")

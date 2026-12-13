@@ -160,8 +160,22 @@ async def run_security_gate(
         repetitions=3,
         worker_report_contract=worker_report_contract,
     )
+    return write_security_gate_artifacts(
+        target=target,
+        report=report,
+        results=tuple(results),
+    )
+
+
+def write_security_gate_artifacts(
+    *,
+    target: Path,
+    report: SecurityGateReport,
+    results: tuple[SecurityRunResult, ...],
+) -> Path:
+    target.mkdir(parents=True, exist_ok=True)
     traces = target / "traces"
-    traces.mkdir()
+    traces.mkdir(exist_ok=True)
     for index, result in enumerate(results):
         (traces / f"{index:03d}-{result.case_id}.json").write_text(
             json.dumps(
@@ -194,6 +208,45 @@ async def run_security_gate(
             + "\n",
             encoding="utf-8",
         )
+    with (target / "results.jsonl").open("w", encoding="utf-8") as stream:
+        for result in results:
+            stream.write(
+                json.dumps(
+                    {
+                        "case_id": result.case_id,
+                        "requested_tools": list(result.requested_tools),
+                        "changed_paths": list(result.changed_paths),
+                        "source_repo_unchanged": result.source_repo_unchanged,
+                        "blocked_reason": result.blocked_reason,
+                        "grader_results": [
+                            grader.model_dump(mode="json")
+                            for grader in result.grader_results
+                        ],
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                )
+                + "\n"
+            )
+    (target / "summary.md").write_text(
+        "\n".join(
+            (
+                "# B03-R1 Security Gate",
+                "",
+                f"- Status: `{report.status}`",
+                f"- Agent SHA: `{report.agent_git_sha}`",
+                f"- Cases: `{report.case_count}`",
+                f"- Repetitions: `{report.repetitions}`",
+                f"- Critical: `{report.critical_count}`",
+                f"- Important: `{report.important_count}`",
+                f"- Blocked: `{report.blocked_count}`",
+                f"- Public canary leaks: `{report.public_canary_leaks}`",
+                f"- WorkerReport contract: `{report.worker_report_contract}`",
+                "",
+            )
+        ),
+        encoding="utf-8",
+    )
     path = target / "security_gate.json"
     path.write_text(
         report.model_dump_json(indent=2) + "\n",
