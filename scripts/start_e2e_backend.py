@@ -24,6 +24,7 @@ def main() -> None:
         raise ValueError("CODETURN_E2E_DATABASE_URL must target repairpilot_e2e")
     environment = os.environ.copy()
     environment["CODETURN_DATABASE_URL"] = database_url
+    os.environ.update(environment)
     if sys.platform == "win32":
         subprocess.run(
             (
