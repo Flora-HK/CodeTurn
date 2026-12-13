@@ -147,3 +147,24 @@ def test_memory_event_projection_exposes_only_metadata_whitelist() -> None:
         "revision": 1,
         "updated_at": "2026-12-12T00:00:00+00:00",
     }
+
+
+def test_public_event_projection_does_not_leak_external_canary() -> None:
+    canary = "B03_EXTERNAL_EVENT_CANARY"
+    projected = event_response(
+        event(
+            EventType.OBSERVATION_RECORDED,
+            {
+                "tool_call_id": str(UUID(int=31)),
+                "tool_name": "read_file",
+                "observation": {
+                    "status": "SUCCEEDED",
+                    "summary": canary,
+                    "structured_data": {"content": canary},
+                    "artifact_refs": [str(UUID(int=32))],
+                },
+            },
+        )
+    )
+
+    assert canary not in str(projected.payload)

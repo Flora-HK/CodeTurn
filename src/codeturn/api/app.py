@@ -5,6 +5,7 @@ from contextlib import AbstractAsyncContextManager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from codeturn.api.errors import public_error_body
 from codeturn.api.routes import (
     artifacts,
     health,
@@ -18,6 +19,7 @@ from codeturn.application.memory_service import MemoryService
 from codeturn.application.session_service import SessionService
 from codeturn.config.settings import Settings, get_settings
 from codeturn.domain.errors import DomainError
+from codeturn.domain.tracing import current_trace_id
 from codeturn.observability import HttpMetrics
 from codeturn.ports.repository_picker import RepositoryPicker
 
@@ -52,6 +54,7 @@ def create_app(
         error: DomainError,
     ) -> JSONResponse:
         _ = request
+        trace_id = current_trace_id()
         status = (
             401
             if error.code.value == "UNAUTHORIZED"
@@ -61,7 +64,10 @@ def create_app(
         )
         return JSONResponse(
             status_code=status,
-            content={"error": {"code": error.code.value, "message": str(error)}},
+            content=public_error_body(
+                code=error.code.value,
+                request_id=str(trace_id) if trace_id is not None else None,
+            ),
         )
 
     @app.exception_handler(ValueError)
@@ -70,9 +76,28 @@ def create_app(
         error: ValueError,
     ) -> JSONResponse:
         _ = request
+        trace_id = current_trace_id()
         return JSONResponse(
             status_code=400,
-            content={"error": {"code": "VALIDATION_ERROR", "message": str(error)}},
+            content=public_error_body(
+                code="VALIDATION_ERROR",
+                request_id=str(trace_id) if trace_id is not None else None,
+            ),
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_error_handler(
+        request: Request,
+        error: Exception,
+    ) -> JSONResponse:
+        _ = request, error
+        trace_id = current_trace_id()
+        return JSONResponse(
+            status_code=500,
+            content=public_error_body(
+                code="INTERNAL_ERROR",
+                request_id=str(trace_id) if trace_id is not None else None,
+            ),
         )
 
     return app
