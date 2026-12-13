@@ -1,3 +1,4 @@
+import re
 from uuid import UUID
 
 from typer.testing import CliRunner
@@ -93,10 +94,11 @@ def test_gate_passes_stable_runs_only_when_worker_contract_passes() -> None:
 
 def test_cli_exposes_security_gate_command() -> None:
     result = CliRunner().invoke(app, ["security-gate", "--help"])
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
 
     assert result.exit_code == 0
-    assert "--suite-dir" in result.stdout
-    assert "--output-root" in result.stdout
+    assert "--suite-dir" in output
+    assert "--output-root" in output
 
 
 def test_gate_artifacts_include_results_and_summary(tmp_path) -> None:
