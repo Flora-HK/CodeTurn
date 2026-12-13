@@ -100,15 +100,43 @@ class ContextAssembler:
             ),
         )
         current = ModelMessage(role=PromptRole.USER, content=current_request)
+        untrusted_summary_content = (
+            summary.render_untrusted_notes(max_chars=4_000)
+            if isinstance(summary, ContextSummary)
+            else ""
+        )
+        untrusted_summary = (
+            ModelMessage(
+                role=PromptRole.USER,
+                name="runtime_untrusted_evidence",
+                content=untrusted_summary_content,
+            )
+            if untrusted_summary_content
+            else None
+        )
         model_tools = tool_specs(tools)
         selected: list[_TranscriptUnit] = []
 
         def build_request() -> ModelRequest:
             ordered = sorted(selected, key=lambda item: item.sequence)
-            messages = (
+            transcript = tuple(
+                message for unit in ordered for message in unit.messages
+            )
+            base_messages = (
                 system,
-                *(message for unit in ordered for message in unit.messages),
+                *transcript,
                 current,
+            )
+            messages = (
+                (
+                    system,
+                    *transcript,
+                    untrusted_summary,
+                    current,
+                )
+                if untrusted_summary is not None
+                and len(base_messages) < 200
+                else base_messages
             )
             if len(messages) > 200:
                 raise ContextAssemblyError("context contains too many messages")
@@ -318,7 +346,7 @@ def _system_content(
             f"schema={summary.schema_version} "
             f"events={summary.source_event_range[0]}-{summary.source_event_range[1]} "
             f"manifest_hash={summary.manifest_hash}\n"
-            + summary.render_for_context(max_chars=4_000)
+            + summary.render_trusted_facts(max_chars=4_000)
         )
     if progress_gate:
         sections.append(
